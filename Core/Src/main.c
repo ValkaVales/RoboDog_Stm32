@@ -25,6 +25,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <stdio.h>
+
+#include "App/app_c_wrapper.h"
+#include "Timer/cur_time_c.h"
 
 /* USER CODE END Includes */
 
@@ -53,6 +57,14 @@
 void SystemClock_Config(void);
 static void MPU_Config(void);
 /* USER CODE BEGIN PFP */
+
+inline void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
+{
+  if ( htim->Instance == TIM3 )
+  {
+    incMillisecondOnInterrupt();
+  }
+}
 
 /* USER CODE END PFP */
 
@@ -98,10 +110,22 @@ int main(void)
   MX_UART4_Init();
   /* USER CODE BEGIN 2 */
 
+  HAL_UART_Transmit( &huart4, (const uint8_t *)"-------------------- APP START --------------------\r\n", 53, 1000 );
+
+  initUsTimer( TIM3 );
+
+  initApp(
+      &hspi2,
+      &huart4
+      );
+  logString( "initApp finished" );
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  runApp();
+
   while (1)
   {
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_SET);

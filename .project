@@ -28,5 +28,18 @@
 		<nature>com.st.stm32cube.ide.mcu.MCURootProjectNature</nature>
 		<nature>org.eclipse.cdt.managedbuilder.core.managedBuildNature</nature>
 		<nature>org.eclipse.cdt.managedbuilder.core.ScannerConfigNature</nature>
+		<nature>org.eclipse.cdt.core.ccnature</nature>
 	</natures>
+	<linkedResources>
+		<link>
+			<name>CppCode</name>
+			<type>2</type>
+			<location>D:/Stm32/Stm32Workspace/H743_RoboDog/Core/CppCode</location>
+		</link>
+		<link>
+			<name>MyLib</name>
+			<type>2</type>
+			<location>D:/Stm32/Stm32Workspace/MyLib</location>
+		</link>
+	</linkedResources>
 </projectDescription>

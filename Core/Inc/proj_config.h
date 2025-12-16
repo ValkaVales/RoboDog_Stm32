@@ -1,0 +1,26 @@
+//#pragma once // Should be added for both C and C++
+
+#define USE_UART_LOGS
+
+// -------------------------------------------------------------------- Display
+#define USE_GRAPHICS_TESTS
+
+// ---------------------------------------------- SPI displays
+#define USE_ST7789
+//#define USE_ST7789_V2 // Better version of st7789
+
+// ---------------------------------------------- Sensors
+
+// ---------------------------------------------- Fonts
+//#define USE_FONT_5X7_ONE_BYTE_PER_PIXEL
+//#define USE_FONT_5X7_ONE_BYTE_PER_PIXEL_VERSION2
+#define USE_FONT_6X8
+#define USE_FONT_7x10
+#define USE_FONT_11x18
+//#define USE_FONT_16x24
+#define USE_FONT_16x26
+
+// ---------------------------------------------- Connection forcing
+//#define FORSE_I2C
+//#define FORSE_SPI
+
