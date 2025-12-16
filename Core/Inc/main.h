@@ -63,6 +63,12 @@ void Error_Handler(void);
 #define LED0_GPIO_Port GPIOA
 #define Button02_Pin GPIO_PIN_5
 #define Button02_GPIO_Port GPIOC
+#define LCD_Reset_Pin GPIO_PIN_0
+#define LCD_Reset_GPIO_Port GPIOB
+#define LCD_DC_Pin GPIO_PIN_1
+#define LCD_DC_GPIO_Port GPIOB
+#define LCD_CS_Pin GPIO_PIN_12
+#define LCD_CS_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
