@@ -36,7 +36,8 @@ void ST7789_Test(void)
     HAL_Delay(500);
   ST7789_Fill_Color(LBBLUE);
     HAL_Delay(500);
-  ST7789_Fill_Color(WHITE);
+  //ST7789_Fill_Color(WHITE);
+    ST7789_TearEffect(1);
   HAL_Delay(500);
 /*
   ST7789_WriteString(10, 10, "Font test.", Font_16x26, GBLUE, WHITE);
@@ -522,6 +523,9 @@ void ST7789_DrawFilledCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
 }
 
 
+#endif // false
+
+
 /**
  * @brief Open/Close tearing effect line
  * @param tear -> Whether to tear
@@ -533,5 +537,3 @@ void ST7789_TearEffect(uint8_t tear)
   ST7789_WriteCommand(tear ? 0x35 /* TEON */ : 0x34 /* TEOFF */);
   ST7789_UnSelect();
 }
-
-#endif // false

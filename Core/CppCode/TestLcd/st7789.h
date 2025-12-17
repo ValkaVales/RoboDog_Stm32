@@ -253,11 +253,8 @@ extern SPI_HandleTypeDef ST7789_SPI_PORT;
 #define ST7789_DC_Clr() HAL_GPIO_WritePin(ST7789_DC_PORT, ST7789_DC_PIN, GPIO_PIN_RESET)
 #define ST7789_DC_Set() HAL_GPIO_WritePin(ST7789_DC_PORT, ST7789_DC_PIN, GPIO_PIN_SET)
 #ifndef CFG_NO_CS
-#define ST7789_ForceSelect() HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET)
 #define ST7789_Select() HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_RESET)
 #define ST7789_UnSelect() HAL_GPIO_WritePin(ST7789_CS_PORT, ST7789_CS_PIN, GPIO_PIN_SET)
-//#define ST7789_Select() asm("nop")
-//#define ST7789_UnSelect() asm("nop")
 #else
 #define ST7789_Select() asm("nop")
 #define ST7789_UnSelect() asm("nop")
@@ -292,6 +289,9 @@ void ST7789_DrawFilledCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color);
 
 /* Command functions */
 void ST7789_TearEffect(uint8_t tear);
+
+
+void ST7789_WriteCommand(uint8_t cmd);
 
 /* Simple test function. */
 void ST7789_Test(void);
