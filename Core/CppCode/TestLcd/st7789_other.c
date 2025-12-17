@@ -8,18 +8,18 @@
  */
 void ST7789_Test(void)
 {
-  ST7789_Fill_Color(WHITE);
-  HAL_Delay(1000);
+  //ST7789_Fill_Color(WHITE);
+  //HAL_Delay(1000);
 
   //ST7789_WriteString(10, 20, "Speed Test", Font_11x18, RED, WHITE);
   //HAL_Delay(1000);
 
-  ST7789_Fill_Color(CYAN);
-    HAL_Delay(500);
-  ST7789_Fill_Color(RED);
-    HAL_Delay(500);
-  ST7789_Fill_Color(BLUE);
-    HAL_Delay(500);
+  //ST7789_Fill_Color(CYAN);
+  //  HAL_Delay(500);
+  //ST7789_Fill_Color(RED);
+//    HAL_Delay(500);
+  //ST7789_Fill_Color(BLUE);
+  //  HAL_Delay(500);
   ST7789_Fill_Color(GREEN);
     HAL_Delay(500);
   ST7789_Fill_Color(YELLOW);
