@@ -118,7 +118,7 @@ int main(void)
 
   HAL_TIM_Base_Start_IT( &htim3 );
 
-#if 1
+#if 0
   ST7789_Init();
   ST7789_Test();
 
