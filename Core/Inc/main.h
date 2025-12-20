@@ -69,6 +69,12 @@ void Error_Handler(void);
 #define LCD_DC_GPIO_Port GPIOB
 #define LCD_CS_Pin GPIO_PIN_12
 #define LCD_CS_GPIO_Port GPIOB
+#define Mt6701_CS_Pin GPIO_PIN_12
+#define Mt6701_CS_GPIO_Port GPIOC
+#define Can2RX_Pin GPIO_PIN_5
+#define Can2RX_GPIO_Port GPIOB
+#define Can2TX_Pin GPIO_PIN_6
+#define Can2TX_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 

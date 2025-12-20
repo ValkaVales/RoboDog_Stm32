@@ -8,15 +8,17 @@
 App * g_app = NULL;
 
 extern "C" void initApp(
-    SPI_HandleTypeDef   * hspi,
-    UART_HandleTypeDef  * dbg_huart
+    SPI_HandleTypeDef  * hspi_lcd,
+    SPI_HandleTypeDef  * hspi_mt6701,
+    UART_HandleTypeDef * dbg_huart
     )
 {
   //initDelay();
   initDbg( dbg_huart );
 
   g_app = new App(
-    hspi
+    hspi_lcd,
+    hspi_mt6701
     );
 }
 

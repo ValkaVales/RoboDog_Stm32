@@ -68,7 +68,7 @@ static void ST7789_WriteBigBuf(uint8_t *buf, size_t buf_sz)
  * data -> data to write
  * @return none
  */
-static void ST7789_WriteSmallBuf(uint8_t *buf, size_t buf_sz)
+void ST7789_WriteSmallBuf(uint8_t *buf, size_t buf_sz)
 {
   ST7789_Select();
   ST7789_DC_Set();
@@ -125,7 +125,7 @@ void ST7789_SetRotation(uint8_t m)
  * @param xi&yi -> coordinates of window
  * @return none
  */
-static void ST7789_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
+void ST7789_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
   //ST7789_Select();
   uint16_t x_start = x0 + X_SHIFT, x_end = x1 + X_SHIFT;
@@ -231,6 +231,7 @@ void ST7789_Init(void)
 }
 
 
+#ifndef USE_DMA
 static void SPI_CloseTransfer(SPI_HandleTypeDef *hspi)
 {
   uint32_t itflag = hspi->Instance->SR;
@@ -297,6 +298,7 @@ static void SPI_CloseTransfer(SPI_HandleTypeDef *hspi)
   hspi->TxXferCount = (uint16_t)0UL;
   hspi->RxXferCount = (uint16_t)0UL;
 }
+#endif // USE_DMA
 
 //#define TRANSMIT_WORD(data) ST7789_SPI_PORT.Instance->TXDR = data
 
@@ -318,7 +320,7 @@ void ST7789_Fill_Color(uint16_t color)
   for (i = 0; i < ST7789_HEIGHT / HOR_LEN; i++)
   {
     memset(disp_buf, color, sizeof(disp_buf));
-    ST7789_WriteData((uint8_t*)disp_buf, sizeof(disp_buf));
+    ST7789_WriteSmallBuf((uint8_t*)disp_buf, sizeof(disp_buf));
   }
 #else
   uint16_t i, j;

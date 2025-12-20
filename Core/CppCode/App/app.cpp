@@ -7,23 +7,31 @@
 
 
 App::App(
-    SPI_HandleTypeDef * hspi
+    SPI_HandleTypeDef * hspi_lcd,
+    SPI_HandleTypeDef * hspi_mt6701
     )
   : prev_t  ( 0UL )
 
-  , spi_ports (
+  , spi_ports_lcd (
       SPI1_DC_PORT,    SPI1_DC_PIN,
       LCD_RESET_PORT,  LCD_RESET_PIN,
       LCD_CS_PORT,     LCD_CS_PIN
       )
 
   , lcd (
-      hspi,
-      spi_ports,
+      hspi_lcd,
+      spi_ports_lcd,
       LcdAndTouch::LCD_ST7789_240x320,
       ScreenOrientation::LANDSCAPE
       )
   , gr( lcd )
+
+  , spi_ports_mt6701 (
+      NULL, 0,
+      NULL, 0,
+      MT6701_CS_PORT, MT6701_CS_PIN
+      )
+  , mt6701( hspi_mt6701, spi_ports_mt6701 )
 {
 }
 
@@ -42,6 +50,7 @@ void App::run()
 
   while ( true )
   {
+    mt6701.readAngle();
     //u32 cur_t = curMicrosecond();
     //u32 dti = cur_t - was_t;
 

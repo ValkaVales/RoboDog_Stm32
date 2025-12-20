@@ -39,7 +39,7 @@ void ST7789_Test(void)
   //ST7789_Fill_Color(WHITE);
     ST7789_TearEffect(1);
   HAL_Delay(500);
-/*
+
   ST7789_WriteString(10, 10, "Font test.", Font_16x26, GBLUE, WHITE);
   ST7789_WriteString(10, 50, "Hello Steve!", Font_7x10, RED, WHITE);
   ST7789_WriteString(10, 75, "Hello Steve!", Font_11x18, YELLOW, WHITE);
@@ -80,12 +80,11 @@ void ST7789_Test(void)
   ST7789_Fill_Color(WHITE);
   ST7789_DrawImage(0, 0, 128, 128, (uint16_t *)saber);
   HAL_Delay(3000);
-*/
 }
 
 
 
-#if false
+#if 1
 
 /**
  * @brief Draw a Pixel
@@ -101,7 +100,7 @@ void ST7789_DrawPixel(uint16_t x, uint16_t y, uint16_t color)
   ST7789_SetAddressWindow(x, y, x, y);
   uint8_t data[] = {color >> 8, color & 0xFF};
   ST7789_Select();
-  ST7789_WriteData(data, sizeof(data));
+  ST7789_WriteSmallBuf(data, sizeof(data));
   ST7789_UnSelect();
 }
 
@@ -122,7 +121,7 @@ void ST7789_Fill(uint16_t xSta, uint16_t ySta, uint16_t xEnd, uint16_t yEnd, uin
   for (i = ySta; i <= yEnd; i++)
     for (j = xSta; j <= xEnd; j++) {
       uint8_t data[] = {color >> 8, color & 0xFF};
-      ST7789_WriteData(data, sizeof(data));
+      ST7789_WriteSmallBuf(data, sizeof(data));
     }
   ST7789_UnSelect();
 }
@@ -282,7 +281,7 @@ void ST7789_DrawImage(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint
 
   ST7789_Select();
   ST7789_SetAddressWindow(x, y, x + w - 1, y + h - 1);
-  ST7789_WriteData((uint8_t *)data, sizeof(uint16_t) * w * h);
+  ST7789_WriteSmallBuf((uint8_t *)data, sizeof(uint16_t) * w * h);
   ST7789_UnSelect();
 }
 
@@ -318,11 +317,11 @@ void ST7789_WriteChar(uint16_t x, uint16_t y, char ch, FontDef font, uint16_t co
     for (j = 0; j < font.width; j++) {
       if ((b << j) & 0x8000) {
         uint8_t data[] = {color >> 8, color & 0xFF};
-        ST7789_WriteData(data, sizeof(data));
+        ST7789_WriteSmallBuf(data, sizeof(data));
       }
       else {
         uint8_t data[] = {bgcolor >> 8, bgcolor & 0xFF};
-        ST7789_WriteData(data, sizeof(data));
+        ST7789_WriteSmallBuf(data, sizeof(data));
       }
     }
   }

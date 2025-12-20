@@ -9,7 +9,7 @@
 extern SPI_HandleTypeDef ST7789_SPI_PORT;
 
 /* choose whether use DMA or not */
-//#define USE_DMA
+#define USE_DMA
 
 /* If u need CS control, comment below*/
 //#define CFG_NO_CS
@@ -292,6 +292,10 @@ void ST7789_TearEffect(uint8_t tear);
 
 
 void ST7789_WriteCommand(uint8_t cmd);
+
+//
+void ST7789_WriteSmallBuf(uint8_t *buf, size_t buf_sz);
+void ST7789_SetAddressWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1);
 
 /* Simple test function. */
 void ST7789_Test(void);

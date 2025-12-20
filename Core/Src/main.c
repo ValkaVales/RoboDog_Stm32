@@ -18,6 +18,8 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
+#include "fdcan.h"
 #include "spi.h"
 #include "tim.h"
 #include "usart.h"
@@ -107,9 +109,12 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_SPI2_Init();
   MX_TIM3_Init();
   MX_UART4_Init();
+  MX_FDCAN2_Init();
+  MX_SPI3_Init();
   /* USER CODE BEGIN 2 */
 
   HAL_UART_Transmit( &huart4, (const uint8_t *)"-------------------- APP START --------------------\r\n", 53, 1000 );
@@ -128,6 +133,7 @@ int main(void)
 
   initApp(
       &hspi2,
+      &hspi3,
       &huart4
       );
   logString( "initApp finished" );
