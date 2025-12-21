@@ -4,6 +4,7 @@
 #include "../Config/pin_config.h"
 #include "Dbg/dbg.h"
 #include "Timer/cur_time.h"
+#include <stdio.h>
 
 
 App::App(
@@ -47,11 +48,40 @@ void App::run()
 #ifdef USE_GRAPHICS_TESTS
   //gr.runAllSpeedTests();
 #endif
-  gr.fillScreen( COLOR_BLACK, false );
+  gr.fillScreen( COLOR_BLACK, true );
+
+  u16 x0 = 160;
+  u16 y0 = 120;
+  u16 arrow_len = 100;
+
+  char buf[200];
 
   while ( true )
   {
-    mt6701.readAngle();
+/*    gr.waitForPreviousDMA();
+
+    gr.fillScreen( COLOR_DARKGREY, true );
+*/
+    float angle = mt6701.readAngle();
+/*
+    u16 x1 = x0 + arrow_len * sin( angle );
+    u16 y1 = y0 + arrow_len * cos( angle );
+
+    gr.fillRect( x0, y0, x1, y1, COLOR_GREEN, true );
+    gr.drawLine( x0, y0, x1, y1, COLOR_YELLOW, true );
+
+    TextAttr attr;
+    attr.bk_color = COLOR_BLUE;
+    attr.color = COLOR_WHITE;
+    attr.origin_x = 10;
+    attr.origin_y = 10;
+    attr.font = &font_16x26;
+
+    snprintf( buf, 200, "Angle %5.2f", angle );
+    //gr.drawString( attr, buf, false, 1 );
+
+    gr.flushBufferUsingDMA();
+*/
     //u32 cur_t = curMicrosecond();
     //u32 dti = cur_t - was_t;
 

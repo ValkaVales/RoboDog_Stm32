@@ -8,7 +8,7 @@ uint16_t DMA_MIN_SIZE = 16;
  * And if your MCU have enough RAM(even larger than full-frame size),
  * Then you can specify the framebuffer size to the full resolution below.
  */
- #define HOR_LEN  5 //  Also mind the resolution of your screen!
+#define HOR_LEN  10 //  Also mind the resolution of your screen!
 uint16_t disp_buf[ST7789_WIDTH * HOR_LEN];
 #endif
 
@@ -32,7 +32,7 @@ void ST7789_WriteCommand(uint8_t cmd)
  * @param buf_sz -> size of the data buffer
  * @return none
  */
-/*
+
 static void ST7789_WriteBigBuf(uint8_t *buf, size_t buf_sz)
 {
   ST7789_Select();
@@ -60,7 +60,7 @@ static void ST7789_WriteBigBuf(uint8_t *buf, size_t buf_sz)
 
   ST7789_UnSelect();
 }
-*/
+
 
 
 /**
@@ -320,7 +320,7 @@ void ST7789_Fill_Color(uint16_t color)
   for (i = 0; i < ST7789_HEIGHT / HOR_LEN; i++)
   {
     memset(disp_buf, color, sizeof(disp_buf));
-    ST7789_WriteSmallBuf((uint8_t*)disp_buf, sizeof(disp_buf));
+    ST7789_WriteBigBuf((uint8_t*)disp_buf, sizeof(disp_buf));
   }
 #else
   uint16_t i, j;
