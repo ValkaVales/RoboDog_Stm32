@@ -45,8 +45,9 @@ void App::run()
 
   //u32 was_t = curMicrosecond();
 #ifdef USE_GRAPHICS_TESTS
-  gr.runAllSpeedTests();
+  //gr.runAllSpeedTests();
 #endif
+  gr.fillScreen( COLOR_BLACK, false );
 
   while ( true )
   {
