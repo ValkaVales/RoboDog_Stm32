@@ -97,6 +97,7 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
+  SCB_EnableDCache();
 
   /* USER CODE END Init */
 
