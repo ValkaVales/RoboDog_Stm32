@@ -46,9 +46,11 @@ void App::run()
 
   //u32 was_t = curMicrosecond();
 #ifdef USE_GRAPHICS_TESTS
-  //gr.runAllSpeedTests();
+  gr.runAllSpeedTests();
 #endif
-  gr.fillScreen( COLOR_BLACK, true );
+  gr.fillScreen( COLOR_RED, true );
+  gr.flushBufferUsingDMA();
+  //HAL_Delay( 1000 );
 
   u16 x0 = 160;
   u16 y0 = 120;
@@ -58,12 +60,13 @@ void App::run()
 
   while ( true )
   {
-/*    gr.waitForPreviousDMA();
+    gr.waitForPreviousDMA();
+    //HAL_Delay( 1000 );
 
-    gr.fillScreen( COLOR_DARKGREY, true );
-*/
+    gr.fillScreen( COLOR_BLUE, true );
+
     float angle = mt6701.readAngle();
-/*
+
     u16 x1 = x0 + arrow_len * sin( angle );
     u16 y1 = y0 + arrow_len * cos( angle );
 
@@ -81,7 +84,7 @@ void App::run()
     //gr.drawString( attr, buf, false, 1 );
 
     gr.flushBufferUsingDMA();
-*/
+
     //u32 cur_t = curMicrosecond();
     //u32 dti = cur_t - was_t;
 

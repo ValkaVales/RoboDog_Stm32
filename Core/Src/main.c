@@ -104,7 +104,9 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  SCB->SHCSR |= SCB_SHCSR_BUSFAULTENA_Msk
+             |  SCB_SHCSR_MEMFAULTENA_Msk
+             |  SCB_SHCSR_USGFAULTENA_Msk;
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */

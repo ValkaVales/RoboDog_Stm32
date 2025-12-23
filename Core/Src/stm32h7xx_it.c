@@ -83,10 +83,24 @@ void NMI_Handler(void)
 /**
   * @brief This function handles Hard fault interrupt.
   */
+extern UART_HandleTypeDef huart4;
+#include <stdio.h>
+#include <string.h>
+
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
+  volatile uint32_t cfsr  = SCB->CFSR;
+  volatile uint32_t hfsr  = SCB->HFSR;
+  volatile uint32_t mmfar = SCB->MMFAR;
+  volatile uint32_t bfar  = SCB->BFAR;
 
+  char buf[200];
+  snprintf( buf, 200, "HardFault()  cfsr %lu   hfsr %lu   mmfar %lu   bfar %lu", cfsr, hfsr, mmfar, bfar );
+
+  HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+
+  //__BKPT(0);   // ��� �������� �����������
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
   {
@@ -116,6 +130,15 @@ void MemManage_Handler(void)
 void BusFault_Handler(void)
 {
   /* USER CODE BEGIN BusFault_IRQn 0 */
+  volatile uint32_t cfsr  = SCB->CFSR;
+  volatile uint32_t hfsr  = SCB->HFSR;
+  volatile uint32_t mmfar = SCB->MMFAR;
+  volatile uint32_t bfar  = SCB->BFAR;
+
+  char buf[200];
+  snprintf( buf, 200, "BusFault()  cfsr %lu   hfsr %lu   mmfar %lu   bfar %lu", cfsr, hfsr, mmfar, bfar );
+
+  HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 
   /* USER CODE END BusFault_IRQn 0 */
   while (1)
