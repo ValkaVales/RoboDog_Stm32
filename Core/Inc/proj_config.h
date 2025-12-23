@@ -7,6 +7,7 @@
 
 #define USE_SCREEN_BUFFERING // Screen buffering is always used for I2C display
 #define MAX_BUFFERED_HEIGHT 240  // Limited only by memory (120 kb from 128 kb for G474). Should be 35 for stm32f103c8b6
+#define USE_STATIC_SCREEN_BUF_NOT_DYNAMICALLY_ALLOCATED
 
 // ---------------------------------------------- SPI displays
 #define USE_ST7789
