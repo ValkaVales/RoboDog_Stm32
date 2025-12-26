@@ -62,6 +62,11 @@ void SystemClock_Config(void);
 static void MPU_Config(void);
 /* USER CODE BEGIN PFP */
 
+/* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
+/* USER CODE BEGIN 0 */
+
 inline void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
 {
   if ( htim->Instance == TIM3 )
@@ -69,11 +74,6 @@ inline void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
     incMillisecondOnInterrupt();
   }
 }
-
-/* USER CODE END PFP */
-
-/* Private user code ---------------------------------------------------------*/
-/* USER CODE BEGIN 0 */
 
 /* USER CODE END 0 */
 
