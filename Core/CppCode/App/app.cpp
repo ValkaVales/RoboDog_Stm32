@@ -23,7 +23,7 @@ App::App(
       hspi_lcd,
       spi_ports_lcd,
       LcdAndTouch::LCD_ST7789_240x320,
-      ScreenOrientation::LANDSCAPE
+      ScreenOrientation::LANDSCAPE_2
       )
   , gr( lcd )
 
@@ -49,7 +49,10 @@ void App::run()
   gr.runAllSpeedTests();
 #endif
   gr.fillScreen( COLOR_RED, true );
+
+#ifdef USE_SCREEN_BUFFERING
   gr.flushBufferUsingDMA();
+#endif
   //HAL_Delay( 1000 );
 
   u16 x0 = 160;
@@ -82,8 +85,10 @@ void App::run()
     snprintf( buf, 200, "Angle %5.2f", angle );
     gr.drawString( attr, buf, true, 1 );
 
+#ifdef USE_SCREEN_BUFFERING
     gr.waitForPreviousDMA();
     gr.flushBufferUsingDMA();
+#endif
 
     //gr.flushEntireScreenUsingDMA();
 
