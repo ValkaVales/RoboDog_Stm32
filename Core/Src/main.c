@@ -27,13 +27,12 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include <stdio.h>
-#include <string.h>  // for memcpy
+//#include <stdio.h>
 
 #include "App/app_c_wrapper.h"
 #include "Timer/cur_time_c.h"
 
-#include "TestLcd/st7789.h"
+//#include "TestLcd/st7789.h"
 
 /* USER CODE END Includes */
 
@@ -56,18 +55,6 @@
 
 /* USER CODE BEGIN PV */
 //extern FDCAN_HandleTypeDef* hfdcan2;
-
-
-#define NODE 1
-#define CMD_SET_AXIS_STATE 0x07
-#define CMD_SET_CTRL_MODE  0x0B
-#define CMD_SET_INPUT_VEL  0x0D
-
-#define AXIS_STATE_IDLE                1
-#define AXIS_STATE_CLOSED_LOOP_CONTROL 8
-
-#define CONTROL_MODE_VELOCITY_CONTROL  2
-#define INPUT_MODE_PASSTHROUGH         1
 
 
 
@@ -435,107 +422,11 @@ static void fdcan_init_minimal(void)
 #endif
 
 
-static void fdcan_accept_all_start(void)
-{
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"00\r\n", 4, 1000 );
-
-  // 1) Accept-all filter for Standard IDs into FIFO0
-  FDCAN_FilterTypeDef f = {0};
-  f.IdType = FDCAN_STANDARD_ID;
-  f.FilterIndex = 0;
-  f.FilterType = FDCAN_FILTER_MASK;
-  f.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
-  f.FilterID1 = 0x000;   // ID
-  f.FilterID2 = 0x000;   // MASK 0 => accept all
-  HAL_FDCAN_ConfigFilter(&hfdcan2, &f);
-
-  // 2) Start FDCAN
-  HAL_FDCAN_Start(&hfdcan2);
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"01\r\n", 4, 1000 );
-}
-
-static void dump_one_rx(void)
-{
-  //HAL_UART_Transmit( &huart4, (const uint8_t *)"02\r\n", 4, 1000 );
-  if (HAL_FDCAN_GetRxFifoFillLevel(&hfdcan2, FDCAN_RX_FIFO0) == 0)
-      return;
-
-  FDCAN_RxHeaderTypeDef rxh;
-  uint8_t data[8] = {0};
-
-  if (HAL_FDCAN_GetRxMessage(&hfdcan2, FDCAN_RX_FIFO0, &rxh, data) != HAL_OK)
-      return;
 
 
-  char buf[200];
-  uint8_t cmd_id  = (uint8_t)(rxh.Identifier & 0x1F);
-  uint8_t node_id = (uint8_t)(rxh.Identifier >> 5);
-
-  if (node_id == 1 && cmd_id == 0x09)
-  {
-    float pos, vel;
-    memcpy(&pos, &data[0], 4);
-    memcpy(&vel, &data[4], 4);
-    snprintf(buf, 200, "  Encoder: pos=%.3f turns, vel=%.4f turns/s\r\n", pos, vel);
-  } else
-  if (node_id == 1 && cmd_id == 0x01)
-  {
-    uint32_t axis_err = (uint32_t)data[0] | ((uint32_t)data[1]<<8) | ((uint32_t)data[2]<<16) | ((uint32_t)data[3]<<24);
-    uint8_t axis_state = data[4];
-    snprintf(buf, 200, "  HB: state=%u axis_err=0x%08lX\r\n", axis_state, axis_err);
-  } else
-  {
-    snprintf(buf, 200, "RX ID=0x%03lX  DATA=%02X %02X %02X %02X %02X %02X %02X %02X\r\n",
-           rxh.Identifier,
-           data[0],data[1],data[2],data[3],data[4],data[5],data[6],data[7]);
-
-  }
-
-  int len = strlen(buf);
-  HAL_UART_Transmit( &huart4, (const uint8_t *)buf, len, 1000 );
-}
 
 
-static inline uint16_t can_id(uint8_t node_id, uint8_t cmd_id)
-{
-  return (uint16_t)((node_id << 5) | (cmd_id & 0x1F));
-}
 
-static HAL_StatusTypeDef can_send_std(uint16_t id, const uint8_t *data, uint8_t len)
-{
-  FDCAN_TxHeaderTypeDef txh = {0};
-  txh.Identifier = id;
-  txh.IdType = FDCAN_STANDARD_ID;
-  txh.TxFrameType = FDCAN_DATA_FRAME;
-  txh.FDFormat = FDCAN_CLASSIC_CAN;
-  txh.BitRateSwitch = FDCAN_BRS_OFF;
-  txh.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
-  txh.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
-
-  txh.DataLength = (len == 8) ? FDCAN_DLC_BYTES_8 :
-                   (len == 4) ? FDCAN_DLC_BYTES_4 :
-                               FDCAN_DLC_BYTES_0;
-
-  return HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan2, &txh, (uint8_t*)data);
-}
-
-static void pack_u32_le(uint8_t *dst, uint32_t v)
-{
-  dst[0]=(uint8_t)v; dst[1]=(uint8_t)(v>>8); dst[2]=(uint8_t)(v>>16); dst[3]=(uint8_t)(v>>24);
-}
-
-static void pack_f32_le(uint8_t *dst, float f)
-{
-  memcpy(dst, &f, 4);
-}
-
-static void odrive_set_vel(uint8_t node, float vel, float torque_ff)
-{
-  uint8_t b[8];
-  pack_f32_le(&b[0], vel);
-  pack_f32_le(&b[4], torque_ff);
-  can_send_std(can_id(node, CMD_SET_INPUT_VEL), b, 8);
-}
 
 
 
@@ -622,75 +513,6 @@ int main(void)
   initUsTimer( TIM3 );
 
   HAL_TIM_Base_Start_IT( &htim3 );
-
-
-#if 1
-  fdcan_accept_all_start();
-
-  uint8_t b[8];
-
-  // ctrl mode = velocity + passthrough
-  pack_u32_le(&b[0], CONTROL_MODE_VELOCITY_CONTROL);
-  pack_u32_le(&b[4], INPUT_MODE_PASSTHROUGH);
-  can_send_std(can_id(NODE, CMD_SET_CTRL_MODE), b, 8);
-  HAL_Delay(50);
-
-  // closed loop
-  pack_u32_le(&b[0], AXIS_STATE_CLOSED_LOOP_CONTROL);
-  can_send_std(can_id(NODE, CMD_SET_AXIS_STATE), b, 4);
-  HAL_Delay(200);
-
-  // velocity 50Hz 3 sec
-  uint32_t t0 = HAL_GetTick();
-  //while (HAL_GetTick() - t0 < 3000)
-  while (1)
-  {
-    uint32_t t = HAL_GetTick();
-    uint32_t dt = t - t0;
-    if ( dt >= 5000 )
-      break;
-
-
-    //uint8_t b[8];
-    //pack_f32_le(&b[0], vel);
-    //pack_f32_le(&b[4], torque_ff);
-    //can_send_std(can_id(node, CMD_SET_INPUT_VEL), b, 8);
-
-    float k = dt / 1000.0f;
-    if ( k > 2.5f )
-      k = 5.0f - k;
-
-    float vel = k * 3.0f;
-
-    //pack_f32_le(&b[0], 2.0f);   // turns/s, начни с 1..2
-    //pack_f32_le(&b[4], 0.0f);   // torque_ff
-    //can_send_std(can_id(NODE, CMD_SET_INPUT_VEL), b, 8);
-
-    odrive_set_vel(1, vel, 0.0f);
-    HAL_Delay(20);
-
-    dump_one_rx();
-  }
-
-  // stop
-  pack_f32_le(&b[0], 0.0f);
-  pack_f32_le(&b[4], 0.0f);
-  for (int i = 0; i < 5; i++) {
-      can_send_std(can_id(NODE, CMD_SET_INPUT_VEL), b, 8);
-      HAL_Delay(20);
-  }
-
-  // idle
-  pack_u32_le(&b[0], AXIS_STATE_IDLE);
-  can_send_std(can_id(NODE, CMD_SET_AXIS_STATE), b, 4);
-/*
-  while (1)
-  {
-    dump_one_rx();
-    HAL_Delay(1000);
-  }
-*/
-#endif
 
 
 #if 0
@@ -820,6 +642,7 @@ int main(void)
   initApp(
       &hspi2,
       &hspi3,
+      &hfdcan2,
       &huart4
       );
   logString( "initApp finished" );

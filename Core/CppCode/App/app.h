@@ -2,6 +2,7 @@
 
 #include "Display/MyGraphics/my_graphics.h"
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
+#include "Motor/Gim6010/gim6010.h"
 
 
 class App
@@ -16,10 +17,14 @@ private:
   SpiPorts spi_ports_mt6701;
   Mt6701 mt6701;
 
+  MyCan can_motors;
+  Gim6010 motor1;
+
 public:
   App(
     SPI_HandleTypeDef * hspi_lcd,
-    SPI_HandleTypeDef * hspi_mt6701
+    SPI_HandleTypeDef * hspi_mt6701,
+    FDCAN_HandleTypeDef * hfdcan_motors
     );
   ~App();
 
