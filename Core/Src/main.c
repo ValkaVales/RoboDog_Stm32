@@ -64,30 +64,7 @@ FDCAN_RxHeaderTypeDef RxHeader;
 uint8_t TxData[8];
 uint8_t RxData[8];
 
-// CAN команды из документации (раздел 4.1.2)
-#define CMD_HEARTBEAT               0x001
-#define CMD_STOP                    0x002
-#define CMD_SET_AXIS_STATE          0x007
-#define CMD_SET_CONTROLLER_MODE     0x00B
-#define CMD_SET_INPUT_POS           0x00C
-#define CMD_SET_INPUT_VEL           0x00D
-#define CMD_SET_INPUT_TORQUE        0x00E
-#define CMD_SET_LIMITS              0x00F
-#define CMD_GET_ENCODER_ESTIMATES   0x009
-#define CMD_CLEAR_ERRORS            0x018
-#define CMD_SAVE_CONFIGURATION      0x01F
 
-// Состояния оси (раздел 4.1.2)
-#define AXIS_STATE_IDLE                      1
-#define AXIS_STATE_CLOSED_LOOP_CONTROL       8
-#define AXIS_STATE_ENCODER_OFFSET_CALIBRATION 7
-#define AXIS_STATE_MOTOR_CALIBRATION         4
-
-// Режимы управления
-#define CONTROL_MODE_VELOCITY_CONTROL        2
-#define CONTROL_MODE_POSITION_CONTROL        3
-#define INPUT_MODE_POS_FILTER                3
-#define INPUT_MODE_VEL_RAMP                  2
 
 // Конфигурация
 #define MOTOR_NODE_ID      0x01    // ID двигателя (по умолчанию 1)
@@ -180,44 +157,6 @@ void CAN_SendCommand(uint16_t cmd_id, uint8_t* data, uint8_t len)
 {
   uint32_t can_id = (MOTOR_NODE_ID << 5) | cmd_id;
   CAN_SendFrame(can_id, data, len);
-}
-
-void FloatToBytes(float value, uint8_t* bytes)
-{
-  uint32_t int_value = *(uint32_t*)&value;
-  bytes[0] = (int_value >> 0) & 0xFF;
-  bytes[1] = (int_value >> 8) & 0xFF;
-  bytes[2] = (int_value >> 16) & 0xFF;
-  bytes[3] = (int_value >> 24) & 0xFF;
-}
-
-void Int32ToBytes(int32_t value, uint8_t* bytes)
-{
-  bytes[0] = (value >> 0) & 0xFF;
-  bytes[1] = (value >> 8) & 0xFF;
-  bytes[2] = (value >> 16) & 0xFF;
-  bytes[3] = (value >> 24) & 0xFF;
-}
-
-void Int16ToBytes(int16_t value, uint8_t* bytes)
-{
-  bytes[0] = (value >> 0) & 0xFF;
-  bytes[1] = (value >> 8) & 0xFF;
-}
-
-void Motor_Enable(void)
-{
-  uint8_t data[8] = {0};
-  Int32ToBytes(AXIS_STATE_CLOSED_LOOP_CONTROL, data);
-  CAN_SendCommand(CMD_SET_AXIS_STATE, data, 8);
-}
-
-
-void Motor_Disable(void)
-{
-  uint8_t data[8] = {0};
-  Int32ToBytes(AXIS_STATE_IDLE, data);
-  CAN_SendCommand(CMD_SET_AXIS_STATE, data, 8);
 }
 
 void Motor_Calibrate(void)
@@ -343,91 +282,6 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
   }
 }
 #endif
-
-#if 0
-#define NODE_ID  1
-
-static inline uint16_t can_id(uint8_t node_id, uint8_t cmd_id) {
-    return (uint16_t)((node_id << 5) | (cmd_id & 0x1F));
-}
-
-// Command IDs
-#define CMD_SET_AXIS_STATE   0x07
-#define CMD_SET_CTRL_MODE    0x0B
-#define CMD_SET_INPUT_VEL    0x0D
-
-// Axis states
-#define AXIS_STATE_IDLE                 1
-#define AXIS_STATE_CLOSED_LOOP_CONTROL  8
-
-// Control / input modes (ODrive enums)
-#define CONTROL_MODE_VELOCITY_CONTROL   2
-#define INPUT_MODE_PASSTHROUGH          1  // самый простой
-
-static void pack_u32_le(uint8_t *dst, uint32_t v) {
-    dst[0] = (uint8_t)(v);
-    dst[1] = (uint8_t)(v >> 8);
-    dst[2] = (uint8_t)(v >> 16);
-    dst[3] = (uint8_t)(v >> 24);
-}
-static void pack_f32_le(uint8_t *dst, float f) {
-    // STM32 little-endian, IEEE754 float
-    memcpy(dst, &f, 4);
-}
-
-static HAL_StatusTypeDef can_send(uint16_t id, const uint8_t *data, uint8_t dlc_bytes) {
-    FDCAN_TxHeaderTypeDef txh = {0};
-    txh.Identifier = id;
-    txh.IdType = FDCAN_STANDARD_ID;
-    txh.TxFrameType = FDCAN_DATA_FRAME;
-    txh.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
-    txh.BitRateSwitch = FDCAN_BRS_OFF;
-    txh.FDFormat = FDCAN_CLASSIC_CAN;
-    txh.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
-    txh.MessageMarker = 0;
-
-    // DLC
-    switch (dlc_bytes) {
-        case 0: txh.DataLength = FDCAN_DLC_BYTES_0; break;
-        case 4: txh.DataLength = FDCAN_DLC_BYTES_4; break;
-        case 8: txh.DataLength = FDCAN_DLC_BYTES_8; break;
-        default: return HAL_ERROR;
-    }
-
-    return HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan2, &txh, (uint8_t*)data);
-}
-
-static void fdcan_init_minimal(void)
-{
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"01\r\n", 4, 1000 );
-
-  // Фильтр: принимать всё (чтобы потом можно было слушать heartbeat/encoder при желании)
-  FDCAN_FilterTypeDef sFilterConfig = {0};
-  sFilterConfig.IdType = FDCAN_STANDARD_ID;
-  sFilterConfig.FilterIndex = 0;
-  sFilterConfig.FilterType = FDCAN_FILTER_MASK;
-  sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
-  sFilterConfig.FilterID1 = 0x000;  // ID
-  sFilterConfig.FilterID2 = 0x000;  // Mask 0 => accept all
-  HAL_FDCAN_ConfigFilter(&hfdcan2, &sFilterConfig);
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"02\r\n", 4, 1000 );
-
-  // Запуск
-  HAL_FDCAN_Start(&hfdcan2);
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"03\r\n", 4, 1000 );
-
-}
-#endif
-
-
-
-
-
-
-
-
 
 
 /*
