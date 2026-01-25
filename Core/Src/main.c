@@ -57,6 +57,20 @@
 /* USER CODE BEGIN PV */
 //extern FDCAN_HandleTypeDef* hfdcan2;
 
+
+#define NODE 1
+#define CMD_SET_AXIS_STATE 0x07
+#define CMD_SET_CTRL_MODE  0x0B
+#define CMD_SET_INPUT_VEL  0x0D
+
+#define AXIS_STATE_IDLE                1
+#define AXIS_STATE_CLOSED_LOOP_CONTROL 8
+
+#define CONTROL_MODE_VELOCITY_CONTROL  2
+#define INPUT_MODE_PASSTHROUGH         1
+
+
+
 #if 0
 FDCAN_TxHeaderTypeDef TxHeader;
 FDCAN_RxHeaderTypeDef RxHeader;
@@ -459,10 +473,16 @@ static void dump_one_rx(void)
 
   if (node_id == 1 && cmd_id == 0x09)
   {
-      float pos, vel;
-      memcpy(&pos, &data[0], 4);
-      memcpy(&vel, &data[4], 4);
-      snprintf(buf, 200, "  Encoder: pos=%.3f turns, vel=%.4f turns/s\r\n", pos, vel);
+    float pos, vel;
+    memcpy(&pos, &data[0], 4);
+    memcpy(&vel, &data[4], 4);
+    snprintf(buf, 200, "  Encoder: pos=%.3f turns, vel=%.4f turns/s\r\n", pos, vel);
+  } else
+  if (node_id == 1 && cmd_id == 0x01)
+  {
+    uint32_t axis_err = (uint32_t)data[0] | ((uint32_t)data[1]<<8) | ((uint32_t)data[2]<<16) | ((uint32_t)data[3]<<24);
+    uint8_t axis_state = data[4];
+    snprintf(buf, 200, "  HB: state=%u axis_err=0x%08lX\r\n", axis_state, axis_err);
   } else
   {
     snprintf(buf, 200, "RX ID=0x%03lX  DATA=%02X %02X %02X %02X %02X %02X %02X %02X\r\n",
@@ -508,6 +528,15 @@ static void pack_f32_le(uint8_t *dst, float f)
 {
   memcpy(dst, &f, 4);
 }
+
+static void odrive_set_vel(uint8_t node, float vel, float torque_ff)
+{
+  uint8_t b[8];
+  pack_f32_le(&b[0], vel);
+  pack_f32_le(&b[4], torque_ff);
+  can_send_std(can_id(node, CMD_SET_INPUT_VEL), b, 8);
+}
+
 
 
 /*
@@ -598,15 +627,6 @@ int main(void)
 #if 1
   fdcan_accept_all_start();
 
-  #define NODE 1
-  #define CMD_SET_AXIS_STATE 0x07
-  #define CMD_SET_CTRL_MODE  0x0B
-  #define CMD_SET_INPUT_VEL  0x0D
-
-  #define AXIS_STATE_CLOSED_LOOP_CONTROL 8
-  #define CONTROL_MODE_VELOCITY_CONTROL  2
-  #define INPUT_MODE_PASSTHROUGH         1
-
   uint8_t b[8];
 
   // ctrl mode = velocity + passthrough
@@ -622,22 +642,54 @@ int main(void)
 
   // velocity 50Hz 3 sec
   uint32_t t0 = HAL_GetTick();
-  while (HAL_GetTick() - t0 < 3000)
+  //while (HAL_GetTick() - t0 < 3000)
+  while (1)
   {
-    pack_f32_le(&b[0], 2.0f);   // turns/s, начни с 1..2
-    pack_f32_le(&b[4], 0.0f);   // torque_ff
-    can_send_std(can_id(NODE, CMD_SET_INPUT_VEL), b, 8);
+    uint32_t t = HAL_GetTick();
+    uint32_t dt = t - t0;
+    if ( dt >= 5000 )
+      break;
+
+
+    //uint8_t b[8];
+    //pack_f32_le(&b[0], vel);
+    //pack_f32_le(&b[4], torque_ff);
+    //can_send_std(can_id(node, CMD_SET_INPUT_VEL), b, 8);
+
+    float k = dt / 1000.0f;
+    if ( k > 2.5f )
+      k = 5.0f - k;
+
+    float vel = k * 3.0f;
+
+    //pack_f32_le(&b[0], 2.0f);   // turns/s, начни с 1..2
+    //pack_f32_le(&b[4], 0.0f);   // torque_ff
+    //can_send_std(can_id(NODE, CMD_SET_INPUT_VEL), b, 8);
+
+    odrive_set_vel(1, vel, 0.0f);
     HAL_Delay(20);
 
     dump_one_rx();
   }
 
+  // stop
+  pack_f32_le(&b[0], 0.0f);
+  pack_f32_le(&b[4], 0.0f);
+  for (int i = 0; i < 5; i++) {
+      can_send_std(can_id(NODE, CMD_SET_INPUT_VEL), b, 8);
+      HAL_Delay(20);
+  }
 
+  // idle
+  pack_u32_le(&b[0], AXIS_STATE_IDLE);
+  can_send_std(can_id(NODE, CMD_SET_AXIS_STATE), b, 4);
+/*
   while (1)
   {
     dump_one_rx();
-    HAL_Delay(1);
+    HAL_Delay(1000);
   }
+*/
 #endif
 
 
