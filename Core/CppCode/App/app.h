@@ -19,6 +19,8 @@ private:
 
   MyCan can_motors;
   Gim6010 motor1;
+  Gim6010 motor2;
+  Gim6010 motor3;
 
 public:
   App(

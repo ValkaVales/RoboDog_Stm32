@@ -317,6 +317,14 @@ inline void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
   }
 }
 
+void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
+{
+  if ( RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE )
+  {
+    // тут вызывай readAllData()
+  }
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -368,6 +376,7 @@ int main(void)
 
   HAL_TIM_Base_Start_IT( &htim3 );
 
+  HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
 
 #if 0
   fdcan_init_minimal();
