@@ -96,14 +96,23 @@ void App::run()
   motor3.setAngle( 0.0f, 0.0f, 0.0f );
   HAL_Delay( 3000 );
 
-  int k = 0;
-  while ( true )
+  //int k = 0;
+  //while ( true )
+  for ( int k = 0; k < 5; ++k )
   {
-    ++k;
-    float pos = k * 0.1f;
+    //++k;
+    float pos = k * 20.0f;
 
     motor3.setAngle( pos, 0.0f, 0.0f );
-    motor3.waitForDuration( 4000 );
+    motor3.waitForDuration( 2000 );
+  }
+
+  while ( true )
+  {
+    HAL_Delay( 200 );
+    motor3.requestEncoderEstimates();
+    //motor3.requestBusVoltageCurrent();
+    motor3.readAllData();
   }
 
 
