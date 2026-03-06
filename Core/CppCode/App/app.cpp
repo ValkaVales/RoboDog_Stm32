@@ -79,10 +79,10 @@ void App::run()
   motor2.setStateClosedLoop();
 */
   //motor3.init();
-  HAL_Delay( 4000 );
+  //HAL_Delay( 4000 );
   motor3.reset();
 
-  HAL_Delay( 4000 );
+  //HAL_Delay( 4000 );
 
   //motor3.calibrateMotor();
   //motor3.calibrateEncoder();
