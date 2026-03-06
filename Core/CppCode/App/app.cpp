@@ -79,35 +79,77 @@ void App::run()
   motor2.setStateClosedLoop();
 */
   //motor3.init();
+  HAL_Delay( 4000 );
   motor3.reset();
 
+  HAL_Delay( 4000 );
+
   //motor3.calibrateMotor();
-  motor3.calibrateEncoder();
+  //motor3.calibrateEncoder();
+  //HAL_Delay( 2000 );
+/*
+  motor3.setModePosition();
+  motor3.setStateClosedLoop();
+  motor3.setAngle( 0, 0.0f, 0.0f );
+  HAL_Delay( 3000 );
+  motor3.setAngle( 30, 0.0f, 0.0f );
+
+  while ( true )
+  {
+    HAL_Delay( 100 );
+    motor3.readAllData();
+  }
+
+  HAL_Delay( 3000 );
+*/
 
   motor3.setModeVelocity();
+  motor3.setStateClosedLoop();
   //motor3.setModePosition();
   //motor3.setVelocity( 0, 0.5f );
 
   HAL_Delay( 2000 );
-  motor3.setVelocity( 0, 0.5f );
+  motor3.setVelocity( 0.0f, 0.0f );
   motor3.setStateClosedLoop();
 
-  HAL_Delay( 5000 );
+  HAL_Delay( 3000 );
+
+  int k = 0;
+  while ( true )
+  {
+    ++k;
+    float vel = k * 0.1f;
+
+    motor3.setVelocity( vel, 0.0f );
+    motor3.waitForDuration( 1000 );
+  }
+
+
+
+  motor3.setVelocity( 0.01f, 0.0f );
+  while ( true )
+  {
+    HAL_Delay( 100 );
+    motor3.readAllData();
+  }
+  HAL_Delay( 3000 );
+
+  motor3.setVelocity( 0.02f, 0.0f );
+  HAL_Delay( 3000 );
+
+  motor3.setVelocity( 0.03f, 0.0f );
+  HAL_Delay( 3000 );
+
+  motor3.setVelocity( 0.0f, 0.0f );
+
+  while ( true )
+  {
+    HAL_Delay( 100 );
+    motor3.readAllData();
+  }
+
 /*
-  motor3.setVelocity( 0.1f, 0.5f );
-  HAL_Delay( 4000 );
-
-  motor3.setVelocity( 0.2f, 0.5f );
-  HAL_Delay( 3000 );
-*/
-  motor3.setVelocity( 0.3f, 0.5f );
-  HAL_Delay( 3000 );
-
-  motor3.setVelocity( 0, 0.5f );
-
-
-
-  motor3.setModePosition();
+  //motor3.setModePosition();
   motor3.setAngle( 0, 0.5f, 0.5f );
 
   HAL_Delay( 3500 );
@@ -132,8 +174,10 @@ void App::run()
   //motor2.setAngle( 0, 0.5f, 0.0f );
 */
 
-  motor1.setVelocity( 0, 0.5f );
   motor3.setModeVelocity();
+  HAL_Delay( 3000 );
+  motor1.setVelocity( 0.0f, 0.0f );
+  HAL_Delay( 3000 );
 
   u32 t0 = HAL_GetTick();
   const u32 T_MAX = 10000;
@@ -154,7 +198,7 @@ void App::run()
 
     float vel = k * 1.0f;
 
-    motor1.setVelocity( vel, 0.5f );
+    motor1.setVelocity( vel, 0.0f );
     HAL_Delay( 1500 );
 
     motor3.readAllData();
