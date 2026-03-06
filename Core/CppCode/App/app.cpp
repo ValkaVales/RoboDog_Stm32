@@ -87,6 +87,26 @@ void App::run()
   //motor3.calibrateMotor();
   //motor3.calibrateEncoder();
   //HAL_Delay( 2000 );
+
+
+  motor3.setModePosition();
+  motor3.setStateClosedLoop();
+
+  //HAL_Delay( 2000 );
+  motor3.setAngle( 0.0f, 0.0f, 0.0f );
+  HAL_Delay( 3000 );
+
+  int k = 0;
+  while ( true )
+  {
+    ++k;
+    float pos = k * 0.1f;
+
+    motor3.setAngle( pos, 0.0f, 0.0f );
+    motor3.waitForDuration( 4000 );
+  }
+
+
 /*
   motor3.setModePosition();
   motor3.setStateClosedLoop();
@@ -103,6 +123,7 @@ void App::run()
   HAL_Delay( 3000 );
 */
 
+#if 0
   motor3.setModeVelocity();
   motor3.setStateClosedLoop();
   //motor3.setModePosition();
@@ -123,7 +144,7 @@ void App::run()
     motor3.setVelocity( vel, 0.0f );
     motor3.waitForDuration( 1000 );
   }
-
+#endif
 
 
   motor3.setVelocity( 0.01f, 0.0f );
