@@ -108,11 +108,11 @@ void App::run()
   //motor3.setModePosition();
   //motor3.setVelocity( 0, 0.5f );
 
-  HAL_Delay( 2000 );
-  motor3.setVelocity( 0.0f, 0.0f );
-  motor3.setStateClosedLoop();
+  //HAL_Delay( 2000 );
+  //motor3.setVelocity( 0.0f, 0.0f );
 
-  HAL_Delay( 3000 );
+  //motor3.setStateClosedLoop();
+  //HAL_Delay( 3000 );
 
   int k = 0;
   while ( true )
