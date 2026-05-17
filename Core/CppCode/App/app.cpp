@@ -7,9 +7,9 @@
 #include <stdio.h>
 
 
-const u8 MOTOR1_NODE_ID = 1;
-const u8 MOTOR2_NODE_ID = 2;
-const u8 MOTOR3_NODE_ID = 3;
+const u8 MOTOR1_NODE_ID = 1;//3;
+const u8 MOTOR2_NODE_ID = 2;//1;
+const u8 MOTOR3_NODE_ID = 3;//2;
 
 
 App::App(
@@ -41,9 +41,9 @@ App::App(
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
   , can_motors( *hfdcan_motors )
-  , motor1( can_motors, MOTOR1_NODE_ID, 100.0f )
-  , motor2( can_motors, MOTOR2_NODE_ID, -3.0f, true ) // 190
-  , motor3( can_motors, MOTOR3_NODE_ID )
+  , motor1( can_motors, MOTOR1_NODE_ID )
+  , motor2( can_motors, MOTOR2_NODE_ID, 100.0f )
+  , motor3( can_motors, MOTOR3_NODE_ID, -3.0f, true ) // 190
 {
 }
 
@@ -71,65 +71,25 @@ void App::run()
   can_motors.start_acceptAll();
 
   //motor1.init();
-  motor1.reset();
-  motor1.setModePosition();
-  //motor1.setModeVelocity();
-  //motor1.setAngle( 0, 0.0f, 0.0f );
-  motor1.setStateClosedLoop();
-
-  //motor2.init();
   motor2.reset();
   motor2.setModePosition();
-  //motor2.setAngle( 0, 0.0f, 0.0f );
+  //motor1.setModeVelocity();
+  //motor1.setAngle( 0, 0.0f, 0.0f );
   motor2.setStateClosedLoop();
 
-  motor1.setAngle( 0, 0.0f, 0.0f );
+  //motor2.init();
+  motor3.reset();
+  motor3.setModePosition();
+  //motor2.setAngle( 0, 0.0f, 0.0f );
+  motor3.setStateClosedLoop();
+
   motor2.setAngle( 0, 0.0f, 0.0f );
+  motor3.setAngle( 0, 0.0f, 0.0f );
   //motor1.setVelocity( 1.0f, 0.0f );
   HAL_Delay( 2000 );
 
-
+#if 0
   // ---------------------------------------------- motor1 test
-  motor1.setAngle( 20, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  motor1.setAngle( -20, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  //
-  motor1.setAngle( 40, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  motor1.setAngle( -40, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  //
-  motor1.setAngle( 60, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  motor1.setAngle( -50, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  //
-  motor1.setAngle( 80, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  //motor1.setAngle( -80, 0.5f, 0.0f );
-  //HAL_Delay( 1000 );
-
-  //
-  motor1.setAngle( 90, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  //motor1.setAngle( -100, 0.5f, 0.0f );
-  //HAL_Delay( 1000 );
-
-  //
-  motor1.setAngle( 0, 0.5f, 0.0f );
-  HAL_Delay( 2000 );
-
-
-  // ---------------------------------------------- motor2 test
   motor2.setAngle( 20, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 
@@ -147,21 +107,61 @@ void App::run()
   motor2.setAngle( 60, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 
-  motor2.setAngle( -60, 0.5f, 0.0f );
+  motor2.setAngle( -50, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 
   //
   motor2.setAngle( 80, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 
-  motor2.setAngle( -80, 0.5f, 0.0f );
+  //motor1.setAngle( -80, 0.5f, 0.0f );
+  //HAL_Delay( 1000 );
+
+  //
+  motor2.setAngle( 90, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  //motor1.setAngle( -100, 0.5f, 0.0f );
+  //HAL_Delay( 1000 );
+
+  //
+  motor2.setAngle( 0, 0.5f, 0.0f );
+  HAL_Delay( 2000 );
+
+
+  // ---------------------------------------------- motor2 test
+  motor3.setAngle( 20, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  motor3.setAngle( -20, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 
   //
-  motor2.setAngle( 100, 0.5f, 0.0f );
+  motor3.setAngle( 40, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 
-  motor2.setAngle( -90, 0.5f, 0.0f );
+  motor3.setAngle( -40, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  //
+  motor3.setAngle( 60, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  motor3.setAngle( -60, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  //
+  motor3.setAngle( 80, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  motor3.setAngle( -80, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  //
+  motor3.setAngle( 100, 0.5f, 0.0f );
+  HAL_Delay( 1000 );
+
+  motor3.setAngle( -90, 0.5f, 0.0f );
   HAL_Delay( 1000 );
 /*
   //
@@ -172,11 +172,11 @@ void App::run()
   HAL_Delay( 1000 );
 */
   //
-  motor2.setAngle( 0, 0.5f, 0.0f );
+  motor3.setAngle( 0, 0.5f, 0.0f );
   HAL_Delay( 1000 );
+#endif
 
-
-
+/*
   while ( true )
   {
     HAL_Delay( 500 );
@@ -184,11 +184,11 @@ void App::run()
     //motor3.requestBusVoltageCurrent();
     motor1.readAllData();
   }
-
+*/
   // --------------------------------------- motor3
   //motor3.init();
   //HAL_Delay( 4000 );
-  motor3.reset();
+  motor1.reset();
 
   //HAL_Delay( 4000 );
 
@@ -197,12 +197,12 @@ void App::run()
   //HAL_Delay( 2000 );
 
 
-  motor3.setModePosition();
-  motor3.setStateClosedLoop();
+  motor1.setModePosition();
+  motor1.setStateClosedLoop();
 
   //HAL_Delay( 2000 );
-  motor3.setAngle( 0.0f, 0.0f, 0.0f );
-  HAL_Delay( 3000 );
+  motor1.setAngle( 0.0f, 0.0f, 0.0f );
+  HAL_Delay( 1000 );
 
   //int k = 0;
   //while ( true )
@@ -211,16 +211,19 @@ void App::run()
     //++k;
     float pos = k * 20.0f;
 
-    motor3.setAngle( pos, 0.0f, 0.0f );
-    motor3.waitForDuration( 2000 );
+    motor1.setAngle( pos, 0.0f, 0.0f );
+    motor1.waitForDuration( 1000 );
   }
+
+  motor1.setAngle( 0.0f, 0.0f, 0.0f );
 
   while ( true )
   {
-    HAL_Delay( 200 );
-    motor3.requestEncoderEstimates();
+    HAL_Delay( 500 );
+    //motor1.requestEncoderEstimates();
     //motor3.requestBusVoltageCurrent();
-    motor3.readAllData();
+    //motor1.readAllData();
+    motor1.logMotorState();
   }
 
 
@@ -241,8 +244,8 @@ void App::run()
 */
 
 #if 0
-  motor3.setModeVelocity();
-  motor3.setStateClosedLoop();
+  motor1.setModeVelocity();
+  motor1.setStateClosedLoop();
   //motor3.setModePosition();
   //motor3.setVelocity( 0, 0.5f );
 
@@ -258,32 +261,34 @@ void App::run()
     ++k;
     float vel = k * 0.1f;
 
-    motor3.setVelocity( vel, 0.0f );
-    motor3.waitForDuration( 1000 );
+    motor1.setVelocity( vel, 0.0f );
+    motor1.waitForDuration( 1000 );
   }
 #endif
 
 
-  motor3.setVelocity( 0.01f, 0.0f );
+  motor1.setVelocity( 0.01f, 0.0f );
   while ( true )
   {
     HAL_Delay( 100 );
-    motor3.readAllData();
+    //motor1.readAllData();
+    motor1.logMotorState();
   }
   HAL_Delay( 3000 );
 
-  motor3.setVelocity( 0.02f, 0.0f );
+  motor1.setVelocity( 0.02f, 0.0f );
   HAL_Delay( 3000 );
 
-  motor3.setVelocity( 0.03f, 0.0f );
+  motor1.setVelocity( 0.03f, 0.0f );
   HAL_Delay( 3000 );
 
-  motor3.setVelocity( 0.0f, 0.0f );
+  motor1.setVelocity( 0.0f, 0.0f );
 
   while ( true )
   {
     HAL_Delay( 100 );
-    motor3.readAllData();
+    //motor1.readAllData();
+    motor1.logMotorState();
   }
 
 /*
@@ -302,7 +307,7 @@ void App::run()
 
   motor3.setAngle( 360 * 2, 0.5f, 0.5f );
 
-
+*/
 /*
   //motor1.setModePosition();
   //motor2.setModePosition();
@@ -312,9 +317,9 @@ void App::run()
   //motor2.setAngle( 0, 0.5f, 0.0f );
 */
 
-  motor3.setModeVelocity();
+  motor1.setModeVelocity();
   HAL_Delay( 3000 );
-  motor1.setVelocity( 0.0f, 0.0f );
+  motor2.setVelocity( 0.0f, 0.0f );
   HAL_Delay( 3000 );
 
   u32 t0 = HAL_GetTick();
@@ -336,10 +341,11 @@ void App::run()
 
     float vel = k * 1.0f;
 
-    motor1.setVelocity( vel, 0.0f );
+    motor2.setVelocity( vel, 0.0f );
     HAL_Delay( 1500 );
 
-    motor3.readAllData();
+    //motor1.readAllData();
+    motor1.logMotorState();
   }
 
   //motor3.setAngle( 180, 0.5f, 0.0f );
@@ -393,12 +399,12 @@ void App::run()
     motor1.readOneData();
   }
 */
-  motor1.stop();
   motor2.stop();
   motor3.stop();
-  motor1.setStateIdle();
+  motor1.stop();
   motor2.setStateIdle();
   motor3.setStateIdle();
+  motor1.setStateIdle();
 
   //
   u16 x0 = 160;

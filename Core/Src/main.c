@@ -31,6 +31,7 @@
 
 #include "App/app_c_wrapper.h"
 #include "Timer/cur_time_c.h"
+#include "MotorState/motor_state.h"
 
 //#include "TestLcd/st7789.h"
 
@@ -317,11 +318,74 @@ inline void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
   }
 }
 
-void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
+
+const uint8_t CMD_HEARTBEAT             = 0x01;
+const uint8_t CMD_SET_AXIS_STATE        = 0x07;
+const uint8_t CMD_GET_ENCODER_ESTIMATES = 0x09;
+const uint8_t CMD_SET_CONTROLLER_MODE   = 0x0B;
+const uint8_t CMD_SET_INPUT_POS         = 0x0C;
+const uint8_t CMD_SET_INPUT_VEL         = 0x0D;
+const uint8_t CMD_SET_INPUT_TORQUE      = 0x0E;
+const uint8_t CMD_SET_LIMITS            = 0x0F;
+const uint8_t CMD_CLEAR_ERRORS          = 0x18;
+
+void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
 {
-  if ( RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE )
+  //HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
+
+  if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
+    return;
+
+  //HAL_UART_Transmit( &huart4, (const uint8_t *)"22\r\n", 4, 1000 );
+
+  // Чтение сообщения
+  FDCAN_RxHeaderTypeDef header;
+  uint8_t data[8];
+
+  while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
-    // тут вызывай readAllData()
+    HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
+    if ( header.IdType != FDCAN_STANDARD_ID )
+        continue;
+
+    if ( header.RxFrameType != FDCAN_DATA_FRAME )
+        continue;
+
+    uint32_t len = header.DataLength;
+
+    //if ( len > FDCAN_DLC_BYTES_8 )
+    if ( len != 8 )
+      continue;
+
+    uint8_t cmd_id  = (uint8_t)(header.Identifier & 0x1F);
+    uint8_t node_id = (uint8_t)(header.Identifier >> 5);
+
+    if ( node_id >= MOTORS_COUNT )
+        continue;
+
+    uint32_t now = HAL_GetTick();
+
+    MotorState * motor = motors + node_id;
+
+    switch( cmd_id )
+    {
+    case CMD_HEARTBEAT:
+      motor->heartbeat.last_t = now;
+      motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
+      motor->heartbeat.axis_state = data[4];
+      //motor->heartbeat.is_valid = true;
+      break;
+
+    case CMD_GET_ENCODER_ESTIMATES:
+      motor->encoder.last_t = now;
+      motor->encoder.pos = *(float*)(&data[0]);
+      motor->encoder.vel = *(float*)(&data[4]);
+      //motor->encoder.is_validd = true;
+      break;
+
+    default:
+      break;
+    }
   }
 }
 
@@ -377,6 +441,8 @@ int main(void)
   HAL_TIM_Base_Start_IT( &htim3 );
 
   HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
+
+  unitTests01();
 
 #if 0
   fdcan_init_minimal();
