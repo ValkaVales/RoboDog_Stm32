@@ -41,9 +41,9 @@ App::App(
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
   , can_motors( *hfdcan_motors )
-  , motor1( can_motors, MOTOR1_NODE_ID,  15.0f )
-  , motor2( can_motors, MOTOR2_NODE_ID,  83.0f )
-  , motor3( can_motors, MOTOR3_NODE_ID, 135.0f, true )
+  , motor1( can_motors, MOTOR1_NODE_ID, 9.0f,  15.0f )
+  , motor2( can_motors, MOTOR2_NODE_ID, 8.0f,  83.0f )
+  , motor3( can_motors, MOTOR3_NODE_ID, 8.0f, 135.0f, true )
 {
 }
 
@@ -71,6 +71,7 @@ void App::run()
   can_motors.start_acceptAll();
 
   motor1.reset();
+  motor1.setLimits( 4.0f, 6.0f );
   motor1.setModePosition();
   motor1.calibrateEncoderIndex();
   //motor1.setModeVelocity();
@@ -79,6 +80,7 @@ void App::run()
 
   //motor1.init();
   motor2.reset();
+  motor2.setLimits( 4.0f, 6.0f );
   motor2.setModePosition();
   //motor1.setModeVelocity();
   //motor1.setAngle( 0, 0.0f, 0.0f );
@@ -86,6 +88,7 @@ void App::run()
 
   //motor2.init();
   motor3.reset();
+  motor3.setLimits( 4.0f, 6.0f );
   motor3.setModePosition();
   //motor2.setAngle( 0, 0.0f, 0.0f );
   motor3.setStateClosedLoop();
@@ -114,24 +117,24 @@ void App::run()
 
 #if 1
   // ---------------------------------------------- motor2 test
-  motor2.setAngle( 20, 0.5f, 0.0f );
+  motor2.setAngle( 20, 0.0f, 0.0f );
   HAL_Delay( 1000 );
 
-  motor2.setAngle( -20, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  //
-  motor2.setAngle( 40, 0.5f, 0.0f );
-  HAL_Delay( 1000 );
-
-  motor2.setAngle( -40, 0.5f, 0.0f );
+  motor2.setAngle( -20, 0.0f, 0.0f );
   HAL_Delay( 1000 );
 
   //
-  motor2.setAngle( 60, 0.5f, 0.0f );
+  motor2.setAngle( 40, 0.0f, 0.0f );
   HAL_Delay( 1000 );
 
-  motor2.setAngle( -50, 0.5f, 0.0f );
+  motor2.setAngle( -40, 0.0f, 0.0f );
+  HAL_Delay( 1000 );
+
+  //
+  motor2.setAngle( 60, 0.0f, 0.0f );
+  HAL_Delay( 1000 );
+
+  motor2.setAngle( -50, 0.0f, 0.0f );
   HAL_Delay( 1000 );
 
   //
@@ -236,7 +239,9 @@ void App::run()
     float pos = k * 20.0f;
 
     motor1.setAngle( pos, 0.0f, 0.0f );
-    motor1.waitForDuration( 1000 );
+    motor1.waitForTargetAngle( 0.01f, 0.01f );
+    motor1.waitForDuration( 500 );
+    //motor1.waitForDuration( 1000 );
   }
 
   motor1.setAngle( 0.0f, 0.0f, 0.0f );

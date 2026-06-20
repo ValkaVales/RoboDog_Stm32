@@ -329,6 +329,7 @@ const uint8_t CMD_SET_INPUT_POS         = 0x0C;
 const uint8_t CMD_SET_INPUT_VEL         = 0x0D;
 const uint8_t CMD_SET_INPUT_TORQUE      = 0x0E;
 const uint8_t CMD_SET_LIMITS            = 0x0F;
+const uint8_t CMD_BUS_VOLTAGE_CURRENT   = 0x17,
 const uint8_t CMD_CLEAR_ERRORS          = 0x18;
 
 void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
@@ -344,7 +345,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   FDCAN_RxHeaderTypeDef header;
   uint8_t data[8];
 
-  char buf[100];
+  //char buf[100];
 
   while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
@@ -355,10 +356,11 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     if ( header.RxFrameType != FDCAN_DATA_FRAME )
         continue;
 
-    uint32_t len = header.DataLength;
+    //uint32_t len = header.DataLength;
 
     //if ( len > FDCAN_DLC_BYTES_8 )
-    if ( len != 8 )
+    //if ( len != 8 )
+    if ( header.DataLength != FDCAN_DLC_BYTES_8 )
       continue;
 
     uint8_t cmd_id  = (uint8_t)(header.Identifier & 0x1F);
@@ -378,21 +380,35 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     switch( cmd_id )
     {
     case CMD_HEARTBEAT:
+      uint32_t err;
+      memcpy( &err, &data[0], 4 );
+
       motor->heartbeat.last_t = now;
-      motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
+      //motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
+      motor->heartbeat.axis_error = err;
       motor->heartbeat.axis_state = data[4];
       //motor->heartbeat.is_valid = true;
 
-      sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
-      HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+      //sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
+      //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 
       break;
 
     case CMD_GET_ENCODER_ESTIMATES:
+      float pos, vel;
       motor->encoder.last_t = now;
-      motor->encoder.pos = *(float*)(&data[0]);
-      motor->encoder.vel = *(float*)(&data[4]);
-      //motor->encoder.is_validd = true;
+
+      memcpy( &pos, &data[0], 4 );
+      memcpy( &vel, &data[4], 4 );
+
+      motor->encoder.pos = pos;
+      motor->encoder.vel = vel;
+      //motor->encoder.pos = *(float*)(&data[0]);
+      //motor->encoder.vel = *(float*)(&data[4]);
+      //motor->encoder.is_valid = true;
+      break;
+
+    case CMD_BUS_VOLTAGE_CURRENT:
       break;
 
     default:
@@ -454,7 +470,7 @@ int main(void)
 
   HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
 
-  unitTests01();
+  //unitTests01();
 
 #if 0
   fdcan_init_minimal();

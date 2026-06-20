@@ -9,8 +9,6 @@ extern "C" {
 MotorState motors         [MOTORS_COUNT] = { 0 };
 MotorState motors_snapshot[MOTORS_COUNT] = { 0 };
 
-MotorState snapshot[MOTORS_COUNT];
-
 extern UART_HandleTypeDef huart4;
 
 
@@ -43,6 +41,7 @@ void unitTests01()
 
 void takeMotorsSnapshot()
 {
+  uint32_t primask = __get_PRIMASK();
   __disable_irq();
 
   for ( int i = 0; i < MOTORS_COUNT; ++i )
@@ -50,14 +49,19 @@ void takeMotorsSnapshot()
     motors_snapshot[i] = motors[i];
   }
 
-  __enable_irq();
+  //__enable_irq();
+  __set_PRIMASK( primask );
 }
 
 void takeOneMotorSnapshot( uint8_t motor_id )
 {
+  uint32_t primask = __get_PRIMASK();
   __disable_irq();
+
   motors_snapshot[motor_id] = motors[motor_id];
-  __enable_irq();
+
+  //__enable_irq();
+  __set_PRIMASK( primask );
 }
 
 
