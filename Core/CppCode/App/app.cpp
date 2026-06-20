@@ -70,24 +70,34 @@ void App::run()
 
   can_motors.start_acceptAll();
 
+  while ( true ) {}
+
   motor1.reset();
-  motor1.setLimits( 4.0f, 2.0f );
+  motor1.setLimits( 20.0f, 10.0f );
   motor1.calibrateEncoderIndex();
   motor1.setModePosition();
   motor1.setStateClosedLoop();
 
+  //HAL_Delay( 5000 );
+
   motor1.setModeVelocity();
   motor1.setVelocity( 0.5f );
+
+  HAL_Delay( 1000 );
+  motor1.setVelocity( 0.0f );
+  motor1.setModePosition();
 
 
   HomingConfig homing_config;
   homing_config.stop_angle_deg = -100.0f;
   homing_config.homing_dir     = -1.0f;
   //motor1.homeToHardStop( homing_config );
+  //HAL_Delay( 1000 );
+  //motor1.setAngle( 0 );
 
   //motor1.init();
   motor2.reset();
-  motor2.setLimits( 4.0f, 6.0f );
+  motor2.setLimits( 20.0f, 10.0f );
   motor2.setModePosition();
   //motor1.setModeVelocity();
   //motor1.setAngle( 0 );
@@ -95,7 +105,7 @@ void App::run()
 
   //motor2.init();
   motor3.reset();
-  motor3.setLimits( 4.0f, 6.0f );
+  motor3.setLimits( 20.0f, 10.0f );
   motor3.setModePosition();
   //motor2.setAngle( 0 );
   motor3.setStateClosedLoop();
@@ -119,7 +129,6 @@ void App::run()
 
   motor1.setAngle( 0 );
   HAL_Delay( 1000 );
-
 
 #if 1
   // ---------------------------------------------- motor2 test
@@ -245,16 +254,17 @@ void App::run()
     float pos = k * 20.0f;
 
     motor1.setAngle( pos );
-    motor1.waitForTargetAngle( 0.01f, 0.01f );
+    motor1.waitForTargetAngle();
     motor1.waitForDuration( 500 );
     //motor1.waitForDuration( 1000 );
   }
 
+  motor1.setLimits( 4.0f, 6.0f );
   motor1.setAngle( 0.0f );
 
   while ( true )
   {
-    HAL_Delay( 500 );
+    HAL_Delay( 2500 );
     //motor1.requestEncoderEstimates();
     //motor3.requestBusVoltageCurrent();
     //motor1.readAllData();
