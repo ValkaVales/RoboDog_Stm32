@@ -329,7 +329,9 @@ const uint8_t CMD_SET_INPUT_POS         = 0x0C;
 const uint8_t CMD_SET_INPUT_VEL         = 0x0D;
 const uint8_t CMD_SET_INPUT_TORQUE      = 0x0E;
 const uint8_t CMD_SET_LIMITS            = 0x0F;
-const uint8_t CMD_BUS_VOLTAGE_CURRENT   = 0x17,
+const uint8_t CMD_GET_IQ                = 0x14;   // Iq_Setpoint, Iq_Measured (f32, f32)
+const uint8_t CMD_TEMPERATURE           = 0x15;   // FET_Temp (f32), Motor_Temp (f32)
+const uint8_t CMD_BUS_VOLTAGE_CURRENT   = 0x17;
 const uint8_t CMD_CLEAR_ERRORS          = 0x18;
 
 void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
@@ -345,7 +347,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   FDCAN_RxHeaderTypeDef header;
   uint8_t data[8];
 
-  //char buf[100];
+  char buf[100];
 
   while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
@@ -380,37 +382,70 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     switch( cmd_id )
     {
     case CMD_HEARTBEAT:
-      uint32_t err;
-      memcpy( &err, &data[0], 4 );
+      {
+        uint32_t err;
+        memcpy( &err, &data[0], 4 );
 
-      motor->heartbeat.last_t = now;
-      //motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
-      motor->heartbeat.axis_error = err;
-      motor->heartbeat.axis_state = data[4];
-      //motor->heartbeat.is_valid = true;
+        motor->heartbeat.last_t = now;
+        //motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
+        motor->heartbeat.axis_error = err;
+        motor->heartbeat.axis_state = data[4];
+        //motor->heartbeat.is_valid = true;
 
-      //sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
-      //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
-
+        sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
+        HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+      }
       break;
 
     case CMD_GET_ENCODER_ESTIMATES:
-      float pos, vel;
-      motor->encoder.last_t = now;
+      {
+        float pos, vel;
+        motor->encoder.last_t = now;
 
-      memcpy( &pos, &data[0], 4 );
-      memcpy( &vel, &data[4], 4 );
+        memcpy( &pos, &data[0], 4 );
+        memcpy( &vel, &data[4], 4 );
 
-      motor->encoder.pos = pos;
-      motor->encoder.vel = vel;
-      //motor->encoder.pos = *(float*)(&data[0]);
-      //motor->encoder.vel = *(float*)(&data[4]);
-      //motor->encoder.is_valid = true;
+        motor->encoder.pos = pos;
+        motor->encoder.vel = vel;
+        //motor->encoder.pos = *(float*)(&data[0]);
+        //motor->encoder.vel = *(float*)(&data[4]);
+        //motor->encoder.is_valid = true;
+      }
       break;
 
     case CMD_BUS_VOLTAGE_CURRENT:
+      {
+        float vbus, ibus;
+        memcpy( &vbus, &data[0], 4 );
+        memcpy( &ibus, &data[4], 4 );
+        motor->bus.last_t  = now;
+        motor->bus.voltage = vbus;
+        motor->bus.current = ibus;
+      }
       break;
 
+    case CMD_GET_IQ:
+      {
+        float iq_set, iq_meas;
+        memcpy( &iq_set,  &data[0], 4 );
+        memcpy( &iq_meas, &data[4], 4 );
+        motor->iq.last_t   = now;
+        motor->iq.setpoint = iq_set;
+        motor->iq.measured = iq_meas;
+      }
+      break;
+/*
+    case CMD_GET_TEMPERATURE: // only for GIM6010! with version 0.6.0 (vs 0.5.6 in ODrive 3.6)
+      {
+        float fet, mot;
+        memcpy( &fet, &data[0], 4 );
+        memcpy( &mot, &data[4], 4 );
+        motor->temp.last_t    = now;
+        motor->temp.fet_deg   = fet;
+        motor->temp.motor_deg = mot;
+      }
+      break;
+*/
     default:
       break;
     }

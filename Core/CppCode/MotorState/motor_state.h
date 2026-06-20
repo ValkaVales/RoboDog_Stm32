@@ -29,8 +29,24 @@ typedef struct
 
 typedef struct
 {
-  HeartbeatState heartbeat;
-  EncoderState encoder;
+  uint32_t last_t;
+  float voltage;   // V
+  float current;   // A
+} BusState;
+
+typedef struct
+{
+  uint32_t last_t;
+  float setpoint;
+  float measured;
+} IqState;
+
+typedef struct
+{
+  HeartbeatState  heartbeat;
+  EncoderState    encoder;
+  BusState        bus;
+  IqState         iq;
 } MotorState;
 
 extern MotorState motors         [MOTORS_COUNT];
