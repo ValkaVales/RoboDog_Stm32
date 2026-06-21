@@ -82,7 +82,7 @@ extern CanStatistics can_statistics_snapshot;
 
 
 void unitTests01();
-void takeMotorsSnapshot();
+void takeAllMotorsSnapshot();
 void takeOneMotorSnapshot( uint8_t motor_id );
 void takeCanStatisticsSnapshot();
 

@@ -42,7 +42,7 @@ void unitTests01()
     HAL_UART_Transmit( &huart4, (const uint8_t *)"888\r\n", 5, 1000 );
 }
 
-void takeMotorsSnapshot()
+void takeAllMotorsSnapshot()
 {
   uint32_t primask = __get_PRIMASK();
   __disable_irq();

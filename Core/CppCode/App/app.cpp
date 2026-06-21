@@ -7,11 +7,6 @@
 #include <stdio.h>
 
 
-const u8 MOTOR1_NODE_ID = 1;//3;
-const u8 MOTOR2_NODE_ID = 2;//1;
-const u8 MOTOR3_NODE_ID = 3;//2;
-
-
 App::App(
     SPI_HandleTypeDef * hspi_lcd,
     SPI_HandleTypeDef * hspi_mt6701,
@@ -41,9 +36,10 @@ App::App(
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
   , can_motors( *hfdcan_motors )
-  , motor1( can_motors, MOTOR1_NODE_ID, 9.0f,  15.0f )
-  , motor2( can_motors, MOTOR2_NODE_ID, 8.0f,  83.0f )
-  , motor3( can_motors, MOTOR3_NODE_ID, 8.0f, 135.0f, true )
+  , robot ( can_motors, can_motors )
+  //, motor1( can_motors, MOTOR1_NODE_ID, 9.0f,  15.0f )
+  //, motor2( can_motors, MOTOR2_NODE_ID, 8.0f,  83.0f )
+  //, motor3( can_motors, MOTOR3_NODE_ID, 8.0f, 135.0f, true )
 {
 }
 
