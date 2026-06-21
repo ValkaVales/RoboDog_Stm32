@@ -78,11 +78,13 @@ extern MotorState motors         [MOTORS_COUNT];
 extern MotorState motors_snapshot[MOTORS_COUNT];
 
 extern CanStatistics can_statistics;
+extern CanStatistics can_statistics_snapshot;
 
 
 void unitTests01();
 void takeMotorsSnapshot();
 void takeOneMotorSnapshot( uint8_t motor_id );
+void takeCanStatisticsSnapshot();
 
 
 #ifdef __cplusplus

@@ -249,10 +249,15 @@ void App::run()
   int iter = 0;
   while ( true )
   {
+    can_motors.checkCanHealth();
+
     ++iter;
     float max_speed = 1.0f + (iter % 10) * 1.5f;
     logg( "max_speed %0.3f", max_speed );
     motor1.setLimits( max_speed, 6.0f );
+    motor2.setLimits( max_speed, 6.0f );
+    motor3.setLimits( max_speed, 6.0f );
+
     motor1.setAngle( 0.0f );
     HAL_Delay( 2500 );
 
