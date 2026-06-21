@@ -49,8 +49,35 @@ typedef struct
   IqState         iq;
 } MotorState;
 
+typedef struct
+{
+  uint32_t rx_irq_count;
+  uint32_t rx_frame_count;
+  uint32_t rx_bad_len_count;
+  uint32_t rx_ignored_count;
+  uint32_t rx_motor_bad_id;
+
+  uint32_t last_rx_tick;
+
+  uint32_t rx_heartbeats_count;
+  uint32_t rx_encoder_estimates_count;
+  uint32_t rx_volage_current_count;
+  uint32_t rx_iq_count;
+
+  uint32_t it_fifo_full;
+  uint32_t it_msg_lost;
+  uint32_t it_error_warning;
+  uint32_t it_error_passive;
+  uint32_t it_bus_off;
+  uint32_t it_arb_protocol;
+  uint32_t it_data_protocol;
+  uint32_t hal_error_code;
+} CanStatistics;
+
 extern MotorState motors         [MOTORS_COUNT];
 extern MotorState motors_snapshot[MOTORS_COUNT];
+
+extern CanStatistics can_statistics;
 
 
 void unitTests01();

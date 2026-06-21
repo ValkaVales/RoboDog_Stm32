@@ -9,6 +9,8 @@ extern "C" {
 MotorState motors         [MOTORS_COUNT] = { 0 };
 MotorState motors_snapshot[MOTORS_COUNT] = { 0 };
 
+CanStatistics can_statistics = { 0 };
+
 extern UART_HandleTypeDef huart4;
 
 

@@ -68,7 +68,11 @@ void App::run()
 #endif
   //HAL_Delay( 1000 );
 
-  can_motors.start_acceptAll();
+  if ( !can_motors.start_acceptAll() )
+  {
+    logErr( "FDCAN start failed" );
+    while ( true ) {}
+  }
 
   //while ( true ) {}
 

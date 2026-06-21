@@ -27,15 +27,12 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-//#include <stdio.h>
 
 #include "App/app_c_wrapper.h"
 #include "Timer/cur_time_c.h"
 #include "MotorState/motor_state.h"
 #include <stdio.h>
 #include <string.h>
-
-//#include "TestLcd/st7789.h"
 
 /* USER CODE END Includes */
 
@@ -57,22 +54,6 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-//extern FDCAN_HandleTypeDef* hfdcan2;
-
-
-
-#if 0
-FDCAN_TxHeaderTypeDef TxHeader;
-FDCAN_RxHeaderTypeDef RxHeader;
-uint8_t TxData[8];
-uint8_t RxData[8];
-
-
-
-// Конфигурация
-#define MOTOR_NODE_ID      0x01    // ID двигателя (по умолчанию 1)
-//#define CAN_BAUD_RATE      500000 // 1 Мбит/с
-#endif
 
 /* USER CODE END PV */
 
@@ -81,238 +62,12 @@ void SystemClock_Config(void);
 static void MPU_Config(void);
 /* USER CODE BEGIN PFP */
 
-
-#if 0
-void CAN_Init_Custom(void)
-{
-  // Настройка фильтра CAN (принимаем все сообщения)
-  FDCAN_FilterTypeDef sFilterConfig;
-
-  sFilterConfig.IdType = FDCAN_STANDARD_ID;
-  sFilterConfig.FilterIndex = 0;
-  sFilterConfig.FilterType = FDCAN_FILTER_MASK;
-  sFilterConfig.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
-  sFilterConfig.FilterID1 = 0x000;
-  sFilterConfig.FilterID2 = 0x000;
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"01\r\n", 4, 1000 );
-
-  if (HAL_FDCAN_ConfigFilter(&hfdcan2, &sFilterConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"02\r\n", 4, 1000 );
-
-  // Настройка скорости CAN (1 Мбит/с)
-  hfdcan2.Init.NominalPrescaler = 4;     // Для H743 при 200 MHz системной частоте
-  hfdcan2.Init.NominalSyncJumpWidth = 1;
-  hfdcan2.Init.NominalTimeSeg1 = 13;
-  hfdcan2.Init.NominalTimeSeg2 = 2;
-
-  // Переинициализация FDCAN с новыми настройками
-  if (HAL_FDCAN_Init(&hfdcan2) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"03\r\n", 4, 1000 );
-
-  // Запуск CAN
-  if (HAL_FDCAN_Start(&hfdcan2) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"04\r\n", 4, 1000 );
-
-  // Активация прерывания при получении сообщения
-  if (HAL_FDCAN_ActivateNotification(&hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"05\r\n", 4, 1000 );
-}
-
-void CAN_SendFrame(uint32_t id, uint8_t* data, uint8_t len)
-{
-  TxHeader.Identifier = id;
-  TxHeader.IdType = FDCAN_STANDARD_ID;
-  TxHeader.TxFrameType = FDCAN_DATA_FRAME;
-  TxHeader.DataLength = FDCAN_DLC_BYTES_8;
-  TxHeader.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
-  TxHeader.BitRateSwitch = FDCAN_BRS_OFF;
-  TxHeader.FDFormat = FDCAN_CLASSIC_CAN;
-  TxHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
-  TxHeader.MessageMarker = 0;
-
-  if (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan2, &TxHeader, data) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  // Небольшая задержка между сообщениями
-  HAL_Delay(1);
-}
-
-void CAN_SendCommand(uint16_t cmd_id, uint8_t* data, uint8_t len)
-{
-  uint32_t can_id = (MOTOR_NODE_ID << 5) | cmd_id;
-  CAN_SendFrame(can_id, data, len);
-}
-
-void Motor_Calibrate(void)
-{
-  uint8_t data[8] = {0};
-
-  // Калибровка двигателя
-  Int32ToBytes(AXIS_STATE_MOTOR_CALIBRATION, data);
-  CAN_SendCommand(CMD_SET_AXIS_STATE, data, 8);
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"07\r\n", 4, 1000 );
-  HAL_Delay(6000); // Ждем завершения калибровки
-
-  // Калибровка энкодера
-  Int32ToBytes(AXIS_STATE_ENCODER_OFFSET_CALIBRATION, data);
-  CAN_SendCommand(CMD_SET_AXIS_STATE, data, 8);
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"08\r\n", 4, 1000 );
-  HAL_Delay(6000); // Ждем завершения калибровки
-}
-
-void Motor_SetPosition(float position_rev, float vel_ff, float torque_ff)
-{
-  uint8_t data[8] = {0};
-
-  // Установка режима позиционного управления
-  uint8_t mode_data[8] = {0};
-  mode_data[0] = CONTROL_MODE_POSITION_CONTROL;  // control_mode
-  mode_data[4] = INPUT_MODE_POS_FILTER;          // input_mode
-  CAN_SendCommand(CMD_SET_CONTROLLER_MODE, mode_data, 8);
-  HAL_Delay(10);
-
-  // Включение двигателя
-  Motor_Enable();
-  HAL_Delay(10);
-
-  // Установка позиции
-  FloatToBytes(position_rev, &data[0]);  // Input_Pos
-
-  int16_t vel_ff_int = (int16_t)(vel_ff * 1000);  // масштабирование
-  Int16ToBytes(vel_ff_int, &data[4]);    // Vel_FF
-
-  int16_t torque_ff_int = (int16_t)(torque_ff * 1000);  // масштабирование
-  Int16ToBytes(torque_ff_int, &data[6]); // Torque_FF
-
-  CAN_SendCommand(CMD_SET_INPUT_POS, data, 8);
-}
-
-void Motor_SetVelocity(float velocity_rev_s, float torque_ff)
-{
-  uint8_t data[8] = {0};
-
-  // Установка режима скоростного управления
-  uint8_t mode_data[8] = {0};
-  mode_data[0] = CONTROL_MODE_VELOCITY_CONTROL;  // control_mode
-  mode_data[4] = INPUT_MODE_VEL_RAMP;            // input_mode
-  CAN_SendCommand(CMD_SET_CONTROLLER_MODE, mode_data, 8);
-  HAL_Delay(10);
-
-  // Включение двигателя
-  Motor_Enable();
-  HAL_Delay(10);
-
-  // Установка скорости
-  FloatToBytes(velocity_rev_s, &data[0]);        // Input_Vel
-  FloatToBytes(torque_ff, &data[4]);             // Torque_FF
-
-  CAN_SendCommand(CMD_SET_INPUT_VEL, data, 8);
-}
-
-void Motor_SetTorque(float torque_nm)
-{
-  uint8_t data[8] = {0};
-  FloatToBytes(torque_nm, data);
-  CAN_SendCommand(CMD_SET_INPUT_TORQUE, data, 8);
-}
-
-void Motor_ClearErrors(void)
-{
-  uint8_t data[8] = {0};
-  CAN_SendCommand(CMD_CLEAR_ERRORS, data, 8);
-}
-
-void Motor_SaveConfig(void)
-{
-  uint8_t data[8] = {0};
-  CAN_SendCommand(CMD_SAVE_CONFIGURATION, data, 8);
-  HAL_Delay(1000); // Ждем перезагрузки драйвера
-}
-
-void WaitForHeartbeat(void)
-{
-  // Простая реализация - можно расширить для обработки ответов
-  HAL_Delay(100);
-}
-
-void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
-{
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
-  if((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) != RESET)
-  {
-    // Чтение сообщения
-    if(HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, RxData) == HAL_OK)
-    {
-      uint16_t cmd_id = RxHeader.Identifier & 0x1F;
-      uint8_t node_id = (RxHeader.Identifier >> 5) & 0x3F;
-
-      // Обработка ответов от двигателя
-      switch(cmd_id)
-      {
-        case CMD_HEARTBEAT:
-          // Heartbeat получен
-          // RxData[4] содержит Axis_State
-          break;
-
-        case CMD_GET_ENCODER_ESTIMATES:
-          // Данные энкодера получены
-          // Можно извлечь позицию и скорость
-          break;
-
-        default:
-          break;
-      }
-    }
-  }
-}
-#endif
-
-
-/*
-void CAN_Init_Custom(void);
-void CAN_SendFrame(uint32_t id, uint8_t* data, uint8_t len);
-void CAN_SendCommand(uint16_t cmd_id, uint8_t* data, uint8_t len);
-void FloatToBytes(float value, uint8_t* bytes);
-void Int32ToBytes(int32_t value, uint8_t* bytes);
-void Int16ToBytes(int16_t value, uint8_t* bytes);
-
-void Motor_Enable(void);
-void Motor_Disable(void);
-void Motor_Calibrate(void);
-void Motor_SetPosition(float position_rev, float vel_ff, float torque_ff);
-void Motor_SetVelocity(float velocity_rev_s, float torque_ff);
-void Motor_SetTorque(float torque_nm);
-void Motor_ClearErrors(void);
-void Motor_SaveConfig(void);
-
-void WaitForHeartbeat(void);
-*/
-
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-inline void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
+void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
 {
   if ( htim->Instance == TIM3 )
   {
@@ -330,12 +85,13 @@ const uint8_t CMD_SET_INPUT_VEL         = 0x0D;
 const uint8_t CMD_SET_INPUT_TORQUE      = 0x0E;
 const uint8_t CMD_SET_LIMITS            = 0x0F;
 const uint8_t CMD_GET_IQ                = 0x14;   // Iq_Setpoint, Iq_Measured (f32, f32)
-const uint8_t CMD_TEMPERATURE           = 0x15;   // FET_Temp (f32), Motor_Temp (f32)
+const uint8_t CMD_TEMPERATURE           = 0x15;   // FET_Temp (f32), Motor_Temp (f32)  - ONLY for GIM6010 (version 0.6.0)
 const uint8_t CMD_BUS_VOLTAGE_CURRENT   = 0x17;
 const uint8_t CMD_CLEAR_ERRORS          = 0x18;
 
 void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
 {
+  ++can_statistics.rx_irq_count;
   //HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
 
   if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
@@ -351,22 +107,24 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
   while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
+    ++can_statistics.rx_frame_count;
+
     //HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
     //sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
     //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 
-    if ( header.IdType != FDCAN_STANDARD_ID )
-        continue;
-
-    if ( header.RxFrameType != FDCAN_DATA_FRAME )
-        continue;
-
-    //uint32_t len = header.DataLength;
-
-    //if ( len > FDCAN_DLC_BYTES_8 )
-    //if ( len != 8 )
-    if ( header.DataLength != FDCAN_DLC_BYTES_8 )
+    if ( header.IdType      != FDCAN_STANDARD_ID
+      || header.RxFrameType != FDCAN_DATA_FRAME )
+    {
+      ++can_statistics.rx_ignored_count;
       continue;
+    }
+
+    if ( header.DataLength != FDCAN_DLC_BYTES_8 )
+    {
+      ++can_statistics.rx_bad_len_count;
+      continue;
+    }
 
     uint8_t cmd_id  = (uint8_t)(header.Identifier & 0x1F);
     uint8_t node_id = (uint8_t)(header.Identifier >> 5);
@@ -376,9 +134,13 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 
     if ( motor_id >= MOTORS_COUNT )
-        continue;
+    {
+      ++can_statistics.rx_motor_bad_id;
+      continue;
+    }
 
     uint32_t now = HAL_GetTick();
+    can_statistics.last_rx_tick = now;
 
     MotorState * motor = motors + motor_id;
 
@@ -386,12 +148,13 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     {
     case CMD_HEARTBEAT:
       {
-        uint32_t err;
-        memcpy( &err, &data[0], 4 );
-
+        ++can_statistics.rx_heartbeats_count;
+        //uint32_t err;
         motor->heartbeat.last_t = now;
+        memcpy( &motor->heartbeat.axis_error, &data[0], 4 );
+
         //motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
-        motor->heartbeat.axis_error = err;
+        //motor->heartbeat.axis_error = err;
         motor->heartbeat.axis_state = data[4];
         //motor->heartbeat.is_valid = true;
 
@@ -402,14 +165,14 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     case CMD_GET_ENCODER_ESTIMATES:
       {
-        float pos, vel;
+        ++can_statistics.rx_encoder_estimates_count;
+        //float pos, vel;
         motor->encoder.last_t = now;
+        memcpy( &motor->encoder.pos, &data[0], 4 );
+        memcpy( &motor->encoder.vel, &data[4], 4 );
 
-        memcpy( &pos, &data[0], 4 );
-        memcpy( &vel, &data[4], 4 );
-
-        motor->encoder.pos = pos;
-        motor->encoder.vel = vel;
+        //motor->encoder.pos = pos;
+        //motor->encoder.vel = vel;
         //motor->encoder.pos = *(float*)(&data[0]);
         //motor->encoder.vel = *(float*)(&data[4]);
         //motor->encoder.is_valid = true;
@@ -418,23 +181,25 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     case CMD_BUS_VOLTAGE_CURRENT:
       {
-        float vbus, ibus;
-        memcpy( &vbus, &data[0], 4 );
-        memcpy( &ibus, &data[4], 4 );
-        motor->bus.last_t  = now;
-        motor->bus.voltage = vbus;
-        motor->bus.current = ibus;
+        ++can_statistics.rx_volage_current_count;
+        //float vbus, ibus;
+        motor->bus.last_t = now;
+        memcpy( &motor->bus.voltage, &data[0], 4 );
+        memcpy( &motor->bus.current, &data[4], 4 );
+        //motor->bus.voltage = vbus;
+        //motor->bus.current = ibus;
       }
       break;
 
     case CMD_GET_IQ:
       {
-        float iq_set, iq_meas;
-        memcpy( &iq_set,  &data[0], 4 );
-        memcpy( &iq_meas, &data[4], 4 );
-        motor->iq.last_t   = now;
-        motor->iq.setpoint = iq_set;
-        motor->iq.measured = iq_meas;
+        ++can_statistics.rx_iq_count;
+        //float iq_set, iq_meas;
+        motor->iq.last_t = now;
+        memcpy( &motor->iq.setpoint, &data[0], 4 );
+        memcpy( &motor->iq.measured, &data[4], 4 );
+        //motor->iq.setpoint = iq_set;
+        //motor->iq.measured = iq_meas;
       }
       break;
 /*
@@ -453,6 +218,23 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
       break;
     }
   }
+}
+
+
+void HAL_FDCAN_ErrorStatusCallback( FDCAN_HandleTypeDef *hfdcan, uint32_t ErrorStatusITs )
+{
+  if ( ErrorStatusITs & FDCAN_IT_RX_FIFO0_FULL          ) ++can_statistics.it_fifo_full;
+  if ( ErrorStatusITs & FDCAN_IT_RX_FIFO0_MESSAGE_LOST  ) ++can_statistics.it_msg_lost;
+  if ( ErrorStatusITs & FDCAN_IT_ERROR_WARNING          ) ++can_statistics.it_error_warning;
+  if ( ErrorStatusITs & FDCAN_IT_ERROR_PASSIVE          ) ++can_statistics.it_error_passive;
+  if ( ErrorStatusITs & FDCAN_IT_BUS_OFF                ) ++can_statistics.it_bus_off;
+  if ( ErrorStatusITs & FDCAN_IT_ARB_PROTOCOL_ERROR     ) ++can_statistics.it_arb_protocol;
+  if ( ErrorStatusITs & FDCAN_IT_DATA_PROTOCOL_ERROR    ) ++can_statistics.it_data_protocol;
+}
+
+void HAL_FDCAN_ErrorCallback( FDCAN_HandleTypeDef *hfdcan )
+{
+  can_statistics.hal_error_code = hfdcan->ErrorCode;
 }
 
 /* USER CODE END 0 */
@@ -506,7 +288,20 @@ int main(void)
 
   HAL_TIM_Base_Start_IT( &htim3 );
 
-  HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
+  //HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
+
+  HAL_FDCAN_ActivateNotification(
+    &hfdcan2,
+    FDCAN_IT_RX_FIFO0_NEW_MESSAGE |
+    FDCAN_IT_RX_FIFO0_FULL |
+    FDCAN_IT_RX_FIFO0_MESSAGE_LOST |
+    FDCAN_IT_ERROR_WARNING |
+    FDCAN_IT_ERROR_PASSIVE |
+    FDCAN_IT_BUS_OFF |
+    FDCAN_IT_ARB_PROTOCOL_ERROR |
+    FDCAN_IT_DATA_PROTOCOL_ERROR,
+    0
+  );
 
   //unitTests01();
 
