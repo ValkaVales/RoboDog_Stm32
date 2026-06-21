@@ -70,10 +70,10 @@ void App::run()
 
   can_motors.start_acceptAll();
 
-  while ( true ) {}
+  //while ( true ) {}
 
   motor1.reset();
-  motor1.setLimits( 20.0f, 10.0f );
+  motor1.setLimits( 10.0f, 10.0f );
   motor1.calibrateEncoderIndex();
   motor1.setModePosition();
   motor1.setStateClosedLoop();
@@ -83,7 +83,7 @@ void App::run()
   motor1.setModeVelocity();
   motor1.setVelocity( 0.5f );
 
-  HAL_Delay( 1000 );
+  HAL_Delay( 2000 );
   motor1.setVelocity( 0.0f );
   motor1.setModePosition();
 
@@ -97,7 +97,7 @@ void App::run()
 
   //motor1.init();
   motor2.reset();
-  motor2.setLimits( 20.0f, 10.0f );
+  motor2.setLimits( 10.0f, 10.0f );
   motor2.setModePosition();
   //motor1.setModeVelocity();
   //motor1.setAngle( 0 );
@@ -105,7 +105,7 @@ void App::run()
 
   //motor2.init();
   motor3.reset();
-  motor3.setLimits( 20.0f, 10.0f );
+  motor3.setLimits( 10.0f, 10.0f );
   motor3.setModePosition();
   //motor2.setAngle( 0 );
   motor3.setStateClosedLoop();
@@ -242,25 +242,49 @@ void App::run()
   motor1.setModePosition();
   motor1.setStateClosedLoop();
 
-  //HAL_Delay( 2000 );
-  motor1.setAngle( 0.0f );
-  HAL_Delay( 1000 );
-
-  //int k = 0;
-  //while ( true )
-  for ( int k = 0; k < 5; ++k )
+  int iter = 0;
+  while ( true )
   {
-    //++k;
-    float pos = k * 20.0f;
+    ++iter;
+    float max_speed = 1.0f + (iter % 10) * 1.5f;
+    logg( "max_speed %0.3f", max_speed );
+    motor1.setLimits( max_speed, 6.0f );
+    motor1.setAngle( 0.0f );
+    HAL_Delay( 2500 );
 
-    motor1.setAngle( pos );
-    motor1.waitForTargetAngle();
-    motor1.waitForDuration( 500 );
-    //motor1.waitForDuration( 1000 );
-  }
+    for ( int k = -3; k < 5; ++k )
+    {
+      float pos = k * 20.0f;
 
-  motor1.setLimits( 4.0f, 6.0f );
-  motor1.setAngle( 0.0f );
+      motor1.setAngle( pos );
+      motor1.waitForTargetAngle();
+    }
+
+    motor1.setAngle( 0.0f );
+    HAL_Delay( 2000 );
+
+    for ( int k = -4; k < 4; ++k )
+    {
+      float pos = k * 20.0f;
+
+      motor2.setAngle( pos );
+      motor2.waitForTargetAngle();
+    }
+
+    motor2.setAngle( 0.0f );
+    HAL_Delay( 2000 );
+
+    for ( int k = -4; k <= 4; ++k )
+    {
+      float pos = k * 20.0f;
+
+      motor3.setAngle( pos );
+      motor3.waitForTargetAngle();
+    }
+
+    motor3.setAngle( 0.0f );
+    HAL_Delay( 2000 );
+}
 
   while ( true )
   {
