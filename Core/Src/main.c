@@ -347,13 +347,13 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   FDCAN_RxHeaderTypeDef header;
   uint8_t data[8];
 
-  //char buf[100];
+  char buf[100];
 
   while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
     //HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
-    //sprintf( buf, "it %lu rx %lu\r\n", header.IdType, header.RxFrameType );
-    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+    sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
+    HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 
     if ( header.IdType != FDCAN_STANDARD_ID )
         continue;
