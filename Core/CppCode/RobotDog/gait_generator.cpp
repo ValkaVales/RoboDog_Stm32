@@ -1,5 +1,6 @@
 #include "gait_generator.h"
-#include "MyMath/common/base.h"
+#include <MyMath/common/base.h>
+#include <Dbg/dbg.h>
 #include <math.h>
 
 
@@ -29,7 +30,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   {
   case DogGaitType::CRAWL1:
     p.period         = 5.0f;
-    p.duty_factor    = 0.0f;
+    p.duty_factor    = 0.8f;
 
     p.swing_peak_pos           = 0.75f;
     p.swing_front_arrive_phase = 0.9f;
@@ -509,6 +510,8 @@ GaitPhaseInfo GaitGenerator::decodePhase(
   float phase
 )
 {
+  MyAssert( p.duty_factor >= 0.01f && p.duty_factor <= 0.99f );
+
   GaitPhaseInfo info;
 
   if ( phase < p.duty_factor )

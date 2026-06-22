@@ -25,6 +25,8 @@ typedef struct
   float pos;
   float vel;
   //uint8_t is_valid;
+
+  //uint8_t isFresh( uint32_t now, uint32_t max_age ) { return now - last_t <= max_age; }
 } EncoderState;
 
 typedef struct
@@ -85,6 +87,7 @@ void unitTests01();
 void takeAllMotorsSnapshot();
 void takeOneMotorSnapshot( uint8_t motor_id );
 void takeCanStatisticsSnapshot();
+void setLastRxTick( uint32_t now );
 
 
 #ifdef __cplusplus

@@ -37,7 +37,6 @@ private:
 
 private:
   Vector3f leg_origin_world_mm;
-  bool inverted_x;
 
   Gim6010 motor0; // abduction
   Gim6010 motor1; // hip
@@ -61,7 +60,6 @@ public:
       , int motor2_node_id
       , int motor3_node_id
       , Vector3f const& leg_origin_world_mm
-      , bool inverted_x = false
       );
 
   Gim6010& abduction () { return motor0; }
@@ -80,7 +78,6 @@ public:
   bool moveFootTo( Vector3f const& target_pos ); // returns false, if can NOT move
 
   //
-  void update( float dt );
   void processGoalPoints();
 
 private:

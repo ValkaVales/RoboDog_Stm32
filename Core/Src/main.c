@@ -289,7 +289,7 @@ int main(void)
   HAL_TIM_Base_Start_IT( &htim3 );
 
   //HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
-
+/*
   HAL_FDCAN_ActivateNotification(
     &hfdcan2,
     FDCAN_IT_RX_FIFO0_NEW_MESSAGE |
@@ -302,7 +302,7 @@ int main(void)
     FDCAN_IT_DATA_PROTOCOL_ERROR,
     0
   );
-
+*/
   //unitTests01();
 
 #if 0

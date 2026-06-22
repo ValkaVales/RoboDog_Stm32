@@ -1,25 +1,50 @@
 #include "robot_dog_leg.h"
 #include "MotorState/motor_state.h"
 #include <Dbg/dbg.h>
+#include <MyMath/Common/base.h>
 
 
 bool RobotDog_Leg::moveFootTo( Vector3f const& target_pos ) // returns false, if can NOT move
 {
+  takeAllMotorsSnapshot();
+
   MotorState const & m0 = motors_snapshot[motor0.motorId()];
   MotorState const & m1 = motors_snapshot[motor1.motorId()];
   MotorState const & m2 = motors_snapshot[motor2.motorId()];
-  takeAllMotorsSnapshot();
+
+  const u32 now = HAL_GetTick();
+  const u32 MAX_ENCODER_AGE_MS = 100;
+
+  auto encoderIsFresh =
+    [now, MAX_ENCODER_AGE_MS]( MotorState const& m )
+    {
+      return m.encoder.last_t != 0
+          && now - m.encoder.last_t <= MAX_ENCODER_AGE_MS;
+    };
+
+  if ( !encoderIsFresh(m0) ||
+       !encoderIsFresh(m1) ||
+       !encoderIsFresh(m2) )
+  {
+    logErr(
+      "moveFootTo: stale encoder data: ages %lu %lu %lu ms",
+      now - m0.encoder.last_t,
+      now - m1.encoder.last_t,
+      now - m2.encoder.last_t
+    );
+
+    return false;
+  }
 
   JointAngles preferred_q;
-  TODO: !!!!
-  preferred_q.q0 = m0.encoder.pos;//motor0.curPosRad();
-  preferred_q.q1 = m1.encoder.pos;//motor1.curPosRad();
-  preferred_q.q2 = m2.encoder.pos;//motor2.curPosRad();
+  preferred_q.q0 = motor0.motorTurnsToJointRad( m0.encoder.pos );
+  preferred_q.q1 = motor1.motorTurnsToJointRad( m1.encoder.pos );
+  preferred_q.q2 = motor2.motorTurnsToJointRad( m2.encoder.pos );
 
   JointAngles q;
   if ( !leg_kinematics.inverse( target_pos, preferred_q, q ) )
   {
-    logErr( "inverse kinematics failed.  target_pos (%0.4f, %0.4f, %0.4f)", target_pos.x, target_pos.y, target_pos.z );
+    logErr( "inverse kinematics failed.  target_pos (%0.2f, %0.2f, %0.2f)", RAD2DEG(target_pos.x), RAD2DEG(target_pos.y), RAD2DEG(target_pos.z) );
     return false;
   }
 
@@ -74,7 +99,7 @@ void RobotDog_Leg::processGoalPoints()
 
   GoalPoint const& next_gp = goal_points[next_goal_point_idx];
 
-  Vector3f const& p0 = (prev_goal_point_idx < 0) ? start_point : goal_points[prev_goal_point_idx].p;
+  //Vector3f const& p0 = (prev_goal_point_idx < 0) ? start_point : goal_points[prev_goal_point_idx].p;
   Vector3f const& p1 = next_gp.p;
 
   JointAngles ja;

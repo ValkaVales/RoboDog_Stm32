@@ -7,8 +7,8 @@ RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
   //, moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
   , moving_mode ( RobotMovingMode::GOAL_POINTS )
 
-  , leg_fl ( can_motors_forward , 1, 2, 3, Vector3f(  250, -170, 400 ), true )
-  //, leg_fr ( can_motors_forward , Vector3f(  250,  170, 400 ), true )
+  , leg_fl ( can_motors_forward , 1, 2, 3, Vector3f(  250, -170, 400 ) )
+  //, leg_fr ( can_motors_forward , Vector3f(  250,  170, 400 ) )
   //, leg_rl ( can_motors_backward, Vector3f( -250, -170, 400 ) )
   //, leg_rr ( can_motors_backward, Vector3f( -250,  170, 400 ) )
 {
@@ -22,9 +22,13 @@ RobotDog::~RobotDog()
 {
 }
 
-float RobotDog::myGlobalTime()
+float RobotDog::myGlobalTime() // in seconds
 {
-  return HAL_GetTick();
+  static const u32 start_tick = HAL_GetTick();
+
+  const u32 elapsed_ms = HAL_GetTick() - start_tick;
+
+  return static_cast<float>(elapsed_ms) * 0.001f;
 }
 
 void RobotDog::setGaitType( DogGaitType type )
@@ -34,7 +38,7 @@ void RobotDog::setGaitType( DogGaitType type )
   gait.setGaitTypeSmooth( type, time );
 }
 
-void RobotDog::updateController( float dt )
+void RobotDog::updateController()
 {
   float time = myGlobalTime();
 
@@ -49,22 +53,18 @@ void RobotDog::updateController( float dt )
     leg_fl.processGoalPoints(); // only one leg moving
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
-    Vector3f p_fl = gait.getFootTarget( DogLegId::FrontLeft,  time, cmd );
-    //Vector3f p_fr = gait.getFootTarget( DogLegId::FrontRight, time, cmd );
-    //Vector3f p_rl = gait.getFootTarget( DogLegId::RearLeft,   time, cmd );
-    //Vector3f p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
+    {
+      Vector3f p_fl = gait.getFootTarget( DogLegId::FrontLeft,  time, cmd );
+      //Vector3f p_fr = gait.getFootTarget( DogLegId::FrontRight, time, cmd );
+      //Vector3f p_rl = gait.getFootTarget( DogLegId::RearLeft,   time, cmd );
+      //Vector3f p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
 
-    leg_fl.moveFootTo( p_fl );
-    //leg_fr.moveFootTo( p_fr );
-    //leg_rl.moveFootTo( p_rl );
-    //leg_rr.moveFootTo( p_rr );
+      leg_fl.moveFootTo( p_fl );
+      //leg_fr.moveFootTo( p_fr );
+      //leg_rl.moveFootTo( p_rl );
+      //leg_rr.moveFootTo( p_rr );
+    }
     break;
   }
-
-  //
-  leg_fl.update( dt );
-  //leg_fr.update( dt );
-  //leg_rl.update( dt );
-  //leg_rr.update( dt );
 }
 

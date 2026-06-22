@@ -40,7 +40,7 @@ Vector3f LegKinematics::forward( JointAngles const& q ) const
     sin0 * pz + cos0 * py,
     cos0 * pz - sin0 * py
     );
-};
+}
 
 
 static float angleDist2( JointAngles const& a, JointAngles const& b )
@@ -136,8 +136,9 @@ bool LegKinematics::inverse(
       //float q1_deg = RAD2DEG( q.q1 );
       //float q2_deg = RAD2DEG( q.q2 );
 
-      //if ( !isInsideLimits( q ) )
-      //  continue;
+      if ( !isInsideLimits( q ) )
+        continue;
+
       float angles_error = calcAnglesError( q );
 
       Vector3f p2 = forward( q );

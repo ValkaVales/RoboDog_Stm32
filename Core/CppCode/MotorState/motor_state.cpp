@@ -79,5 +79,16 @@ void takeCanStatisticsSnapshot()
   __set_PRIMASK( primask );
 }
 
+void setLastRxTick( uint32_t now )
+{
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+
+  can_statistics.last_rx_tick = now;
+
+  //__enable_irq();
+  __set_PRIMASK( primask );
+}
+
 
 } // extern "C"

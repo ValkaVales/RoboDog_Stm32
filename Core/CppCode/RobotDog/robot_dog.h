@@ -28,9 +28,9 @@ public:
 
   void setGaitType( DogGaitType type );
 
-  void updateController( float dt );
+  void updateController();
 
 private:
-  static float myGlobalTime();
+  static float myGlobalTime(); // in seconds
 };
 
