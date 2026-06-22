@@ -1,9 +1,9 @@
 #include "three_motors_test.h"
 #include <Dbg/dbg.h>
 
-const float MOTOR0_MAX_VELOCITY =  50;
-const float MOTOR1_MAX_VELOCITY = 120;
-const float MOTOR2_MAX_VELOCITY = 150;
+const float MOTOR0_MAX_VELOCITY = 420;
+const float MOTOR1_MAX_VELOCITY = 420; // 120 - nominal, 420 - max
+const float MOTOR2_MAX_VELOCITY = 420;
 
 const float MOTOR0_MAX_TORQUE = 20;
 const float MOTOR1_MAX_TORQUE = 10;
@@ -29,7 +29,7 @@ void ThreeMotorsTest::runTests()
   logg( "ThreeMotorsTest::runTests()" );
 
   motor1.reset();
-  motor1.setLimitsDeg( 10.0f, 10.0f );
+  motor1.setLimitsDeg( 320.0f, 10.0f );
   motor1.calibrateEncoderIndex();
   motor1.setModePosition();
   motor1.setStateClosedLoop();
@@ -37,7 +37,7 @@ void ThreeMotorsTest::runTests()
   //HAL_Delay( 5000 );
 
   motor1.setModeVelocity();
-  motor1.setVelocityDeg( 0.5f );
+  motor1.setVelocityDeg( 10.0f );
 
   HAL_Delay( 2000 );
   motor1.setVelocityDeg( 0.0f );
@@ -53,7 +53,7 @@ void ThreeMotorsTest::runTests()
 
   //motor1.init();
   motor2.reset();
-  motor2.setLimitsDeg( 10.0f, 10.0f );
+  motor2.setLimitsDeg( 420.0f, 10.0f );
   motor2.setModePosition();
   //motor1.setModeVelocity();
   //motor1.setAngleDeg( 0 );
@@ -61,7 +61,7 @@ void ThreeMotorsTest::runTests()
 
   //motor2.init();
   motor3.reset();
-  motor3.setLimitsDeg( 10.0f, 10.0f );
+  motor3.setLimitsDeg( 420.0f, 10.0f );
   motor3.setModePosition();
   //motor2.setAngleDeg( 0 );
   motor3.setStateClosedLoop();
@@ -204,8 +204,8 @@ void ThreeMotorsTest::runTests()
     can_motors.checkCanHealth();
 
     ++iter;
-    float max_speed = 1.0f + (iter % 10) * 1.5f;
-    logg( "max_speed %0.3f", max_speed );
+    float max_speed = 40.0f + (iter % 8) * 30.0f;
+    logg( "max_speed %0.2f deg per sec", max_speed );
     motor1.setLimitsDeg( max_speed, 6.0f );
     motor2.setLimitsDeg( max_speed, 6.0f );
     motor3.setLimitsDeg( max_speed, 6.0f );

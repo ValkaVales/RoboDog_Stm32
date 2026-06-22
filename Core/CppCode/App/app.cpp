@@ -36,7 +36,8 @@ App::App(
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
   , can_motors( *hfdcan_motors )
-  , robot ( can_motors, can_motors )
+  //, robot ( can_motors, can_motors )
+  , three_motors_test( can_motors, 1, 2, 3 )
 {
 }
 
@@ -66,6 +67,8 @@ void App::run()
     while ( true ) {}
   }
 
+  three_motors_test.runTests();
+
   // Main cycle
   //u16 x0 = 160;
   //u16 y0 = 120;
@@ -77,7 +80,7 @@ void App::run()
   {
     //HAL_Delay( 1000 );
 
-    robot.updateController();
+    //!!!robot.updateController();
 
     gr.fillScreen( COLOR_BLUE, true );
 /*

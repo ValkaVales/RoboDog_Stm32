@@ -3,6 +3,7 @@
 #include "Display/MyGraphics/my_graphics.h"
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
+#include "TestMotors/three_motors_test.h"
 
 
 class App
@@ -18,7 +19,8 @@ private:
   Mt6701 mt6701;
 
   MyCan can_motors;
-  RobotDog robot;
+  ThreeMotorsTest three_motors_test;
+  //RobotDog robot;
 
 public:
   App(
