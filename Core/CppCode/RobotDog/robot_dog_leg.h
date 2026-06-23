@@ -12,6 +12,7 @@ private:
   {
     Vector3f pos_local_m;
     float duration_s; // TODO: use it
+    float max_duration_s; // TODO: terminate movement to this point if exceeded
     float switch_dist_m;
 
     GoalPoint( Vector3f const& pos_local_m, float duration_s, float switch_dist_mm )
@@ -44,7 +45,6 @@ private:
   std::vector<GoalPoint> goal_points;
   int prev_goal_point_idx;
   bool was_moved_to_first_goal_point;
-  //Vector3f start_point;
 
 public:
   RobotDog_Leg(
@@ -70,13 +70,7 @@ public:
 
   Vector3f const& legOriginWorldMm() const { return leg_origin_world_mm; }
 
-  //void setJointTargets( float q0, float q1, float q2 );
-  //void setJointTorques( float t0, float t1, float t2 );
-
   bool moveFootTo( Vector3f const& target_local_pos_m ); // returns false, if can NOT move
-
-  // Calibration routine. Run only with the leg unloaded and clear of obstacles.
-  //bool detectJointLimits();
 
   // Gently moves each joint to both mechanical stops, measures the achievable range in the CURRENT reference frame (zero remains unchanged),
   // indents by margin_deg and stores the result in lim0/lim1/lim2 and in the kinematics.
@@ -93,16 +87,5 @@ private:
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );
-/*
-  bool detectOneJointLimits(
-    Gim6010& motor,
-    char const* joint_name,
-    float normal_velocity_limit_deg_s,
-    float normal_current_A,
-    float max_search_travel_deg,
-    float software_margin_deg,
-    JointLimits& out_limits
-  );
-*/
 };
 

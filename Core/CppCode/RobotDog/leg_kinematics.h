@@ -47,9 +47,6 @@ public:
 
   bool isInsideLimits( JointAngles const& q ) const;
   void clampToLimits( JointAngles& q ) const;
-  //void setJointLimits( JointLimits lim0, JointLimits lim1, JointLimits lim2 );
-
-  //void setLimits( JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
 
   JointLimits const& limits0() const { return lim0; }
   JointLimits const& limits1() const { return lim1; }

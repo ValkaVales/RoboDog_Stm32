@@ -15,9 +15,6 @@ typedef struct
   uint32_t last_t;
   uint32_t axis_error;
   uint8_t  axis_state;
-  //uint8_t procedure_result;
-  //bool trajectory_done;
-  //uint8_t is_valid;
 } HeartbeatState;
 
 typedef struct
@@ -25,9 +22,6 @@ typedef struct
   uint32_t last_t;
   float pos;
   float vel;
-  //uint8_t is_valid;
-
-  //uint8_t isFresh( uint32_t now, uint32_t max_age ) { return now - last_t <= max_age; }
 } EncoderState;
 
 typedef struct

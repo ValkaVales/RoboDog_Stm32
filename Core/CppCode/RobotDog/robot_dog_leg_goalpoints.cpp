@@ -90,19 +90,15 @@ void RobotDog_Leg::initGoalPoints()
   goal_points.push_back( GoalPoint( 230, 0,   70, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 230, 0,   65, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 250, 0,   60, 10, switch_to_dist ) );
-  //goal_points.push_back( GoalPoint( 150, 0,  110, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 250, 0,  -60, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 150, 0, -120, 10, switch_to_dist ) );
 
   goal_points.push_back( GoalPoint( 120, 0, -300, 10, switch_to_dist ) );
-  //goal_points.push_back( GoalPoint( 120, 0, -200, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 180, 0, -290, 10, switch_to_dist ) );
 
-  //goal_points.push_back( GoalPoint(   0, 0, -195, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint(   0, 0, -350, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint(   0, 0, -360, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint(   0, 0, -370, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint(   0, 0, -375, 10, switch_to_dist ) );
 
   goal_points.push_back( GoalPoint(   0, -50, -280, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint(   0,  50, -350, 10, switch_to_dist ) );
@@ -121,9 +117,7 @@ void RobotDog_Leg::processGoalPoints()
   int next_goal_point_idx = (prev_goal_point_idx + 1) % goal_points_count;
 
   GoalPoint const& next_gp = goal_points[next_goal_point_idx];
-
-  //Vector3f const& p0 = (prev_goal_point_idx < 0) ? start_point : goal_points[prev_goal_point_idx].p;
-  Vector3f const& p1 = next_gp.pos_local_m;
+  Vector3f  const& p1 = next_gp.pos_local_m;
 
   JointAngles ja;
   ja.q0 = motor0.curPosRad();
