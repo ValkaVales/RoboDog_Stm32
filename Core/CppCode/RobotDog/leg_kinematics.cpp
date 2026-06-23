@@ -4,6 +4,18 @@
 #include <math.h>
 
 
+const float LEG_KINEMATICS_EPSILON = 1e-6f;
+
+// An alternative branch is selected only if it saves at least 30 degrees of total drive movement
+const float KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 30.0f );
+
+// For an unreachable point, an alternative branch can win if, after limiting the angles, it brings the foot at least 10 mm closer
+const float KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
+
+// Differences less than 0.5 mm are considered numerical noise
+const float POSITION_ERROR_EPSILON = 0.0005f;
+
+
 LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
   : hip_offset  ( hip_offset_mm / MILLIMETERS_IN_METER )
   , thigh_len   ( thigh_len_mm  / MILLIMETERS_IN_METER )
@@ -41,7 +53,7 @@ Vector3f LegKinematics::forward( JointAngles const& q ) const
     );
 }
 
-
+/*
 static float angleDist2( JointAngles const& a, JointAngles const& b )
 {
   float d0 = angleDistance( a.q0, b.q0 );
@@ -50,7 +62,41 @@ static float angleDist2( JointAngles const& a, JointAngles const& b )
 
   return sqr( d0 ) + sqr( d1 ) + sqr( d2 );
 }
+*/
 
+float LegKinematics::actuatorMoveDistance( JointAngles const& a, JointAngles const& b )
+{
+  float d0 = angleDistance( a.q0, b.q0 );
+  float d1 = angleDistance( a.q1, b.q1 );
+
+  // The third motor is controlled by angle q1 + q2
+  float d2 = angleDistance( a.q1 + a.q2, b.q1 + b.q2 );
+
+  return sqrtf( sqr(d0) + sqr(d1) + sqr(d2) );
+}
+
+
+bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best )
+{
+  if ( !current_best.valid )
+    return true;
+
+  // An exact solution is always better than an approximate one
+  if ( candidate.exactly_reachable != current_best.exactly_reachable )
+    return candidate.exactly_reachable;
+
+  // For approximate solutions, we first minimize the foot position error
+  if ( !candidate.exactly_reachable )
+  {
+    float error_difference = candidate.position_error - current_best.position_error;
+
+    if ( fabsf( error_difference ) > POSITION_ERROR_EPSILON )
+      return error_difference < 0.0f;
+  }
+
+  // If the accuracy is the same, we select a smaller drive displacement
+  return candidate.move_distance < current_best.move_distance;
+};
 
 bool LegKinematics::inverseSimple( Vector3f const& foot, JointAngles& out_q ) const
 {
@@ -65,113 +111,124 @@ bool LegKinematics::inverse(
   bool use_closest_reachable
 ) const
 {
-  bool only_reachable_solutions = !use_closest_reachable;
+  const bool only_reachable_solutions = !use_closest_reachable;
 
-  const float eps = 1e-6;
+  // [0] — q2a, knee back
+  // [1] — q2b, knee forward
+  Candidate best_branch[2];
 
-  // 1. X-проекция в плоскости бедра
+  // X-projection in the plane of the hip
   float x_plane = foot.x - hip_offset.x;
 
-  // 2. В плоскости YZ известны:
-  //    y = cos(q0i)*hip_offset.y + sin(q0i)*pz
+  // In the YZ plane the following are known:
+  //    y =  cos(q0i)*hip_offset.y + sin(q0i)*pz
   //    z = -sin(q0i)*hip_offset.y + cos(q0i)*pz
   //
-  //    => длина сохраняется:
+  // => length is preserved:
   //    y^2 + z^2 = hip_offset.y^2 + pz^2
   float yz2 = sqr( foot.y ) + sqr( foot.z );
-  float py  = hip_offset.y;
-
+  float py = hip_offset.y;
   float pz2 = yz2 - sqr( py );
-  if ( pz2 < -eps )
+
+  if ( pz2 < -LEG_KINEMATICS_EPSILON )
     return false;
 
-  if ( pz2 < 0.0 )
-    pz2 = 0.0;
+  if ( pz2 < 0.0f )
+    pz2 = 0.0f;
 
   float pz_abs = sqrtf( pz2 );
 
-  // Попробуем обе ветки pz: + и -
+  // Try both branches of pz: + and -
   float pz_candidates[2] = { +pz_abs, -pz_abs };
 
-  bool found = false;
-  bool best_is_reachable = false;
-  float best_score = 1e100;
-  JointAngles best_q{};
 
   for ( int i = 0; i < 2; ++i )
   {
     float pz = pz_candidates[i];
 
-    // 3. Найти внутренний q0i из:
-    //    [y z]^T = R(-q0i) * [py pz]^T
-    //
-    //    angle([y z]) = angle([py pz]) - q0i
-    //    => q0i = angle([py pz]) - angle([y z]) ??? check carefully
-    //
-    // Лучше через atan2:
+    // Find the inner q0i from:   [y z]^T = R(-q0i) * [py pz]^T
     float ang_world = atan2f( foot.y, foot.z );
     float ang_local = atan2f( py, pz );
     float q0_internal = normalizeAnglePi( ang_local - ang_world );
 
-    // 4. Из pz восстановить z_plane
+    // Recover z_plane from pz
     float z_plane = hip_offset.z - pz;
 
-    // 5. Решить planar IK
+    // Solve planar IK
     PlanarIKSolution sols[2];
 
-    int sol_count = solvePlanarIK_BothBranches(
-      x_plane,
-      z_plane,
-      thigh_len,
-      shin_len,
-      sols
-    );
+    int sol_count = solvePlanarIK_BothBranches( x_plane, z_plane, thigh_len, shin_len, sols );
 
     for ( int k = 0; k < sol_count; ++k )
     {
-      JointAngles q;
-      q.q0 = q0_internal;
-      q.q1 = sols[k].q1;
-      q.q2 = sols[k].q2;
+      JointAngles raw_q;
+      raw_q.q0 = q0_internal;
+      raw_q.q1 = sols[k].q1;
+      raw_q.q2 = sols[k].q2;
 
-      bool is_reachable = isInsideLimits( q );
-      if ( only_reachable_solutions && !is_reachable )
+      bool exactly_reachable = isInsideLimits( raw_q );
+      if ( only_reachable_solutions && !exactly_reachable )
         continue;
 
-      float angles_error = calcAnglesError( q );
+      Candidate candidate;
 
-      Vector3f p2 = forward( q );
-      float err =
-        sqrt(
-          sqr( p2.x - foot.x ) +
-          sqr( p2.y - foot.y ) +
-          sqr( p2.z - foot.z )
-        );
+      candidate.valid = true;
+      candidate.exactly_reachable = exactly_reachable;
+      candidate.q = raw_q;
 
-      float score =
-          angles_error * 10000.0
-        + err * 1000.0
-        + angleDist2( q, preferred_q );
+      // If the analytical solution goes beyond the limits, we convert it into an acceptable configuration
+      if ( !exactly_reachable )
+        clampToLimits( candidate.q );
 
-      if ( score < best_score )
-      {
-        best_score = score;
-        best_q = q;
-        found = true;
-        best_is_reachable = is_reachable;
-      }
+      Vector3f resulting_foot = forward( candidate.q );
+
+      candidate.position_error = resulting_foot.distTo( foot );
+      candidate.move_distance = actuatorMoveDistance( candidate.q, preferred_q );
+
+      // k == 0 — q2a, knee back
+      // k == 1 — q2b, knee forward
+      if ( isBetterInsideBranch( candidate, best_branch[k] ) )
+        best_branch[k] = candidate;
     }
   }
 
-  if ( !found )
+  Candidate const& knee_back    = best_branch[0];
+  Candidate const& knee_forward = best_branch[1];
+
+  if ( !knee_back.valid && !knee_forward.valid )
     return false;
 
-  if ( !best_is_reachable )
+  Candidate const* selected = nullptr;
+
+  if ( !knee_back.valid ) // There is no "knee back" solution at all
+    selected = &knee_forward;
+  else
+  if ( !knee_forward.valid )
+    selected = &knee_back;
+  else
+  if ( knee_back.exactly_reachable != knee_forward.exactly_reachable )
   {
-    // TODO!
+    // An exact solution takes precedence over a solution constrained by limits
+    selected = knee_back.exactly_reachable
+        ? &knee_back
+        : &knee_forward;
+  } else
+  {
+    // By default, we select the knee back
+    selected = &knee_back;
+
+    // For an unreachable goal, we allow the front branch to win if it is significantly closer to the goal
+    if ( !knee_back.exactly_reachable
+       && knee_forward.position_error + KNEE_FORWARD_POSITION_ADVANTAGE < knee_back.position_error )
+    {
+      selected = &knee_forward;
+    } else
+    // For both variations, we allow the front branch to win if it requires significantly less movement
+    if ( knee_forward.move_distance + KNEE_FORWARD_MOVE_ADVANTAGE < knee_back.move_distance )
+      selected = &knee_forward;
   }
 
-  out_q = best_q;
+  out_q = selected->q;
   return true;
 }
 

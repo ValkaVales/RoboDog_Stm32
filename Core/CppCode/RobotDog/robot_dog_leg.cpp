@@ -62,10 +62,30 @@ void RobotDog_Leg::init()
   initGoalPoints();
 }
 
+// --------------------------------------------------------------------
+JointAngles RobotDog_Leg::actuatorAnglesToJointAnglesRad( float a0_rad, float a1_rad, float a2_rad )
+{
+  JointAngles q;
+
+  q.q0 = a0_rad;
+  q.q1 = a1_rad;
+  q.q2 = a2_rad - a1_rad;
+
+  return q;
+}
+
 void RobotDog_Leg::setAllMotorsAnglesRad( JointAngles const& q )
 {
-  motor0.setAngleRad( q.q0 );
-  motor1.setAngleRad( q.q1 );
-  motor2.setAngleRad( q.q2 + q.q1 );
+  MyAssert( inRange( q.q0, MIN_POS0, MAX_POS0 ) );
+  MyAssert( inRange( q.q1, MIN_POS1, MAX_POS1 ) );
+  MyAssert( inRange( q.q2, MIN_POS2, MAX_POS2 ) );
+
+  const float a0 = q.q0;
+  const float a1 = q.q1;
+  const float a2 = q.q1 + q.q2;
+
+  motor0.setAngleRad( a0 );
+  motor1.setAngleRad( a1 );
+  motor2.setAngleRad( a2 );
 }
 

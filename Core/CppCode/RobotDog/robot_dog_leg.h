@@ -84,6 +84,7 @@ public:
 
 private:
   void setAllMotorsAnglesRad( JointAngles const& q );
+  static JointAngles actuatorAnglesToJointAnglesRad( float a0_rad, float a1_rad, float a2_rad );
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );

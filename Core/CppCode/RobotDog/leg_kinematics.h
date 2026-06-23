@@ -14,6 +14,25 @@ private:
     float q2;
   };
 
+  struct Candidate
+  {
+    bool valid;
+    bool exactly_reachable;
+
+    JointAngles q;
+
+    float position_error;
+    float move_distance;
+
+    Candidate()
+      : valid             ( false )
+      , exactly_reachable ( false )
+      , position_error    ( 0.0f )
+      , move_distance     ( 0.0f )
+    {
+    }
+  };
+
 private:
   Vector3f hip_offset; // боковой вынос от оси q0 до плоскости бедра
   float thigh_len;   // L2
@@ -62,5 +81,9 @@ private:
     float L3,
     PlanarIKSolution out_solutions[2]
   ) const;
+
+  static bool  isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best );
+  static float actuatorMoveDistance( JointAngles const& a, JointAngles const& b );
+
 };
 
