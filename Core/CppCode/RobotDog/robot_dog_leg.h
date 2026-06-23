@@ -21,7 +21,7 @@ private:
     {}
 
     GoalPoint( float x_local_mm, float y_local_mm, float z_local_mm, float duration_s, float switch_dist_mm )
-      : pos_local_m   ( x_local_mm / MILLIMETERS_IN_METER, y_local_mm / MILLIMETERS_IN_METER, z_local_mm / MILLIMETERS_IN_METER )
+      : pos_local_m   ( -x_local_mm / MILLIMETERS_IN_METER, y_local_mm / MILLIMETERS_IN_METER, z_local_mm / MILLIMETERS_IN_METER )
       , duration_s    ( duration_s )
       , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
     {}
@@ -43,6 +43,7 @@ private:
 
   std::vector<GoalPoint> goal_points;
   int prev_goal_point_idx;
+  bool was_moved_to_first_goal_point;
   Vector3f start_point;
 
 public:
@@ -53,6 +54,8 @@ public:
       , int motor3_node_id
       , Vector3f const& leg_origin_world_mm
       );
+
+  void init();
 
   Gim6010& abduction () { return motor0; }
   Gim6010& hip       () { return motor1; }

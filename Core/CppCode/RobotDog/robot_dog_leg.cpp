@@ -1,4 +1,5 @@
 #include "robot_dog_leg.h"
+#include <Dbg/dbg.h>
 
 
 const float MOTOR0_MAX_VELOCITY_DEG_S =  50.0f;
@@ -39,7 +40,35 @@ RobotDog_Leg::RobotDog_Leg(
   , leg_kinematics ( Vector3f( 0, 0, -60 ), 159, 151, lim0, lim1, lim2 )
 
   , prev_goal_point_idx ( -1 )
+  , was_moved_to_first_goal_point ( false )
 {
+}
+
+void RobotDog_Leg::init()
+{
+  logg( "RobotDog_Leg::init()" );
+
+  motor0.reset();
+  motor0.setLimitsDeg( 120.0f, 10.0f );
+  motor0.calibrateEncoderIndex();
+  motor0.setModePosition();
+  motor0.setStateClosedLoop();
+
+  motor1.reset();
+  motor1.setLimitsDeg( 120.0f, 10.0f );
+  motor1.setModePosition();
+  motor1.setStateClosedLoop();
+
+  motor2.reset();
+  motor2.setLimitsDeg( 120.0f, 10.0f );
+  motor2.setModePosition();
+  motor2.setStateClosedLoop();
+
+  motor0.setAngleDeg( 0 );
+  motor1.setAngleDeg( 0 );
+  motor2.setAngleDeg( 0 );
+
+  //
   start_point = leg_kinematics.forward( JointAngles( 0, 0, 0 ) );
 
   initGoalPoints();

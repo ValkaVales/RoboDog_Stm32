@@ -19,8 +19,8 @@ private:
   Mt6701 mt6701;
 
   MyCan can_motors;
-  ThreeMotorsTest three_motors_test;
-  //RobotDog robot;
+  //ThreeMotorsTest three_motors_test;
+  RobotDog robot;
 
 public:
   App(

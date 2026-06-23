@@ -1,11 +1,12 @@
 #include "robot_dog.h"
+#include <Dbg/dbg.h>
 
 
 RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
   : gait ( DogGaitType::WALK1 )
 
-  //, moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
-  , moving_mode ( RobotMovingMode::GOAL_POINTS )
+  , moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
+  //, moving_mode ( RobotMovingMode::GOAL_POINTS )
 
   , leg_fl ( can_motors_forward , 1, 2, 3, Vector3f(  250, -170, 400 ) )
   //, leg_fr ( can_motors_forward , Vector3f(  250,  170, 400 ) )
@@ -20,6 +21,12 @@ RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
 
 RobotDog::~RobotDog()
 {
+}
+
+void RobotDog::init()
+{
+  logg( "RobotDog::init()" );
+  leg_fl.init();
 }
 
 float RobotDog::myGlobalTime() // in seconds
@@ -41,6 +48,7 @@ void RobotDog::setGaitType( DogGaitType type )
 void RobotDog::updateController()
 {
   float time = myGlobalTime();
+  //logg( "RobotDog::updateController()  time %0.2f", time );
 
   GaitCommand cmd; // TODO
   cmd.vx = 0.0;

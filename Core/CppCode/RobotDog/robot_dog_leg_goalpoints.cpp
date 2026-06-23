@@ -44,7 +44,7 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns f
   JointAngles q;
   if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, q ) )
   {
-    logErr( "inverse kinematics failed.  target_pos (%0.2f, %0.2f, %0.2f)", RAD2DEG(target_local_pos_m.x), RAD2DEG(target_local_pos_m.y), RAD2DEG(target_local_pos_m.z) );
+    logErr( "inverse kinematics failed.  prev_goal_point_idx %d  target_pos (%0.2f, %0.2f, %0.2f)", prev_goal_point_idx, RAD2DEG(target_local_pos_m.x), RAD2DEG(target_local_pos_m.y), RAD2DEG(target_local_pos_m.z) );
     return false;
   }
 
@@ -57,7 +57,6 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns f
 void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
 {
   int goal_points_count = (int)goal_points.size();
-
   if ( !goal_points_count )
     return;
 
@@ -127,7 +126,12 @@ void RobotDog_Leg::processGoalPoints()
 
   float dist_to_goal = current_local_m.distTo( p1 );
 
-  if ( dist_to_goal <= next_gp.switch_dist_m )
+  //logg( "processGoalPoints()  next_goal_point_idx %d  q0 %0.2f  q1 %0.2f  q2 %0.2f  dist_to_goal %0.2f", next_goal_point_idx, ja.q0, ja.q1, ja.q2, dist_to_goal );
+
+  if ( !was_moved_to_first_goal_point || dist_to_goal <= next_gp.switch_dist_m )
+  {
+    was_moved_to_first_goal_point = true;
     moveToNextGoalPoint( next_goal_point_idx );
+  }
 }
 

@@ -26,6 +26,8 @@ public:
   RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward );
   ~RobotDog();
 
+  void init();
+
   void setGaitType( DogGaitType type );
 
   void updateController();

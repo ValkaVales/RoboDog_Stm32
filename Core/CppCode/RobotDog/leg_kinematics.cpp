@@ -201,7 +201,7 @@ int LegKinematics::solvePlanarIK_BothBranches(
   toRange( c2, -1.0f, 1.0f );
 
   float q2a =  acosf( c2 );
-  //float q2b = -acosf( c2 );
+  float q2b = -acosf( c2 );
 
   int count = 0;
 
@@ -221,8 +221,8 @@ int LegKinematics::solvePlanarIK_BothBranches(
   //addSolution( q2b );
 
   // If it is almost the same branch (for example, an almost completely straightened leg), we do not duplicate the second one.
-  //if ( fabsf( q2b - q2a ) > 1e-6f )
-  //  addSolution( q2b );
+  if ( fabsf( q2b - q2a ) > 1e-6f )
+    addSolution( q2b );
 
   return count;
 }
