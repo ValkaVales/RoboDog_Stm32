@@ -62,9 +62,12 @@ bool LegKinematics::inverseSimple( Vector3f const& foot, JointAngles& out_q ) co
 bool LegKinematics::inverse(
   Vector3f const& foot,
   JointAngles const& preferred_q,
-  JointAngles& out_q
+  JointAngles& out_q,
+  bool use_closest_reachable
 ) const
 {
+  bool only_reachable_solutions = !use_closest_reachable;
+
   const float eps = 1e-6;
 
   // 1. X-проекция в плоскости бедра
@@ -92,6 +95,7 @@ bool LegKinematics::inverse(
   float pz_candidates[2] = { +pz_abs, -pz_abs };
 
   bool found = false;
+  bool best_is_reachable = false;
   float best_score = 1e100;
   JointAngles best_q{};
 
@@ -136,7 +140,8 @@ bool LegKinematics::inverse(
       //float q1_deg = RAD2DEG( q.q1 );
       //float q2_deg = RAD2DEG( q.q2 );
 
-      if ( !isInsideLimits( q ) )
+      bool is_reachable = isInsideLimits( q );
+      if ( only_reachable_solutions && !is_reachable )
         continue;
 
       float angles_error = calcAnglesError( q );
@@ -159,12 +164,18 @@ bool LegKinematics::inverse(
         best_score = score;
         best_q = q;
         found = true;
+        best_is_reachable = is_reachable;
       }
     }
   }
 
   if ( !found )
     return false;
+
+  if ( !best_is_reachable )
+  {
+    // TODO!
+  }
 
   out_q = best_q;
   return true;
@@ -209,8 +220,8 @@ int LegKinematics::solvePlanarIK_BothBranches(
   addSolution( q2a );
   //addSolution( q2b );
 
-  // Если это почти та же самая ветка (например, почти полностью выпрямленная нога), вторую не дублируем
-  //if ( fabs( q2b - q2a ) > 1e-9 )
+  // If it is almost the same branch (for example, an almost completely straightened leg), we do not duplicate the second one.
+  //if ( fabsf( q2b - q2a ) > 1e-6f )
   //  addSolution( q2b );
 
   return count;

@@ -10,29 +10,21 @@ class RobotDog_Leg
 private:
   struct GoalPoint
   {
-    Vector3f p;
-    float duration; // TODO: use it
-    float switch_dist;
+    Vector3f pos_local_m;
+    float duration_s; // TODO: use it
+    float switch_dist_m;
 
-    GoalPoint( Vector3f const& p, float duration, float switch_dist_mm )
-      : p ( p )
-      , duration ( duration )
-      , switch_dist ( switch_dist_mm / MILLIMETERS_IN_METER )
+    GoalPoint( Vector3f const& pos_local_m, float duration_s, float switch_dist_mm )
+      : pos_local_m   ( pos_local_m )
+      , duration_s    ( duration_s )
+      , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
     {}
 
-    GoalPoint( float x_mm, float y_mm, float z_mm, float duration, float switch_dist_mm )
-      : p ( x_mm / MILLIMETERS_IN_METER, y_mm / MILLIMETERS_IN_METER, z_mm / MILLIMETERS_IN_METER )
-      , duration ( duration )
-      , switch_dist ( switch_dist_mm / MILLIMETERS_IN_METER )
+    GoalPoint( float x_local_mm, float y_local_mm, float z_local_mm, float duration_s, float switch_dist_mm )
+      : pos_local_m   ( x_local_mm / MILLIMETERS_IN_METER, y_local_mm / MILLIMETERS_IN_METER, z_local_mm / MILLIMETERS_IN_METER )
+      , duration_s    ( duration_s )
+      , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
     {}
-
-    GoalPoint( Vector3f const& p0, float x_mm, float y_mm, float z_mm, float duration, float switch_dist_mm )
-      : p ( x_mm / MILLIMETERS_IN_METER, y_mm / MILLIMETERS_IN_METER, z_mm / MILLIMETERS_IN_METER )
-      , duration ( duration )
-      , switch_dist ( switch_dist_mm / MILLIMETERS_IN_METER )
-    {
-      p += p0 / MILLIMETERS_IN_METER;
-    }
   };
 
 private:
@@ -75,7 +67,7 @@ public:
   //void setJointTargets( float q0, float q1, float q2 );
   //void setJointTorques( float t0, float t1, float t2 );
 
-  bool moveFootTo( Vector3f const& target_pos ); // returns false, if can NOT move
+  bool moveFootTo( Vector3f const& target_local_pos_m ); // returns false, if can NOT move
 
   //
   void processGoalPoints();

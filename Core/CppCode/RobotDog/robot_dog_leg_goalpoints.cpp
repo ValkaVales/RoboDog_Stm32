@@ -4,7 +4,7 @@
 #include <MyMath/Common/base.h>
 
 
-bool RobotDog_Leg::moveFootTo( Vector3f const& target_pos ) // returns false, if can NOT move
+bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns false, if can NOT move
 {
   takeAllMotorsSnapshot();
 
@@ -42,9 +42,9 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_pos ) // returns false, if
   preferred_q.q2 = motor2.motorTurnsToJointRad( m2.encoder.pos );
 
   JointAngles q;
-  if ( !leg_kinematics.inverse( target_pos, preferred_q, q ) )
+  if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, q ) )
   {
-    logErr( "inverse kinematics failed.  target_pos (%0.2f, %0.2f, %0.2f)", RAD2DEG(target_pos.x), RAD2DEG(target_pos.y), RAD2DEG(target_pos.z) );
+    logErr( "inverse kinematics failed.  target_pos (%0.2f, %0.2f, %0.2f)", RAD2DEG(target_local_pos_m.x), RAD2DEG(target_local_pos_m.y), RAD2DEG(target_local_pos_m.z) );
     return false;
   }
 
@@ -58,60 +58,76 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
 {
   int goal_points_count = (int)goal_points.size();
 
-  while ( true )
+  if ( !goal_points_count )
+    return;
+
+  for ( int attempt = 0; attempt < goal_points_count; ++attempt )
   {
     prev_goal_point_idx = next_goal_point_idx;
     next_goal_point_idx = (prev_goal_point_idx + 1) % goal_points_count;
 
-    Vector3f const& p2 = goal_points[next_goal_point_idx].p;
+    //GoalPoint const& gp1 = goal_points[prev_goal_point_idx];
+    GoalPoint const& gp2 = goal_points[next_goal_point_idx];
+
+    //Vector3f const& p1 = gp1.p;
+    Vector3f const& p2 = gp2.pos_local_m;
+
+    //float progress = elapsed / gp2.duration;
+    //Vector3f target = Vector3f::lerp( p1, p2, progress );
+
     if ( moveFootTo( p2 ) )
-      break;
+      return;
   }
+
+  logErr( "RobotDog_Leg::moveToNextGoalPoint( next_goal_point_idx %d )  No reachable goal points", next_goal_point_idx );
 }
 
 void RobotDog_Leg::initGoalPoints()
 {
-  float switch_to_dist = 0.1;
+  float switch_to_dist = 5.0f;
 
-  goal_points.push_back( GoalPoint( leg_origin_world_mm, -250, 0,   60, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm, -150, 0,  110, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm, -250, 0,  -60, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm, -150, 0, -120, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( -250, 0,   60, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( -150, 0,  110, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( -250, 0,  -60, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( -150, 0, -120, 10, switch_to_dist ) );
 
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,   120, 0, -300, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,   120, 0, -200, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,   180, 0, -290, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   120, 0, -300, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   120, 0, -200, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   180, 0, -290, 10, switch_to_dist ) );
 
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,     0, 0, -195, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,     0, 0, -350, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(     0, 0, -195, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(     0, 0, -350, 10, switch_to_dist ) );
 
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,    0, -150, -195, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( leg_origin_world_mm,    0,  100, -350, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(    0, -150, -195, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(    0,  100, -350, 10, switch_to_dist ) );
 
-  Vector3f const& p2 = goal_points[0].p;
+  Vector3f const& p2 = goal_points[0].pos_local_m;
   moveFootTo( p2 );
 }
 
 void RobotDog_Leg::processGoalPoints()
 {
   int goal_points_count = (int)goal_points.size();
+  if ( !goal_points_count )
+    return;
+
   int next_goal_point_idx = (prev_goal_point_idx + 1) % goal_points_count;
 
   GoalPoint const& next_gp = goal_points[next_goal_point_idx];
 
   //Vector3f const& p0 = (prev_goal_point_idx < 0) ? start_point : goal_points[prev_goal_point_idx].p;
-  Vector3f const& p1 = next_gp.p;
+  Vector3f const& p1 = next_gp.pos_local_m;
 
   JointAngles ja;
   ja.q0 = motor0.curPosRad();
   ja.q1 = motor1.curPosRad();
   ja.q2 = motor2.curPosRad();
 
-  Vector3f cur_p = leg_kinematics.forward( ja );
+  Vector3f current_local_m = leg_kinematics.forward( ja );
 
-  float dist_to_goal = cur_p.distTo( p1 );
+  float dist_to_goal = current_local_m.distTo( p1 );
 
-  if ( dist_to_goal <= next_gp.switch_dist )
+  if ( dist_to_goal <= next_gp.switch_dist_m )
     moveToNextGoalPoint( next_goal_point_idx );
 }
 

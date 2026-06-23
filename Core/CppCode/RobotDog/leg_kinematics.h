@@ -39,7 +39,8 @@ public:
   bool inverse(
     Vector3f const& foot,
     JointAngles const& preferred_q,
-    JointAngles& out_q
+    JointAngles& out_q,
+    bool use_closest_reachable = false
   ) const;
 
   bool inverseSimple( Vector3f const& foot, JointAngles& out_q ) const;
