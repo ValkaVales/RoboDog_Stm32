@@ -1,13 +1,6 @@
 #include "three_motors_test.h"
 #include <Dbg/dbg.h>
-
-const float MOTOR0_MAX_VELOCITY = 420;
-const float MOTOR1_MAX_VELOCITY = 420; // 120 - nominal, 420 - max
-const float MOTOR2_MAX_VELOCITY = 420;
-
-const float MOTOR0_MAX_TORQUE = 20;
-const float MOTOR1_MAX_TORQUE = 10;
-const float MOTOR2_MAX_TORQUE = 10;
+#include "RobotDog/motors_consts.h"
 
 
 ThreeMotorsTest::ThreeMotorsTest(
@@ -18,9 +11,9 @@ ThreeMotorsTest::ThreeMotorsTest(
   )
   : can_motors ( can_motors )
 
-  , motor1( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY, MOTOR0_MAX_TORQUE, 9.0f,  15.0f )        // abduction
-  , motor2( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY, MOTOR1_MAX_TORQUE, 8.0f,  83.0f )        // hip
-  , motor3( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY, MOTOR2_MAX_TORQUE, 8.0f, 135.0f, true )  // knee
+  , motor1( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f,  15.0f )        // abduction
+  , motor2( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f,  83.0f )        // hip
+  , motor3( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, 135.0f, true )  // knee
 {
 }
 

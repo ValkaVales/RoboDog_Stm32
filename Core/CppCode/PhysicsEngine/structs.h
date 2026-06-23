@@ -11,6 +11,9 @@ struct JointLimits
 
   bool insideLimits( float angle ) const;
   float angleError( float angle ) const;
+
+  float minAngleDeg() const;
+  float maxAngleDeg() const;
 };
 
 

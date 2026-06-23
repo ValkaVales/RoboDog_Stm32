@@ -47,6 +47,7 @@ public:
 
   bool isInsideLimits( JointAngles const& q ) const;
   void clampToLimits( JointAngles& q ) const;
+  void setJointLimits( JointLimits lim0, JointLimits lim1, JointLimits lim2 );
 
 private:
   float calcAnglesError( JointAngles const& q ) const;

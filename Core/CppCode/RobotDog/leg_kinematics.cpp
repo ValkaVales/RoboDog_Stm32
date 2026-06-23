@@ -250,3 +250,15 @@ void LegKinematics::clampToLimits( JointAngles& q ) const
   toRange( q.q2, lim2.min_angle_rad, lim2.max_angle_rad );
 }
 
+
+void LegKinematics::setJointLimits(
+  JointLimits new_lim0,
+  JointLimits new_lim1,
+  JointLimits new_lim2
+)
+{
+  lim0 = new_lim0;
+  lim1 = new_lim1;
+  lim2 = new_lim2;
+}
+

@@ -38,6 +38,16 @@ float JointLimits::angleError( float angle ) const
   return min2( d1, d2 );
 }
 
+float JointLimits::minAngleDeg() const
+{
+  return RAD2DEG( min_angle_rad );
+}
+
+float JointLimits::maxAngleDeg() const
+{
+  return RAD2DEG( max_angle_rad );
+}
+
 // --------------------------------------------------------------------------------- JointAngles
 JointAngles::JointAngles()
   : q0 ( 0.0f )

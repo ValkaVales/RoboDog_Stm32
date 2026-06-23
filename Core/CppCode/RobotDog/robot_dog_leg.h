@@ -72,11 +72,24 @@ public:
 
   bool moveFootTo( Vector3f const& target_local_pos_m ); // returns false, if can NOT move
 
+  // Calibration routine. Run only with the leg unloaded and clear of obstacles.
+  bool detectJointLimits();
+
   //
   void processGoalPoints();
 
 private:
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );
+
+  bool detectOneJointLimits(
+    Gim6010& motor,
+    char const* joint_name,
+    float normal_velocity_limit_deg_s,
+    float normal_current_A,
+    float max_search_travel_deg,
+    float software_margin_deg,
+    JointLimits& out_limits
+  );
 };
 

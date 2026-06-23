@@ -27,6 +27,8 @@ void RobotDog::init()
 {
   logg( "RobotDog::init()" );
   leg_fl.init();
+
+  leg_fl.detectJointLimits(); // calibration
 }
 
 float RobotDog::myGlobalTime() // in seconds
