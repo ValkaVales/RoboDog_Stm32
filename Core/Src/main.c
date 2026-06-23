@@ -234,7 +234,22 @@ void HAL_FDCAN_ErrorStatusCallback( FDCAN_HandleTypeDef *hfdcan, uint32_t ErrorS
 
 void HAL_FDCAN_ErrorCallback( FDCAN_HandleTypeDef *hfdcan )
 {
-  can_statistics.hal_error_code = hfdcan->ErrorCode;
+  uint32_t err_code = hfdcan->ErrorCode;
+
+  for ( uint8_t i = 0; i < HAL_ERROR_CODES_TO_SAVE_COUNT; ++i )
+  {
+    if ( can_statistics.hal_error_code[i] == 0ULL )
+    {
+      can_statistics.hal_error_code[i] = err_code;
+      can_statistics.hal_error_code_count[i] = 1;
+      return;
+    }
+    if ( can_statistics.hal_error_code[i] == err_code )
+    {
+      can_statistics.hal_error_code_count[i]++;
+      return;
+    }
+  }
 }
 
 /* USER CODE END 0 */
@@ -289,7 +304,7 @@ int main(void)
   HAL_TIM_Base_Start_IT( &htim3 );
 
   //HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
-/*
+
   HAL_FDCAN_ActivateNotification(
     &hfdcan2,
     FDCAN_IT_RX_FIFO0_NEW_MESSAGE |
@@ -302,7 +317,7 @@ int main(void)
     FDCAN_IT_DATA_PROTOCOL_ERROR,
     0
   );
-*/
+
   //unitTests01();
 
 #if 0

@@ -4,6 +4,7 @@
 
 
 #define MOTORS_COUNT 3
+#define HAL_ERROR_CODES_TO_SAVE_COUNT 3
 
 #ifdef __cplusplus
 extern "C" {
@@ -73,7 +74,9 @@ typedef struct
   uint32_t it_bus_off;
   uint32_t it_arb_protocol;
   uint32_t it_data_protocol;
-  uint32_t hal_error_code;
+
+  uint32_t hal_error_code       [HAL_ERROR_CODES_TO_SAVE_COUNT];
+  uint32_t hal_error_code_count [HAL_ERROR_CODES_TO_SAVE_COUNT];
 } CanStatistics;
 
 extern MotorState motors         [MOTORS_COUNT];
