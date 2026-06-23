@@ -18,8 +18,8 @@ LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm,
 Vector3f LegKinematics::forward( JointAngles const& q ) const
 {
   float q0 = -q.q0;
-  float q1 = -q.q1;
-  float q2 = -q.q2;
+  float q1 =  q.q1;
+  float q2 =  q.q2;
 
   float L2 = thigh_len;
   float L3 = shin_len;
@@ -131,13 +131,8 @@ bool LegKinematics::inverse(
     {
       JointAngles q;
       q.q0 = q0_internal;
-      q.q1 = -sols[k].q1;
-      q.q2 = -sols[k].q2;
-
-      // for DEBUG only:
-      //float q0_deg = RAD2DEG( q.q0 );
-      //float q1_deg = RAD2DEG( q.q1 );
-      //float q2_deg = RAD2DEG( q.q2 );
+      q.q1 = sols[k].q1;
+      q.q2 = sols[k].q2;
 
       bool is_reachable = isInsideLimits( q );
       if ( only_reachable_solutions && !is_reachable )
