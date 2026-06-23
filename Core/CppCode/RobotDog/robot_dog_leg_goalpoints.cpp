@@ -44,13 +44,11 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns f
   JointAngles q;
   if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, q ) )
   {
-    logErr( "inverse kinematics failed.  prev_goal_point_idx %d  target_pos (%0.2f, %0.2f, %0.2f)", prev_goal_point_idx, RAD2DEG(target_local_pos_m.x), RAD2DEG(target_local_pos_m.y), RAD2DEG(target_local_pos_m.z) );
+    logErr( "inverse kinematics failed.  prev_goal_point_idx %d  target_pos (%0.2f, %0.2f, %0.2f)", prev_goal_point_idx, target_local_pos_m.x, target_local_pos_m.y, target_local_pos_m.z );
     return false;
   }
 
-  motor0.setAngleRad( q.q0 );
-  motor1.setAngleRad( q.q1 );
-  motor2.setAngleRad( q.q2 );
+  setAllMotorsAnglesRad( q );
   return true;
 }
 

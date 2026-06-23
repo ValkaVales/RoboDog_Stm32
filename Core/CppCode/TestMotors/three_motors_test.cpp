@@ -1,5 +1,6 @@
 #include "three_motors_test.h"
 #include <Dbg/dbg.h>
+#include <MyMath/Common/base.h>
 #include "RobotDog/motors_consts.h"
 
 
@@ -11,94 +12,97 @@ ThreeMotorsTest::ThreeMotorsTest(
   )
   : can_motors ( can_motors )
 
-  , motor1( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f,  15.0f )        // abduction
-  , motor2( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f,  83.0f )        // hip
-  , motor3( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, 135.0f, true )  // knee
+  , motor0( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f,  15.0f )        // abduction
+  , motor1( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f,  83.0f, true )        // hip
+  , motor2( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, 119.0f )  // knee
 {
+}
+
+void ThreeMotorsTest::setTwoMotorsAnglesDeg( float q1, float q2 )
+{
+  logg( "ThreeMotorsTest::setTwoMotorsAnglesDeg( %0.1f, %0.1f )", q1, q2 );
+  motor1.setAngleDeg( q1 );
+  motor2.setAngleDeg( q2 + q1 );
 }
 
 void ThreeMotorsTest::runTests()
 {
   logg( "ThreeMotorsTest::runTests()" );
 
-  motor1.reset();
-  motor1.setLimitsDeg( 320.0f, 10.0f );
-  motor1.calibrateEncoderIndex();
-  motor1.setModePosition();
-  motor1.setStateClosedLoop();
+  motor0.reset();
+  motor0.setLimitsDeg( 320.0f, 10.0f );
+  motor0.calibrateEncoderIndex();
+  motor0.setModePosition();
+  motor0.setStateClosedLoop();
 
   //can_motors.delayWithCANlogs( 5000 );
 
-  motor1.setModeVelocity();
-  motor1.setVelocityDeg( 10.0f );
+  motor0.setModeVelocity();
+  motor0.setVelocityDeg( 10.0f );
 
   can_motors.delayWithCANlogs( 2000 );
-  motor1.setVelocityDeg( 0.0f );
-  motor1.setModePosition();
+  motor0.setVelocityDeg( 0.0f );
+  motor0.setModePosition();
 
 
-  HomingConfig homing_config;
-  homing_config.stop_angle_deg = -100.0f;
-  homing_config.homing_dir     = -1.0f;
+  //HomingConfig homing_config;
+  //homing_config.stop_angle_deg = -100.0f;
+  //homing_config.homing_dir     = -1.0f;
   //motor1.homeToHardStop( homing_config );
   //can_motors.delayWithCANlogs( 1000 );
   //motor1.setAngleDeg( 0 );
 
   //motor1.init();
+  motor1.reset();
+  motor1.setLimitsDeg( 420.0f, 10.0f );
+  motor1.setModePosition();
+  motor1.setStateClosedLoop();
+
   motor2.reset();
   motor2.setLimitsDeg( 420.0f, 10.0f );
   motor2.setModePosition();
-  //motor1.setModeVelocity();
-  //motor1.setAngleDeg( 0 );
   motor2.setStateClosedLoop();
 
-  //motor2.init();
-  motor3.reset();
-  motor3.setLimitsDeg( 420.0f, 10.0f );
-  motor3.setModePosition();
-  //motor2.setAngleDeg( 0 );
-  motor3.setStateClosedLoop();
-
+  motor0.setAngleDeg( 0 );
   motor1.setAngleDeg( 0 );
   motor2.setAngleDeg( 0 );
-  motor3.setAngleDeg( 0 );
   can_motors.delayWithCANlogs( 2000 );
 
+  motor0.setAngleDeg( 20 );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor0.setAngleDeg( -20 );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor0.setAngleDeg( 40 );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor0.setAngleDeg( -40 );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor0.setAngleDeg( 0 );
+  can_motors.delayWithCANlogs( 1000 );
+
+#if 1
+  // ---------------------------------------------- motor2 test
   motor1.setAngleDeg( 20 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor1.setAngleDeg( -20 );
   can_motors.delayWithCANlogs( 1000 );
 
+  //
   motor1.setAngleDeg( 40 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor1.setAngleDeg( -40 );
   can_motors.delayWithCANlogs( 1000 );
 
-  motor1.setAngleDeg( 0 );
-  can_motors.delayWithCANlogs( 1000 );
-
-#if 1
-  // ---------------------------------------------- motor2 test
-  motor2.setAngleDeg( 20 );
-  can_motors.delayWithCANlogs( 1000 );
-
-  motor2.setAngleDeg( -20 );
-  can_motors.delayWithCANlogs( 1000 );
-
   //
-  motor2.setAngleDeg( 40 );
+  motor1.setAngleDeg( 60 );
   can_motors.delayWithCANlogs( 1000 );
 
-  motor2.setAngleDeg( -40 );
-  can_motors.delayWithCANlogs( 1000 );
-
-  //
-  motor2.setAngleDeg( 60 );
-  can_motors.delayWithCANlogs( 1000 );
-
-  motor2.setAngleDeg( -50 );
+  motor1.setAngleDeg( -50 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
@@ -116,43 +120,43 @@ void ThreeMotorsTest::runTests()
   //can_motors.delayWithCANlogs( 1000 );
 
   //
-  motor2.setAngleDeg( 0, 0.5f, 0.0f );
+  motor1.setAngleDeg( 0, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 2000 );
 
 
   // ---------------------------------------------- motor3 test
-  motor3.setAngleDeg( 20, 0.5f, 0.0f );
+  motor2.setAngleDeg( 20, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
-  motor3.setAngleDeg( -20, 0.5f, 0.0f );
-  can_motors.delayWithCANlogs( 1000 );
-
-  //
-  motor3.setAngleDeg( 40, 0.5f, 0.0f );
-  can_motors.delayWithCANlogs( 1000 );
-
-  motor3.setAngleDeg( -40, 0.5f, 0.0f );
+  motor2.setAngleDeg( -20, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
   //
-  motor3.setAngleDeg( 60, 0.5f, 0.0f );
+  motor2.setAngleDeg( 40, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
-  motor3.setAngleDeg( -60, 0.5f, 0.0f );
-  can_motors.delayWithCANlogs( 1000 );
-
-  //
-  motor3.setAngleDeg( 80, 0.5f, 0.0f );
-  can_motors.delayWithCANlogs( 1000 );
-
-  motor3.setAngleDeg( -80, 0.5f, 0.0f );
+  motor2.setAngleDeg( -40, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
   //
-  motor3.setAngleDeg( 100, 0.5f, 0.0f );
+  motor2.setAngleDeg( 60, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
-  motor3.setAngleDeg( -90, 0.5f, 0.0f );
+  motor2.setAngleDeg( -60, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
+
+  //
+  motor2.setAngleDeg( 80, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor2.setAngleDeg( -80, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
+
+  //
+  motor2.setAngleDeg( 100, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor2.setAngleDeg( -90, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 /*
   //
@@ -163,7 +167,7 @@ void ThreeMotorsTest::runTests()
   can_motors.delayWithCANlogs( 1000 );
 */
   //
-  motor3.setAngleDeg( 0, 0.5f, 0.0f );
+  motor2.setAngleDeg( 0, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 #endif
 
@@ -179,7 +183,7 @@ void ThreeMotorsTest::runTests()
   // --------------------------------------- motor3
   //motor3.init();
   //can_motors.delayWithCANlogs( 4000 );
-  motor1.reset();
+  motor0.reset();
 
   //can_motors.delayWithCANlogs( 4000 );
 
@@ -188,8 +192,8 @@ void ThreeMotorsTest::runTests()
   //can_motors.delayWithCANlogs( 2000 );
 
 
-  motor1.setModePosition();
-  motor1.setStateClosedLoop();
+  motor0.setModePosition();
+  motor0.setStateClosedLoop();
 
   int iter = 0;
   while ( true )
@@ -199,14 +203,25 @@ void ThreeMotorsTest::runTests()
     ++iter;
     float max_speed = 40.0f + (iter % 8) * 30.0f;
     logg( "max_speed %0.2f deg per sec", max_speed );
-    motor1.setLimitsDeg( max_speed, 15.0f );
+    motor0.setLimitsDeg( max_speed, 15.0f );
+    motor1.setLimitsDeg( max_speed, 10.0f );
     motor2.setLimitsDeg( max_speed, 10.0f );
-    motor3.setLimitsDeg( max_speed, 10.0f );
 
-    motor1.setAngleDeg( 0.0f );
+    motor0.setAngleDeg( 0.0f );
     can_motors.delayWithCANlogs( 2500 );
 
     for ( int k = -3; k < 5; ++k )
+    {
+      float pos = k * 20.0f;
+
+      motor0.setAngleDeg( pos );
+      motor0.waitForTargetAngle();
+    }
+
+    motor0.setAngleDeg( 0.0f );
+    can_motors.delayWithCANlogs( 2000 );
+
+    for ( int k = -4; k < 4; ++k )
     {
       float pos = k * 20.0f;
 
@@ -217,7 +232,7 @@ void ThreeMotorsTest::runTests()
     motor1.setAngleDeg( 0.0f );
     can_motors.delayWithCANlogs( 2000 );
 
-    for ( int k = -4; k < 4; ++k )
+    for ( int k = -4; k <= 4; ++k )
     {
       float pos = k * 20.0f;
 
@@ -227,21 +242,91 @@ void ThreeMotorsTest::runTests()
 
     motor2.setAngleDeg( 0.0f );
     can_motors.delayWithCANlogs( 2000 );
-
-    for ( int k = -4; k <= 4; ++k )
-    {
-      float pos = k * 20.0f;
-
-      motor3.setAngleDeg( pos );
-      motor3.waitForTargetAngle();
-    }
-
-    motor3.setAngleDeg( 0.0f );
-    can_motors.delayWithCANlogs( 2000 );
   }
 
-  motor2.setStateIdle();
-  motor3.setStateIdle();
   motor1.setStateIdle();
+  motor2.setStateIdle();
+  motor0.setStateIdle();
+}
+
+
+void ThreeMotorsTest::runTests2()
+{
+  logg( "ThreeMotorsTest::runTests2()" );
+
+  motor0.reset();
+  motor0.setLimitsDeg( 320.0f, 10.0f );
+  motor0.calibrateEncoderIndex();
+  motor0.setModePosition();
+  motor0.setStateClosedLoop();
+
+  motor1.reset();
+  motor1.setLimitsDeg( 420.0f, 10.0f );
+  motor1.setModePosition();
+  motor1.setStateClosedLoop();
+
+  motor2.reset();
+  motor2.setLimitsDeg( 420.0f, 10.0f );
+  motor2.setModePosition();
+  motor2.setStateClosedLoop();
+
+  motor0.setAngleDeg( 0 );
+  motor1.setAngleDeg( 0 );
+  motor2.setAngleDeg( 0 );
+  HAL_Delay( 3000 );
+
+  // -----------------------------------------
+  for ( int i = 0; i < 2; ++i )
+  {
+    setTwoMotorsAnglesDeg( 60, 0 );
+    motor1.waitForTargetAngle();
+    motor2.waitForTargetAngle();
+    HAL_Delay( 1000 );
+
+    setTwoMotorsAnglesDeg( -60, 0 );
+    motor1.waitForTargetAngle();
+    motor2.waitForTargetAngle();
+    HAL_Delay( 2000 );
+  }
+
+  // -----------------------------------------
+  setTwoMotorsAnglesDeg( 60, 0 );
+  motor1.waitForTargetAngle();
+  HAL_Delay( 2000 );
+
+  for ( int i = 0; i < 2; ++i )
+  {
+    setTwoMotorsAnglesDeg( 60, 135 );
+    motor1.waitForTargetAngle();
+    motor2.waitForTargetAngle();
+    HAL_Delay( 1000 );
+
+    setTwoMotorsAnglesDeg( 60, -135 );
+    motor1.waitForTargetAngle();
+    motor2.waitForTargetAngle();
+    HAL_Delay( 1500 );
+  }
+
+  // -----------------------------------------
+  setTwoMotorsAnglesDeg( -60, 0 );
+  motor1.waitForTargetAngle();
+  HAL_Delay( 2000 );
+
+  for ( int i = 0; i < 2; ++i )
+  {
+    setTwoMotorsAnglesDeg( -60, 135 );
+    motor1.waitForTargetAngle();
+    motor2.waitForTargetAngle();
+    HAL_Delay( 1000 );
+
+    setTwoMotorsAnglesDeg( -60, -50 );
+    motor1.waitForTargetAngle();
+    motor2.waitForTargetAngle();
+    HAL_Delay( 1500 );
+  }
+
+  setTwoMotorsAnglesDeg( 0, 0 );
+
+  while ( true ) {}
 }
 

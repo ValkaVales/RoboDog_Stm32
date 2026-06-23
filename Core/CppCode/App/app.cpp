@@ -36,8 +36,8 @@ App::App(
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
   , can_motors( *hfdcan_motors )
+  , three_motors_test( can_motors, 1, 2, 3 )
   , robot ( can_motors, can_motors )
-  //, three_motors_test( can_motors, 1, 2, 3 )
 {
 }
 
@@ -67,9 +67,10 @@ void App::run()
     while ( true ) {}
   }
 
-  robot.init();
-
   //three_motors_test.runTests();
+  //three_motors_test.runTests2();
+
+  robot.init();
 
   // Main cycle
   //u16 x0 = 160;

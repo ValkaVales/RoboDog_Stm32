@@ -2,6 +2,10 @@
 #include <Dbg/dbg.h>
 #include "motors_consts.h"
 
+static const Vector3f HIP_OFFSET_MM   = Vector3f( 0, 0, -60 );
+static const float    THIGN_LEN_MM    = 159.0f;
+static const float    SHIN_LEN_MM     = 151.0f;
+
 
 RobotDog_Leg::RobotDog_Leg(
     MyCan& can_motors
@@ -16,14 +20,14 @@ RobotDog_Leg::RobotDog_Leg(
   : leg_origin_world_mm ( leg_origin_world_mm )
 
   , motor0( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f, motor1_angle_addon_deg )        // abduction
-  , motor1( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f, motor2_angle_addon_deg )        // hip
-  , motor2( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, motor3_angle_addon_deg, true )  // knee
+  , motor1( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f, motor2_angle_addon_deg, true )        // hip
+  , motor2( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, motor3_angle_addon_deg )  // knee
 
   , lim0 ( MIN_POS0, MAX_POS0 )
   , lim1 ( MIN_POS1, MAX_POS1 )
   , lim2 ( MIN_POS2, MAX_POS2 )
 
-  , leg_kinematics ( Vector3f( 0, 0, -60 ), 159, 151, lim0, lim1, lim2 )
+  , leg_kinematics ( HIP_OFFSET_MM, THIGN_LEN_MM, SHIN_LEN_MM, lim0, lim1, lim2 )
 
   , prev_goal_point_idx ( -1 )
   , was_moved_to_first_goal_point ( false )
@@ -58,5 +62,12 @@ void RobotDog_Leg::init()
   //start_point = leg_kinematics.forward( JointAngles( 0, 0, 0 ) );
 
   initGoalPoints();
+}
+
+void RobotDog_Leg::setAllMotorsAnglesRad( JointAngles const& q )
+{
+  motor0.setAngleRad( q.q0 );
+  motor1.setAngleRad( q.q1 );
+  motor2.setAngleRad( q.q2 + q.q1 );
 }
 

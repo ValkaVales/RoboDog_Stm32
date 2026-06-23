@@ -8,9 +8,9 @@ class ThreeMotorsTest
 private:
   MyCan& can_motors;
 
+  Gim6010 motor0;
   Gim6010 motor1;
   Gim6010 motor2;
-  Gim6010 motor3;
 
 public:
   ThreeMotorsTest(
@@ -21,5 +21,10 @@ public:
     );
 
   void runTests();
+  void runTests2();
+
+private:
+  void setTwoMotorsAnglesDeg( float q1, float q2 );
+
 };
 

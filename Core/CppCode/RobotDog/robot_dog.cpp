@@ -8,7 +8,7 @@ RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
   //, moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
   , moving_mode ( RobotMovingMode::GOAL_POINTS )
 
-  , leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 83.0f, 105.0f, Vector3f(  250, -170, 400 ) )
+  , leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 83.0f, 119.0f, Vector3f(  250, -170, 400 ) )
   //, leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 165.0f, 40.0f, Vector3f(  250, -170, 400 ) )
   //, leg_fr ( can_motors_forward , Vector3f(  250,  170, 400 ) )
   //, leg_rl ( can_motors_backward, Vector3f( -250, -170, 400 ) )
@@ -29,7 +29,7 @@ void RobotDog::init()
   logg( "RobotDog::init()" );
   leg_fl.init();
 
-  HAL_Delay( 3000 );
+  //HAL_Delay( 3000 );
   //while ( true ) {}
 
   //leg_fl.detectJointLimits(); // calibration

@@ -19,6 +19,7 @@ struct JointLimits
 
 struct JointAngles
 {
+  // in radians
   float q0; // abduction
   float q1; // hip
   float q2; // knee

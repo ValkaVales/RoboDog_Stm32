@@ -89,6 +89,8 @@ public:
   void processGoalPoints();
 
 private:
+  void setAllMotorsAnglesRad( JointAngles const& q );
+
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );
 /*

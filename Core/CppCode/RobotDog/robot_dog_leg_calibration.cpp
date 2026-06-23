@@ -256,7 +256,7 @@ bool RobotDog_Leg::calibrateJointLimits( float margin_deg )
   lim0 = new_lim0;
   lim1 = new_lim1;
   lim2 = new_lim2;
-  leg_kinematics.setLimits( lim0, lim1, lim2 );
+  //leg_kinematics.setLimits( lim0, lim1, lim2 );
 
   // park each joint in the middle of the new range on positional control
   motor0.setModePosition();

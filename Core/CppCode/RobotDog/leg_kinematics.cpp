@@ -5,7 +5,7 @@
 //#include "../physics_engine/consts.h"
 
 
-LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits lim0, JointLimits lim1, JointLimits lim2 )
+LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
   : hip_offset  ( hip_offset_mm / MILLIMETERS_IN_METER )
   , thigh_len   ( thigh_len_mm  / MILLIMETERS_IN_METER )
   , shin_len    ( shin_len_mm   / MILLIMETERS_IN_METER )
@@ -221,8 +221,8 @@ int LegKinematics::solvePlanarIK_BothBranches(
   addSolution( q2b );
 
   // If it is almost the same branch (for example, an almost completely straightened leg), we do not duplicate the second one.
-  //if ( fabsf( q2b - q2a ) > 1e-6f )
-//    addSolution( q2b );
+  if ( fabsf( q2b - q2a ) > 1e-6f )
+    addSolution( q2b );
 
   return count;
 }
@@ -250,12 +250,14 @@ void LegKinematics::clampToLimits( JointAngles& q ) const
   toRange( q.q2, lim2.min_angle_rad, lim2.max_angle_rad );
 }
 
+/*
 void LegKinematics::setLimits( JointLimits const& new_lim0, JointLimits const& new_lim1, JointLimits const& new_lim2 )
 {
   lim0 = new_lim0;
   lim1 = new_lim1;
   lim2 = new_lim2;
 }
+*/
 /*
 void LegKinematics::setJointLimits(
   JointLimits new_lim0,

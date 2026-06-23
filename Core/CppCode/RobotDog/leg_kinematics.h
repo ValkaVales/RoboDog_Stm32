@@ -19,12 +19,12 @@ private:
   float thigh_len;   // L2
   float shin_len;    // L3
 
-  JointLimits lim0;
-  JointLimits lim1;
-  JointLimits lim2;
+  JointLimits const& lim0;
+  JointLimits const& lim1;
+  JointLimits const& lim2;
 
 public:
-  LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits lim0, JointLimits lim1, JointLimits lim2 );
+  LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
 
   Vector3f const& hipOffset() const { return hip_offset; }
   float thighLen() const { return thigh_len; }
@@ -49,7 +49,7 @@ public:
   void clampToLimits( JointAngles& q ) const;
   //void setJointLimits( JointLimits lim0, JointLimits lim1, JointLimits lim2 );
 
-  void setLimits( JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
+  //void setLimits( JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
 
   JointLimits const& limits0() const { return lim0; }
   JointLimits const& limits1() const { return lim1; }
