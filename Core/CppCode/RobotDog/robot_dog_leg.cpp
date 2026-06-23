@@ -8,13 +8,16 @@ RobotDog_Leg::RobotDog_Leg(
   , int motor1_node_id
   , int motor2_node_id
   , int motor3_node_id
+  , float motor1_angle_addon_deg
+  , float motor2_angle_addon_deg
+  , float motor3_angle_addon_deg
   , Vector3f const& leg_origin_world_mm
     )
   : leg_origin_world_mm ( leg_origin_world_mm )
 
-  , motor0( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f,  15.0f )        // abduction
-  , motor1( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f,  83.0f )        // hip
-  , motor2( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, 135.0f, true )  // knee
+  , motor0( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f, motor1_angle_addon_deg )        // abduction
+  , motor1( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f, motor2_angle_addon_deg )        // hip
+  , motor2( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, motor3_angle_addon_deg, true )  // knee
 
   , lim0 ( MIN_POS0, MAX_POS0 )
   , lim1 ( MIN_POS1, MAX_POS1 )
@@ -32,18 +35,18 @@ void RobotDog_Leg::init()
   logg( "RobotDog_Leg::init()" );
 
   motor0.reset();
-  motor0.setLimitsDeg( 120.0f, 10.0f );
+  motor0.setLimitsDeg( 320.0f, 10.0f );
   motor0.calibrateEncoderIndex();
   motor0.setModePosition();
   motor0.setStateClosedLoop();
 
   motor1.reset();
-  motor1.setLimitsDeg( 120.0f, 10.0f );
+  motor1.setLimitsDeg( 420.0f, 10.0f );
   motor1.setModePosition();
   motor1.setStateClosedLoop();
 
   motor2.reset();
-  motor2.setLimitsDeg( 120.0f, 10.0f );
+  motor2.setLimitsDeg( 420.0f, 5.0f );
   motor2.setModePosition();
   motor2.setStateClosedLoop();
 
@@ -52,7 +55,7 @@ void RobotDog_Leg::init()
   motor2.setAngleDeg( 0 );
 
   //
-  start_point = leg_kinematics.forward( JointAngles( 0, 0, 0 ) );
+  //start_point = leg_kinematics.forward( JointAngles( 0, 0, 0 ) );
 
   initGoalPoints();
 }

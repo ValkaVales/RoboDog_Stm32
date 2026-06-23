@@ -75,7 +75,10 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
     //Vector3f target = Vector3f::lerp( p1, p2, progress );
 
     if ( moveFootTo( p2 ) )
+    {
+      logg( "next_goal_point_idx %d", next_goal_point_idx );
       return;
+    }
   }
 
   logErr( "RobotDog_Leg::moveToNextGoalPoint( next_goal_point_idx %d )  No reachable goal points", next_goal_point_idx );
@@ -85,20 +88,26 @@ void RobotDog_Leg::initGoalPoints()
 {
   float switch_to_dist = 5.0f;
 
-  goal_points.push_back( GoalPoint( -250, 0,   60, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( -150, 0,  110, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( -250, 0,  -60, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint( -150, 0, -120, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 230, 0,   80, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 230, 0,   70, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 230, 0,   65, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 250, 0,   60, 10, switch_to_dist ) );
+  //goal_points.push_back( GoalPoint( 150, 0,  110, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 250, 0,  -60, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 150, 0, -120, 10, switch_to_dist ) );
 
-  goal_points.push_back( GoalPoint(   120, 0, -300, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint(   120, 0, -200, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint(   180, 0, -290, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 120, 0, -300, 10, switch_to_dist ) );
+  //goal_points.push_back( GoalPoint( 120, 0, -200, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint( 180, 0, -290, 10, switch_to_dist ) );
 
-  goal_points.push_back( GoalPoint(     0, 0, -195, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint(     0, 0, -350, 10, switch_to_dist ) );
+  //goal_points.push_back( GoalPoint(   0, 0, -195, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   0, 0, -350, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   0, 0, -360, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   0, 0, -370, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   0, 0, -375, 10, switch_to_dist ) );
 
-  goal_points.push_back( GoalPoint(    0, -150, -195, 10, switch_to_dist ) );
-  goal_points.push_back( GoalPoint(    0,  100, -350, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   0, -50, -280, 10, switch_to_dist ) );
+  goal_points.push_back( GoalPoint(   0,  50, -350, 10, switch_to_dist ) );
 
   Vector3f const& p2 = goal_points[0].pos_local_m;
   moveFootTo( p2 );
@@ -107,6 +116,7 @@ void RobotDog_Leg::initGoalPoints()
 void RobotDog_Leg::processGoalPoints()
 {
   int goal_points_count = (int)goal_points.size();
+  //logg( "processGoalPoints()  goal_points_count %d", goal_points_count );
   if ( !goal_points_count )
     return;
 
@@ -131,6 +141,7 @@ void RobotDog_Leg::processGoalPoints()
   if ( !was_moved_to_first_goal_point || dist_to_goal <= next_gp.switch_dist_m )
   {
     was_moved_to_first_goal_point = true;
+    HAL_Delay( 3000 );
     moveToNextGoalPoint( next_goal_point_idx );
   }
 }

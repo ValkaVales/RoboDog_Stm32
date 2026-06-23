@@ -21,7 +21,7 @@ private:
     {}
 
     GoalPoint( float x_local_mm, float y_local_mm, float z_local_mm, float duration_s, float switch_dist_mm )
-      : pos_local_m   ( -x_local_mm / MILLIMETERS_IN_METER, y_local_mm / MILLIMETERS_IN_METER, z_local_mm / MILLIMETERS_IN_METER )
+      : pos_local_m   ( x_local_mm / MILLIMETERS_IN_METER, y_local_mm / MILLIMETERS_IN_METER, z_local_mm / MILLIMETERS_IN_METER )
       , duration_s    ( duration_s )
       , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
     {}
@@ -44,7 +44,7 @@ private:
   std::vector<GoalPoint> goal_points;
   int prev_goal_point_idx;
   bool was_moved_to_first_goal_point;
-  Vector3f start_point;
+  //Vector3f start_point;
 
 public:
   RobotDog_Leg(
@@ -52,6 +52,9 @@ public:
       , int motor1_node_id
       , int motor2_node_id
       , int motor3_node_id
+      , float motor1_angle_addon_deg
+      , float motor2_angle_addon_deg
+      , float motor3_angle_addon_deg
       , Vector3f const& leg_origin_world_mm
       );
 
@@ -73,7 +76,14 @@ public:
   bool moveFootTo( Vector3f const& target_local_pos_m ); // returns false, if can NOT move
 
   // Calibration routine. Run only with the leg unloaded and clear of obstacles.
-  bool detectJointLimits();
+  //bool detectJointLimits();
+
+  // Gently moves each joint to both mechanical stops, measures the achievable range in the CURRENT reference frame (zero remains unchanged),
+  // indents by margin_deg and stores the result in lim0/lim1/lim2 and in the kinematics.
+  // Returns false if at least one joint is not calibrated (in this case, the limits remain unchanged).
+  // Requires a closed loop and a valid zero (after init()).
+  // Start with the FREE leg.
+  bool calibrateJointLimits( float margin_deg = 3.0f );
 
   //
   void processGoalPoints();
@@ -81,7 +91,7 @@ public:
 private:
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );
-
+/*
   bool detectOneJointLimits(
     Gim6010& motor,
     char const* joint_name,
@@ -91,5 +101,6 @@ private:
     float software_margin_deg,
     JointLimits& out_limits
   );
+*/
 };
 
