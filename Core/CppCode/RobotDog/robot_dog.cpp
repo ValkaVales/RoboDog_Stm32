@@ -21,9 +21,6 @@ RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
   //Vector3f const p2 = leg_fr.legOriginWorldMm();
   //Vector3f const p3 = leg_rl.legOriginWorldMm();
   //Vector3f const p4 = leg_rr.legOriginWorldMm();
-
-  if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
-    initSimpleJump();
 }
 
 RobotDog::~RobotDog()
@@ -34,6 +31,9 @@ void RobotDog::init()
 {
   logg( "RobotDog::init()" );
   leg_fl.init();
+
+  if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
+    initSimpleJump();
 
   //HAL_Delay( 3000 );
   //while ( true ) {}
@@ -96,8 +96,10 @@ void RobotDog::updateController()
 
 void RobotDog::initSimpleJump()
 {
+  logg( "RobotDog::initSimpleJump()" );
+
   SimpleJumpParams jump;
-  jump.stand_pos = Vector3f( 0.020f, 0.000f, -0.300f );
+  jump.stand_pos = Vector3f( 0.0f, 0.0f, -0.3f );
 
   jump.crouch_dz_m  =  0.010f;  // First, shorten the leg by 10 mm.
   jump.push_dz_m    = -0.015f;  // Then pull it out relative to the stand by 15 mm.
@@ -110,6 +112,7 @@ void RobotDog::initSimpleJump()
   jump.land_duration_ms     = 350;
   jump.recover_duration_ms  = 600;
 
-  simple_jump_controller.startSimpleJump( jump );
+  if ( !simple_jump_controller.startSimpleJump( jump ) )
+    logErr( "startSimpleJump() FAILED" );
 }
 

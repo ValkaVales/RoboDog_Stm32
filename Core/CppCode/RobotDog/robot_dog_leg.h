@@ -71,6 +71,7 @@ public:
   Vector3f const& legOriginWorldMm() const { return leg_origin_world_mm; }
 
   bool moveFootTo( Vector3f const& target_local_pos_m ); // returns false, if can NOT move
+  bool waitForAllMotorsTargetAngle();
 
   // Gently moves each joint to both mechanical stops, measures the achievable range in the CURRENT reference frame (zero remains unchanged),
   // indents by margin_deg and stores the result in lim0/lim1/lim2 and in the kinematics.

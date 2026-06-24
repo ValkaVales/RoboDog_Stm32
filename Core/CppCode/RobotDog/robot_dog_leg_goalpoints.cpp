@@ -60,6 +60,16 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns f
   return true;
 }
 
+bool RobotDog_Leg::waitForAllMotorsTargetAngle()
+{
+  bool res = true;
+  if ( !motor0.waitForTargetAngle() ) res = false;
+  if ( !motor1.waitForTargetAngle() ) res = false;
+  if ( !motor2.waitForTargetAngle() ) res = false;
+  return res;
+}
+
+
 void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
 {
   int goal_points_count = (int)goal_points.size();

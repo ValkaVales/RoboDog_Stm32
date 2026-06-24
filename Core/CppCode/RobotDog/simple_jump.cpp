@@ -25,13 +25,14 @@ SimpleJumpController::SimpleJumpController( RobotDog_Leg& leg )
 
 bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
 {
-  //simple_jump_params = params;
-  //simple_jump_phase = SimpleJumpPhase::CROUCH;
-
   // We do not launch next jump while the previous one is still in progress.
   if ( isSimpleJumpActive() )
+  {
+    logErr( "startSimpleJump()  a jump is already active" );
     return false;
+  }
 
+  logg( "startSimpleJump()   params.stand_pos (%0.1f, %0.1f, %0.1f)", params.stand_pos.x * 1000.0f, params.stand_pos.y * 1000.0f, params.stand_pos.z * 1000.0f );
   simple_jump_params = params;
 
   // We assume that before launch the leg is already near stand_pos.
@@ -43,9 +44,12 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
   // If it's not accessible to IK, we don't trigger the jump.
   if ( !leg.moveFootTo( params.stand_pos ) )
   {
+    logErr( "startSimpleJump()  stand_pos is unreachable" );
     simple_jump_phase = SimpleJumpPhase::FAILED;
     return false;
   }
+
+  leg.waitForAllMotorsTargetAngle();
 
   Vector3f crouch_pos = params.stand_pos;
   crouch_pos.z += params.crouch_dz_m;
@@ -134,6 +138,9 @@ bool SimpleJumpController::updateSimpleJumpSegment(
 
 bool SimpleJumpController::updateSimpleJump()
 {
+  if ( isSimpleJumpActive() )
+    logg( "updateSimpleJump()  phase %d", simple_jump_phase );
+
   u32 now_ms = HAL_GetTick();
 
   Vector3f stand_pos = simple_jump_params.stand_pos;
@@ -188,9 +195,7 @@ bool SimpleJumpController::updateSimpleJump()
     }
   }
 
-  simple_jump_phase =
-    SimpleJumpPhase::FAILED;
-
+  simple_jump_phase = SimpleJumpPhase::FAILED;
   return false;
 }
 
