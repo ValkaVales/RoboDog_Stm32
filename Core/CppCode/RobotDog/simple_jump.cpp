@@ -1,0 +1,163 @@
+#include "simple_jump.h"
+#include "robot_dog_leg.h"
+#include <MyMath/Common/base.h>
+
+
+SimpleJumpController::SimpleJumpController( RobotDog_Leg* leg )
+  : leg ( leg )
+{
+}
+
+
+float SimpleJumpController::simpleJumpSmoothStep( float t )
+{
+  to01range( t );
+
+  float t3 = t * t * t;
+
+  // Quintic smoothstep: speed and acceleration are zero at the beginning and end of the movement
+  return
+      10.0f * t3
+    - 15.0f * t3 * t
+    +  6.0f * t3 * t * t;
+}
+
+
+float SimpleJumpController::simpleJumpFastCurve( float t )
+{
+  to01range( t );
+
+  // Sharper acceleration during the push.
+  // The target moves slowly at first, then the speed increases rapidly.
+  return t * t;
+}
+
+
+void SimpleJumpController::startSimpleJumpPhase( SimpleJumpPhase phase, Vector3f const& target, u32 now_ms )
+{
+  simple_jump_phase           = phase;
+  simple_jump_phase_start_ms  = now_ms;
+  simple_jump_segment_start   = simple_jump_current_pos;
+  simple_jump_segment_target  = target;
+}
+
+
+bool SimpleJumpController::updateSimpleJumpSegment(
+  u32 now_ms,
+  u32 duration_ms,
+  SimpleJumpPhase next_phase,
+  Vector3f const& next_target,
+  bool use_fast_curve
+)
+{
+  // This subtraction works correctly even if u32 overflows
+  u32 elapsed_ms = now_ms - simple_jump_phase_start_ms;
+
+  float t = (duration_ms == 0)
+    ? 1.0f
+    : (float)elapsed_ms / (float)duration_ms;
+
+  to01range( t );
+
+  float trajectory_t =
+    use_fast_curve
+      ? simpleJumpFastCurve ( t )
+      : simpleJumpSmoothStep( t );
+
+  simple_jump_current_pos = Vector3f::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, trajectory_t );
+
+  if ( !leg->moveFootTo( simple_jump_current_pos ) )
+  {
+    simple_jump_phase = SimpleJumpPhase::FAILED;
+    return false;
+  }
+
+  if ( ge( t, 1.0f ) )
+  {
+    // Before switching the phase, we maintain the exact final position.
+    simple_jump_current_pos = simple_jump_segment_target;
+    startSimpleJumpPhase( next_phase, next_target, now_ms );
+  }
+
+  return true;
+}
+
+
+bool SimpleJumpController::updateSimpleJump()
+{
+  u32 now_ms = HAL_GetTick();
+
+  Vector3f stand_pos = simple_jump_params.stand_pos;
+
+  Vector3f crouch_pos = stand_pos;
+  crouch_pos.z += simple_jump_params.crouch_dz_m;
+
+  Vector3f push_pos = stand_pos;
+  push_pos.z += simple_jump_params.push_dz_m;
+
+  Vector3f tuck_pos = stand_pos;
+  tuck_pos.z += simple_jump_params.tuck_dz_m;
+
+  Vector3f land_pos = stand_pos;
+  land_pos.z += simple_jump_params.land_dz_m;
+
+  switch ( simple_jump_phase )
+  {
+    case SimpleJumpPhase::IDLE  : return true;
+    case SimpleJumpPhase::FAILED: return false;
+
+    case SimpleJumpPhase::CROUCH: return updateSimpleJumpSegment( now_ms, simple_jump_params.crouch_duration_ms, SimpleJumpPhase::PUSH   , push_pos  , false );
+    case SimpleJumpPhase::PUSH  : return updateSimpleJumpSegment( now_ms, simple_jump_params.push_duration_ms  , SimpleJumpPhase::TUCK   , tuck_pos  , true  );
+    case SimpleJumpPhase::TUCK  : return updateSimpleJumpSegment( now_ms, simple_jump_params.tuck_duration_ms  , SimpleJumpPhase::LAND   , land_pos  , false );
+    case SimpleJumpPhase::LAND  : return updateSimpleJumpSegment( now_ms, simple_jump_params.land_duration_ms  , SimpleJumpPhase::RECOVER, stand_pos , false );
+
+    case SimpleJumpPhase::RECOVER:
+    {
+      u32 elapsed_ms = now_ms - simple_jump_phase_start_ms;
+
+      float t = (simple_jump_params.recover_duration_ms == 0)
+        ? 1.0f
+        : (float)elapsed_ms / (float)simple_jump_params.recover_duration_ms;
+
+      to01range( t );
+
+      simple_jump_current_pos = Vector3f::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, simpleJumpSmoothStep(t) );
+
+      if ( !leg->moveFootTo( simple_jump_current_pos ) )
+      {
+        simple_jump_phase = SimpleJumpPhase::FAILED;
+        return false;
+      }
+
+      if ( ge( t, 1.0f ) )
+      {
+        simple_jump_current_pos = stand_pos;
+        simple_jump_phase = SimpleJumpPhase::IDLE;
+      }
+
+      return true;
+    }
+  }
+
+  simple_jump_phase =
+    SimpleJumpPhase::FAILED;
+
+  return false;
+}
+
+
+void SimpleJumpController::abortSimpleJump()
+{
+  // We don't send a new point abruptly.
+  // We simply terminate the automaton and continue holding the last sent position.
+  simple_jump_phase = SimpleJumpPhase::IDLE;
+}
+
+
+bool SimpleJumpController::isSimpleJumpActive() const
+{
+  return simple_jump_phase != SimpleJumpPhase::IDLE
+      && simple_jump_phase != SimpleJumpPhase::FAILED;
+}
+
+

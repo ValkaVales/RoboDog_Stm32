@@ -1,6 +1,7 @@
 #pragma once
 
 #include "leg_kinematics.h"
+#include "simple_jump.h"
 #include <Motor/Gim6010/gim6010.h>
 #include <vector>
 
@@ -41,6 +42,7 @@ private:
 
   //
   LegKinematics leg_kinematics;
+  SimpleJumpController simple_jump_controller;
 
   std::vector<GoalPoint> goal_points;
   int prev_goal_point_idx;

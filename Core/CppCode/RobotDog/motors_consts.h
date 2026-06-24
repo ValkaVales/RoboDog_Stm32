@@ -1,9 +1,9 @@
 #pragma once
 
 
-const float MOTOR0_MAX_VELOCITY_DEG_S = 100.0f;
-const float MOTOR1_MAX_VELOCITY_DEG_S = 120.0f; // 120 - nominal, 420 - maximum (with max voltage, without load)
-const float MOTOR2_MAX_VELOCITY_DEG_S = 120.0f;
+const float MOTOR0_MAX_VELOCITY_DEG_S = 280.0f;
+const float MOTOR1_MAX_VELOCITY_DEG_S = 320.0f; // 120 - nominal, 420 - maximum (with max voltage, without load)
+const float MOTOR2_MAX_VELOCITY_DEG_S = 320.0f;
 
 const float MOTOR0_MAX_OUTPUT_TORQUE_NM = 10.0f;
 const float MOTOR1_MAX_OUTPUT_TORQUE_NM =  5.0f;

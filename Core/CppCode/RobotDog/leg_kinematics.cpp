@@ -7,7 +7,7 @@
 const float LEG_KINEMATICS_EPSILON = 1e-6f;
 
 // An alternative branch is selected only if it saves at least 30 degrees of total drive movement
-const float KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 30.0f );
+const float KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 60.0f );
 
 // For an unreachable point, an alternative branch can win if, after limiting the angles, it brings the foot at least 10 mm closer
 const float KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;

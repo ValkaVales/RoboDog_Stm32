@@ -49,12 +49,13 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns f
         , target_local_pos_m.x * 1000.0f, target_local_pos_m.y * 1000.0f, target_local_pos_m.z * 1000.0f );
     return false;
   }
-
+/*
   logg( "inverse:  prev_idx %2d  target_pos (%5.1f, %5.1f, %5.1f)  q (%5.1f, %5.1f, %5.1f)"
       , prev_goal_point_idx
       , target_local_pos_m.x * 1000.0f, target_local_pos_m.y * 1000.0f, target_local_pos_m.z * 1000.0f
       , RAD2DEG(q.q0), RAD2DEG(q.q1), RAD2DEG(q.q2)
       );
+*/
   setAllMotorsAnglesRad( q );
   return true;
 }
@@ -77,7 +78,7 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
     Vector3f const& p2 = gp2.pos_local_m;
 
     //float progress = elapsed / gp2.duration;
-    //Vector3f target = Vector3f::lerp( p1, p2, progress );
+    //Vector3f target = Vector3f::lerpVector( p1, p2, progress );
 
     if ( moveFootTo( p2 ) )
     {
