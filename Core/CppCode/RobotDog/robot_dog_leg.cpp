@@ -28,7 +28,6 @@ RobotDog_Leg::RobotDog_Leg(
   , lim2 ( MIN_POS2, MAX_POS2 )
 
   , leg_kinematics ( HIP_OFFSET_MM, THIGN_LEN_MM, SHIN_LEN_MM, lim0, lim1, lim2 )
-  , simple_jump_controller ( this )
 
   , prev_goal_point_idx ( -1 )
   , was_moved_to_first_goal_point ( false )

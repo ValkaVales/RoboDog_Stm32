@@ -85,7 +85,7 @@ void App::run()
 
     robot.updateController();
 
-    gr.fillScreen( COLOR_BLUE, true );
+    //!!gr.fillScreen( COLOR_BLUE, true );
 /*
     float angle = mt6701.readAngle() * PI / 180.0f;
 
@@ -106,8 +106,8 @@ void App::run()
     gr.drawString( attr, buf, true, 1 );
 */
 #ifdef USE_SCREEN_BUFFERING
-    gr.waitForPreviousDMA();
-    gr.flushBufferUsingDMA();
+    //!!gr.waitForPreviousDMA();
+    //!!gr.flushBufferUsingDMA();
 #endif
 
     //gr.flushEntireScreenUsingDMA();

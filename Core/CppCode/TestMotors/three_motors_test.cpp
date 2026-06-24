@@ -84,7 +84,7 @@ void ThreeMotorsTest::runTests()
   can_motors.delayWithCANlogs( 1000 );
 
 #if 1
-  // ---------------------------------------------- motor2 test
+  // ---------------------------------------------- motor1 test
   motor1.setAngleDeg( 20 );
   can_motors.delayWithCANlogs( 1000 );
 
@@ -124,7 +124,7 @@ void ThreeMotorsTest::runTests()
   can_motors.delayWithCANlogs( 2000 );
 
 
-  // ---------------------------------------------- motor3 test
+  // ---------------------------------------------- motor2 test
   motor2.setAngleDeg( 20, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
@@ -221,7 +221,7 @@ void ThreeMotorsTest::runTests()
     motor0.setAngleDeg( 0.0f );
     can_motors.delayWithCANlogs( 2000 );
 
-    for ( int k = -4; k < 4; ++k )
+    for ( int k = -3; k < 4; ++k )
     {
       float pos = k * 20.0f;
 
@@ -326,6 +326,12 @@ void ThreeMotorsTest::runTests2()
   }
 
   setTwoMotorsAnglesDeg( 0, 0 );
+  motor1.waitForTargetAngle();
+  motor2.waitForTargetAngle();
+
+  motor0.setStateIdle();
+  motor1.setStateIdle();
+  motor2.setStateIdle();
 
   while ( true ) {}
 }

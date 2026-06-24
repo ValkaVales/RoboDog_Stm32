@@ -1,8 +1,7 @@
 #pragma once
 
 #include <MyMath/Vector/vector3f.h>
-
-class RobotDog_Leg;
+#include "robot_dog_leg.h"
 
 
 enum class SimpleJumpPhase : u8
@@ -46,7 +45,7 @@ struct SimpleJumpParams
 class SimpleJumpController
 {
 private:
-  RobotDog_Leg* leg;
+  RobotDog_Leg& leg;
 
   SimpleJumpParams simple_jump_params;
 
@@ -58,7 +57,7 @@ private:
   Vector3f simple_jump_segment_target;
 
 public:
-  SimpleJumpController( RobotDog_Leg* leg );
+  SimpleJumpController( RobotDog_Leg& leg );
 
   bool startSimpleJump( SimpleJumpParams const& params );
 

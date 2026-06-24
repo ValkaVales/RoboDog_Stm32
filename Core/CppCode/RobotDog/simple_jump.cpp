@@ -1,13 +1,62 @@
 #include "simple_jump.h"
-#include "robot_dog_leg.h"
 #include <MyMath/Common/base.h>
+#include <Dbg/dbg.h>
 
 
-SimpleJumpController::SimpleJumpController( RobotDog_Leg* leg )
+SimpleJumpParams::SimpleJumpParams()
+  : stand_pos            ( 0.0f, 0.0f, 0.0f )
+  , crouch_dz_m          (  0.010f )
+  , push_dz_m            ( -0.015f )
+  , tuck_dz_m            (  0.010f )
+  , land_dz_m            ( -0.003f )
+  , crouch_duration_ms   ( 600 )
+  , push_duration_ms     ( 300 )
+  , tuck_duration_ms     ( 200 )
+  , land_duration_ms     ( 350 )
+  , recover_duration_ms  ( 600 )
+{
+}
+
+
+SimpleJumpController::SimpleJumpController( RobotDog_Leg& leg )
   : leg ( leg )
 {
 }
 
+bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
+{
+  //simple_jump_params = params;
+  //simple_jump_phase = SimpleJumpPhase::CROUCH;
+
+  // We do not launch next jump while the previous one is still in progress.
+  if ( isSimpleJumpActive() )
+    return false;
+
+  simple_jump_params = params;
+
+  // We assume that before launch the leg is already near stand_pos.
+  simple_jump_current_pos     = params.stand_pos;
+  simple_jump_segment_start   = params.stand_pos;
+  simple_jump_segment_target  = params.stand_pos;
+
+  // First, we send the normal stance point.
+  // If it's not accessible to IK, we don't trigger the jump.
+  if ( !leg.moveFootTo( params.stand_pos ) )
+  {
+    simple_jump_phase = SimpleJumpPhase::FAILED;
+    return false;
+  }
+
+  Vector3f crouch_pos = params.stand_pos;
+  crouch_pos.z += params.crouch_dz_m;
+
+  // Check that the crouch point is also accessible.
+  //
+  // Important: moveFootTo() would already send a command to the motor here, so we don't call it separately now.
+  // The accessibility of the point will be checked during the first updateSimpleJump().
+  startSimpleJumpPhase( SimpleJumpPhase::CROUCH, crouch_pos, HAL_GetTick() );
+  return true;
+}
 
 float SimpleJumpController::simpleJumpSmoothStep( float t )
 {
@@ -66,7 +115,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
 
   simple_jump_current_pos = Vector3f::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, trajectory_t );
 
-  if ( !leg->moveFootTo( simple_jump_current_pos ) )
+  if ( !leg.moveFootTo( simple_jump_current_pos ) )
   {
     simple_jump_phase = SimpleJumpPhase::FAILED;
     return false;
@@ -123,7 +172,7 @@ bool SimpleJumpController::updateSimpleJump()
 
       simple_jump_current_pos = Vector3f::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, simpleJumpSmoothStep(t) );
 
-      if ( !leg->moveFootTo( simple_jump_current_pos ) )
+      if ( !leg.moveFootTo( simple_jump_current_pos ) )
       {
         simple_jump_phase = SimpleJumpPhase::FAILED;
         return false;

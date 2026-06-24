@@ -5,19 +5,25 @@
 RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
   : gait ( DogGaitType::WALK1 )
 
-  , moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
   //, moving_mode ( RobotMovingMode::GOAL_POINTS )
+  //, moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
+  , moving_mode ( RobotMovingMode::SIMPLE_JUMPING )
 
   , leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 83.0f, 119.0f, Vector3f(  250, -170, 400 ) )
   //, leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 165.0f, 40.0f, Vector3f(  250, -170, 400 ) )
   //, leg_fr ( can_motors_forward , Vector3f(  250,  170, 400 ) )
   //, leg_rl ( can_motors_backward, Vector3f( -250, -170, 400 ) )
   //, leg_rr ( can_motors_backward, Vector3f( -250,  170, 400 ) )
+
+  , simple_jump_controller ( leg_fl )
 {
   //Vector3f const p1 = leg_fl.legOriginWorldMm();
   //Vector3f const p2 = leg_fr.legOriginWorldMm();
   //Vector3f const p3 = leg_rl.legOriginWorldMm();
   //Vector3f const p4 = leg_rr.legOriginWorldMm();
+
+  if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
+    initSimpleJump();
 }
 
 RobotDog::~RobotDog()
@@ -69,6 +75,9 @@ void RobotDog::updateController()
   case RobotMovingMode::GOAL_POINTS:
     leg_fl.processGoalPoints(); // only one leg moving
     break;
+  case RobotMovingMode::SIMPLE_JUMPING:
+    simple_jump_controller.updateSimpleJump();
+    break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
       Vector3f p_fl = gait.getFootTarget( DogLegId::FrontLeft,  time, cmd );
@@ -83,5 +92,24 @@ void RobotDog::updateController()
     }
     break;
   }
+}
+
+void RobotDog::initSimpleJump()
+{
+  SimpleJumpParams jump;
+  jump.stand_pos = Vector3f( 0.020f, 0.000f, -0.300f );
+
+  jump.crouch_dz_m  =  0.010f;  // First, shorten the leg by 10 mm.
+  jump.push_dz_m    = -0.015f;  // Then pull it out relative to the stand by 15 mm.
+  jump.tuck_dz_m    =  0.010f;  // After pushing, press down by 10 mm.
+  jump.land_dz_m    = -0.003f;  // To land, pull it out slightly relative to the stand.
+
+  jump.crouch_duration_ms   = 600;
+  jump.push_duration_ms     = 300;
+  jump.tuck_duration_ms     = 200;
+  jump.land_duration_ms     = 350;
+  jump.recover_duration_ms  = 600;
+
+  simple_jump_controller.startSimpleJump( jump );
 }
 

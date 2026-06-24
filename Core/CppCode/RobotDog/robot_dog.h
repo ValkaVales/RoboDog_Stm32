@@ -2,11 +2,13 @@
 
 #include "robot_dog_leg.h"
 #include "gait_generator.h"
+#include "simple_jump.h"
 
 enum class RobotMovingMode
 {
   GOAL_POINTS,
   PHASE_BASED_PARAMETRIC,
+  SIMPLE_JUMPING,
 };
 
 
@@ -22,6 +24,8 @@ private:
   //RobotDog_Leg leg_rl; // rear-left
   //RobotDog_Leg leg_rr; // rear-right
 
+  SimpleJumpController simple_jump_controller;
+
 public:
   RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward );
   ~RobotDog();
@@ -33,6 +37,8 @@ public:
   void updateController();
 
 private:
+  void initSimpleJump();
+
   static float myGlobalTime(); // in seconds
 };
 

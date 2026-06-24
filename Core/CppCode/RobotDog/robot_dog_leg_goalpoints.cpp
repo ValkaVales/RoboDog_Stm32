@@ -94,6 +94,8 @@ void RobotDog_Leg::initGoalPoints()
 {
   float switch_to_dist = 5.0f;
 
+  goal_points.push_back( GoalPoint(   0, 0, -370, 10, switch_to_dist ) );
+
   goal_points.push_back( GoalPoint( 230, 0,   70, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 250, 0,   60, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint( 250, 0,  -60, 10, switch_to_dist ) );
@@ -147,7 +149,7 @@ void RobotDog_Leg::processGoalPoints()
   if ( !was_moved_to_first_goal_point || dist_to_goal <= next_gp.switch_dist_m )
   {
     was_moved_to_first_goal_point = true;
-    HAL_Delay( 500 );
+    HAL_Delay( 800 );
     moveToNextGoalPoint( next_goal_point_idx );
   }
 }
