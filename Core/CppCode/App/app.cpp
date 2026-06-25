@@ -67,6 +67,7 @@ void App::run()
     while ( true ) {}
   }
 
+  //three_motors_test.runTests0_zeroPosition();
   //three_motors_test.runTests();
   //three_motors_test.runTests2();
 

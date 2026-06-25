@@ -25,6 +25,44 @@ void ThreeMotorsTest::setTwoMotorsAnglesDeg( float q1, float q2 )
   motor2.setAngleDeg( q2 + q1 );
 }
 
+void ThreeMotorsTest::runTests0_zeroPosition()
+{
+  logg( "ThreeMotorsTest::runTests0_zeroPosition()" );
+
+  motor0.reset();
+  motor0.setLimitsDeg( 60.0f, 6.0f );
+  motor0.calibrateEncoderIndex();
+  motor0.setModePosition();
+  motor0.setStateClosedLoop();
+
+  motor1.reset();
+  motor1.setLimitsDeg( 60.0f, 10.0f );
+  motor1.setModePosition();
+  motor1.setStateClosedLoop();
+
+  motor2.reset();
+  motor2.setLimitsDeg( 60.0f, 10.0f );
+  motor2.setModePosition();
+  motor2.setStateClosedLoop();
+
+  motor0.setAngleDeg( 0 );
+  motor1.setAngleDeg( 0 );
+  motor2.setAngleDeg( 0 );
+
+  motor0.waitForTargetAngle();
+  motor1.waitForTargetAngle();
+  motor2.waitForTargetAngle();
+
+  can_motors.delayWithCANlogs( 2000 );
+
+  motor0.setStateIdle();
+  motor1.setStateIdle();
+  motor2.setStateIdle();
+
+  while ( true ) {}
+
+}
+
 void ThreeMotorsTest::runTests()
 {
   logg( "ThreeMotorsTest::runTests()" );

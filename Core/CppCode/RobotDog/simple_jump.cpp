@@ -138,8 +138,8 @@ bool SimpleJumpController::updateSimpleJumpSegment(
 
 bool SimpleJumpController::updateSimpleJump()
 {
-  if ( isSimpleJumpActive() )
-    logg( "updateSimpleJump()  phase %d", simple_jump_phase );
+  //if ( isSimpleJumpActive() )
+  //  logg( "updateSimpleJump()  phase %d", simple_jump_phase );
 
   u32 now_ms = HAL_GetTick();
 
@@ -188,7 +188,7 @@ bool SimpleJumpController::updateSimpleJump()
       if ( ge( t, 1.0f ) )
       {
         simple_jump_current_pos = stand_pos;
-        simple_jump_phase = SimpleJumpPhase::IDLE;
+        simple_jump_phase = SimpleJumpPhase::CROUCH;//IDLE;
       }
 
       return true;

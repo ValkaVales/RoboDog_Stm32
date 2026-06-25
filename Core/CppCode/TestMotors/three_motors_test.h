@@ -20,6 +20,7 @@ public:
     , int motor3_node_id
     );
 
+  void runTests0_zeroPosition();
   void runTests();
   void runTests2();
 
