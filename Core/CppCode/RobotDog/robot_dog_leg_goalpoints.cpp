@@ -36,9 +36,9 @@ bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns f
     return false;
   }
 
-  const float a0 = motor0.motorTurnsToJointRad( m0.encoder.pos );
-  const float a1 = motor1.motorTurnsToJointRad( m1.encoder.pos );
-  const float a2 = motor2.motorTurnsToJointRad( m2.encoder.pos );
+  const Real a0 = motor0.motorTurnsToJointRad( m0.encoder.pos );
+  const Real a1 = motor1.motorTurnsToJointRad( m1.encoder.pos );
+  const Real a2 = motor2.motorTurnsToJointRad( m2.encoder.pos );
   JointAngles preferred_q = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
 
   JointAngles q;
@@ -87,7 +87,7 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
     //Vector3f const& p1 = gp1.p;
     Vector3f const& p2 = gp2.pos_local_m;
 
-    //float progress = elapsed / gp2.duration;
+    //Real progress = elapsed / gp2.duration;
     //Vector3f target = Vector3f::lerpVector( p1, p2, progress );
 
     if ( moveFootTo( p2 ) )
@@ -102,7 +102,7 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
 
 void RobotDog_Leg::initGoalPoints()
 {
-  float switch_to_dist = 5.0f;
+  Real switch_to_dist = 5.0f;
 
   goal_points.push_back( GoalPoint(   0, 0, -370, 10, switch_to_dist ) );
 
@@ -138,14 +138,14 @@ void RobotDog_Leg::processGoalPoints()
   Vector3f  const& p1 = next_gp.pos_local_m;
 
   takeAllMotorsSnapshot();
-  const float a0 = motor0.curPosRad( false );
-  const float a1 = motor1.curPosRad( false );
-  const float a2 = motor2.curPosRad( false );
+  const Real a0 = motor0.curPosRad( false );
+  const Real a1 = motor1.curPosRad( false );
+  const Real a2 = motor2.curPosRad( false );
   JointAngles ja = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
 
   Vector3f current_local_m = leg_kinematics.forward( ja );
 
-  float dist_to_goal = current_local_m.distTo( p1 );
+  Real dist_to_goal = current_local_m.distTo( p1 );
 
 /*
   logg( "processGoalPoints  idx %d  q0 %4.1f  q1 %4.1f  q2 %4.1f  p1 (%5.1f, %5.1f, %5.1f)  pp (%5.1f, %5.1f, %5.1f)  dist_to_goal %5.1f"

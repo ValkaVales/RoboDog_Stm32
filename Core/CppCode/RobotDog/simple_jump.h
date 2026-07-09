@@ -28,10 +28,10 @@ struct SimpleJumpParams
   // push_dz   < 0 — extend the leg;
   // tuck_dz   > 0 — tuck the leg;
   // land_dz is usually around 0 or slightly less than 0.
-  float crouch_dz_m;
-  float push_dz_m;
-  float tuck_dz_m;
-  float land_dz_m;
+  Real crouch_dz_m;
+  Real push_dz_m;
+  Real tuck_dz_m;
+  Real land_dz_m;
 
   u32 crouch_duration_ms;
   u32 push_duration_ms;
@@ -78,7 +78,7 @@ private:
     bool use_fast_curve
   );
 
-  static float simpleJumpSmoothStep ( float t );
-  static float simpleJumpFastCurve  ( float t );
+  static Real simpleJumpSmoothStep ( Real t );
+  static Real simpleJumpFastCurve  ( Real t );
 };
 

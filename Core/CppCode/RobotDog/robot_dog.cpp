@@ -44,25 +44,25 @@ void RobotDog::init()
   //HAL_Delay( 3000 );
 }
 
-float RobotDog::myGlobalTime() // in seconds
+Real RobotDog::myGlobalTime() // in seconds
 {
   static const u32 start_tick = HAL_GetTick();
 
   const u32 elapsed_ms = HAL_GetTick() - start_tick;
 
-  return static_cast<float>(elapsed_ms) * 0.001f;
+  return static_cast<Real>(elapsed_ms) * 0.001f;
 }
 
 void RobotDog::setGaitType( DogGaitType type )
 {
-  float time = myGlobalTime();
+  Real time = myGlobalTime();
 
   gait.setGaitTypeSmooth( type, time );
 }
 
 void RobotDog::updateController()
 {
-  float time = myGlobalTime();
+  Real time = myGlobalTime();
   //logg( "RobotDog::updateController()  time %0.2f", time );
 
   GaitCommand cmd; // TODO

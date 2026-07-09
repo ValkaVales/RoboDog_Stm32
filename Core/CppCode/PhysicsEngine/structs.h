@@ -1,30 +1,32 @@
 #pragma once
 
+#include <common/types.h>
+
 
 struct JointLimits
 {
-  float min_angle_rad;
-  float max_angle_rad;
+  Real min_angle_rad;
+  Real max_angle_rad;
 
   JointLimits();
-  JointLimits( float min_angle_deg, float max_angle_deg );
+  JointLimits( Real min_angle_deg, Real max_angle_deg );
 
-  bool insideLimits( float angle ) const;
-  float angleError( float angle ) const;
+  bool insideLimits( Real angle ) const;
+  Real angleError( Real angle ) const;
 
-  float minAngleDeg() const;
-  float maxAngleDeg() const;
+  Real minAngleDeg() const;
+  Real maxAngleDeg() const;
 };
 
 
 struct JointAngles
 {
   // in radians
-  float q0; // abduction
-  float q1; // hip
-  float q2; // knee
+  Real q0; // abduction
+  Real q1; // hip
+  Real q2; // knee
 
   JointAngles();
-  JointAngles( float q0_deg, float q1_deg, float q2_deg );
+  JointAngles( Real q0_deg, Real q1_deg, Real q2_deg );
 };
 

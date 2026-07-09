@@ -4,19 +4,19 @@
 #include <math.h>
 
 
-const float LEG_KINEMATICS_EPSILON = 1e-6f;
+const Real LEG_KINEMATICS_EPSILON = 1e-6f;
 
 // An alternative branch is selected only if it saves at least 30 degrees of total drive movement
-const float KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 60.0f );
+const Real KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 60.0f );
 
 // For an unreachable point, an alternative branch can win if, after limiting the angles, it brings the foot at least 10 mm closer
-const float KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
+const Real KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
 
 // Differences less than 0.5 mm are considered numerical noise
-const float POSITION_ERROR_EPSILON = 0.0005f;
+const Real POSITION_ERROR_EPSILON = 0.0005f;
 
 
-LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
+LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
   : hip_offset  ( hip_offset_mm / MILLIMETERS_IN_METER )
   , thigh_len   ( thigh_len_mm  / MILLIMETERS_IN_METER )
   , shin_len    ( shin_len_mm   / MILLIMETERS_IN_METER )
@@ -29,22 +29,22 @@ LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm,
 
 Vector3f LegKinematics::forward( JointAngles const& q ) const
 {
-  float q0 = -q.q0;
-  float q1 =  q.q1;
-  float q2 =  q.q2;
+  Real q0 = -q.q0;
+  Real q1 =  q.q1;
+  Real q2 =  q.q2;
 
-  float L2 = thigh_len;
-  float L3 = shin_len;
+  Real L2 = thigh_len;
+  Real L3 = shin_len;
 
-  float x_plane = L2 * sinf(q1) + L3 * sinf(q1 + q2);
-  float z_plane = L2 * cosf(q1) + L3 * cosf(q1 + q2);
+  Real x_plane = L2 * sinf(q1) + L3 * sinf(q1 + q2);
+  Real z_plane = L2 * cosf(q1) + L3 * cosf(q1 + q2);
 
-  float px = hip_offset.x + x_plane;
-  float py = hip_offset.y;
-  float pz = hip_offset.z - z_plane;
+  Real px = hip_offset.x + x_plane;
+  Real py = hip_offset.y;
+  Real pz = hip_offset.z - z_plane;
 
-  float sin0 = sinf( q0 );
-  float cos0 = cosf( q0 );
+  Real sin0 = sinf( q0 );
+  Real cos0 = cosf( q0 );
 
   return Vector3f(
     px,
@@ -54,23 +54,23 @@ Vector3f LegKinematics::forward( JointAngles const& q ) const
 }
 
 /*
-static float angleDist2( JointAngles const& a, JointAngles const& b )
+static Real angleDist2( JointAngles const& a, JointAngles const& b )
 {
-  float d0 = angleDistance( a.q0, b.q0 );
-  float d1 = angleDistance( a.q1, b.q1 );
-  float d2 = angleDistance( a.q2, b.q2 );
+  Real d0 = angleDistance( a.q0, b.q0 );
+  Real d1 = angleDistance( a.q1, b.q1 );
+  Real d2 = angleDistance( a.q2, b.q2 );
 
   return sqr( d0 ) + sqr( d1 ) + sqr( d2 );
 }
 */
 
-float LegKinematics::actuatorMoveDistance( JointAngles const& a, JointAngles const& b )
+Real LegKinematics::actuatorMoveDistance( JointAngles const& a, JointAngles const& b )
 {
-  float d0 = angleDistance( a.q0, b.q0 );
-  float d1 = angleDistance( a.q1, b.q1 );
+  Real d0 = angleDistance( a.q0, b.q0 );
+  Real d1 = angleDistance( a.q1, b.q1 );
 
   // The third motor is controlled by angle q1 + q2
-  float d2 = angleDistance( a.q1 + a.q2, b.q1 + b.q2 );
+  Real d2 = angleDistance( a.q1 + a.q2, b.q1 + b.q2 );
 
   return sqrtf( sqr(d0) + sqr(d1) + sqr(d2) );
 }
@@ -88,7 +88,7 @@ bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate 
   // For approximate solutions, we first minimize the foot position error
   if ( !candidate.exactly_reachable )
   {
-    float error_difference = candidate.position_error - current_best.position_error;
+    Real error_difference = candidate.position_error - current_best.position_error;
 
     if ( fabsf( error_difference ) > POSITION_ERROR_EPSILON )
       return error_difference < 0.0f;
@@ -118,7 +118,7 @@ bool LegKinematics::inverse(
   Candidate best_branch[2];
 
   // X-projection in the plane of the hip
-  float x_plane = foot.x - hip_offset.x;
+  Real x_plane = foot.x - hip_offset.x;
 
   // In the YZ plane the following are known:
   //    y =  cos(q0i)*hip_offset.y + sin(q0i)*pz
@@ -126,9 +126,9 @@ bool LegKinematics::inverse(
   //
   // => length is preserved:
   //    y^2 + z^2 = hip_offset.y^2 + pz^2
-  float yz2 = sqr( foot.y ) + sqr( foot.z );
-  float py = hip_offset.y;
-  float pz2 = yz2 - sqr( py );
+  Real yz2 = sqr( foot.y ) + sqr( foot.z );
+  Real py = hip_offset.y;
+  Real pz2 = yz2 - sqr( py );
 
   if ( pz2 < -LEG_KINEMATICS_EPSILON )
     return false;
@@ -136,23 +136,23 @@ bool LegKinematics::inverse(
   if ( pz2 < 0.0f )
     pz2 = 0.0f;
 
-  float pz_abs = sqrtf( pz2 );
+  Real pz_abs = sqrtf( pz2 );
 
   // Try both branches of pz: + and -
-  float pz_candidates[2] = { +pz_abs, -pz_abs };
+  Real pz_candidates[2] = { +pz_abs, -pz_abs };
 
 
   for ( int i = 0; i < 2; ++i )
   {
-    float pz = pz_candidates[i];
+    Real pz = pz_candidates[i];
 
     // Find the inner q0i from:   [y z]^T = R(-q0i) * [py pz]^T
-    float ang_world = atan2f( foot.y, foot.z );
-    float ang_local = atan2f( py, pz );
-    float q0_internal = normalizeAnglePi( ang_local - ang_world );
+    Real ang_world = atan2f( foot.y, foot.z );
+    Real ang_local = atan2f( py, pz );
+    Real q0_internal = normalizeAnglePi( ang_local - ang_world );
 
     // Recover z_plane from pz
-    float z_plane = hip_offset.z - pz;
+    Real z_plane = hip_offset.z - pz;
 
     // Solve planar IK
     PlanarIKSolution sols[2];
@@ -233,33 +233,33 @@ bool LegKinematics::inverse(
 }
 
 int LegKinematics::solvePlanarIK_BothBranches(
-  float x,
-  float z,
-  float L2,
-  float L3,
+  Real x,
+  Real z,
+  Real L2,
+  Real L3,
   PlanarIKSolution out_solutions[2]
 ) const
 {
-  const float eps = 1e-9f;
+  const Real eps = 1e-9f;
 
-  float d2 = sqr( x ) + sqr( z );
-  float d = sqrtf( d2 );
+  Real d2 = sqr( x ) + sqr( z );
+  Real d = sqrtf( d2 );
 
   if ( d > L2 + L3 + eps ) return 0;
   if ( d < fabsf( L2 - L3 ) - eps ) return 0;
 
-  float c2 = (d2 - sqr(L2) - sqr(L3)) / (2.0 * L2 * L3);
+  Real c2 = (d2 - sqr(L2) - sqr(L3)) / (2.0 * L2 * L3);
   toRange( c2, -1.0f, 1.0f );
 
-  float q2a =  acosf( c2 );
-  float q2b = -acosf( c2 );
+  Real q2a =  acosf( c2 );
+  Real q2b = -acosf( c2 );
 
   int count = 0;
 
-  auto addSolution = [&]( float q2 )
+  auto addSolution = [&]( Real q2 )
     {
-      float alpha = atan2f( x, z );
-      float beta = atan2f( L3 * sinf( q2 ), L2 + L3 * cosf( q2 ) );
+      Real alpha = atan2f( x, z );
+      Real beta = atan2f( L3 * sinf( q2 ), L2 + L3 * cosf( q2 ) );
 
       PlanarIKSolution s;
       s.q1 = alpha - beta;
@@ -285,7 +285,7 @@ bool LegKinematics::isInsideLimits( JointAngles const& q ) const
     lim2.insideLimits( q.q2 );
 }
 
-float LegKinematics::calcAnglesError( JointAngles const& q ) const
+Real LegKinematics::calcAnglesError( JointAngles const& q ) const
 {
   return
     lim0.angleError( q.q0 ) +

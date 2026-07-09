@@ -25,7 +25,7 @@ public:
   void runTests2();
 
 private:
-  void setTwoMotorsAnglesDeg( float q1, float q2 );
+  void setTwoMotorsAnglesDeg( Real q1, Real q2 );
 
 };
 

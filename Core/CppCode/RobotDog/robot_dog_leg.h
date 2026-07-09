@@ -11,17 +11,17 @@ private:
   struct GoalPoint
   {
     Vector3f pos_local_m;
-    float duration_s; // TODO: use it
-    float max_duration_s; // TODO: terminate movement to this point if exceeded
-    float switch_dist_m;
+    Real duration_s; // TODO: use it
+    Real max_duration_s; // TODO: terminate movement to this point if exceeded
+    Real switch_dist_m;
 
-    GoalPoint( Vector3f const& pos_local_m, float duration_s, float switch_dist_mm )
+    GoalPoint( Vector3f const& pos_local_m, Real duration_s, Real switch_dist_mm )
       : pos_local_m   ( pos_local_m )
       , duration_s    ( duration_s )
       , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
     {}
 
-    GoalPoint( float x_local_mm, float y_local_mm, float z_local_mm, float duration_s, float switch_dist_mm )
+    GoalPoint( Real x_local_mm, Real y_local_mm, Real z_local_mm, Real duration_s, Real switch_dist_mm )
       : pos_local_m   ( x_local_mm / MILLIMETERS_IN_METER, y_local_mm / MILLIMETERS_IN_METER, z_local_mm / MILLIMETERS_IN_METER )
       , duration_s    ( duration_s )
       , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
@@ -52,9 +52,9 @@ public:
       , int motor1_node_id
       , int motor2_node_id
       , int motor3_node_id
-      , float motor1_angle_addon_deg
-      , float motor2_angle_addon_deg
-      , float motor3_angle_addon_deg
+      , Real motor1_angle_addon_deg
+      , Real motor2_angle_addon_deg
+      , Real motor3_angle_addon_deg
       , Vector3f const& leg_origin_world_mm
       );
 
@@ -78,14 +78,14 @@ public:
   // Returns false if at least one joint is not calibrated (in this case, the limits remain unchanged).
   // Requires a closed loop and a valid zero (after init()).
   // Start with the FREE leg.
-  bool calibrateJointLimits( float margin_deg = 3.0f );
+  bool calibrateJointLimits( Real margin_deg = 3.0f );
 
   //
   void processGoalPoints();
 
 private:
   void setAllMotorsAnglesRad( JointAngles const& q );
-  static JointAngles actuatorAnglesToJointAnglesRad( float a0_rad, float a1_rad, float a2_rad );
+  static JointAngles actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_rad, Real a2_rad );
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );

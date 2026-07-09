@@ -11,7 +11,7 @@ JointLimits::JointLimits()
 {
 }
 
-JointLimits::JointLimits( float min_angle_deg, float max_angle_deg )
+JointLimits::JointLimits( Real min_angle_deg, Real max_angle_deg )
   : min_angle_rad ( DEG2RAD( min_angle_deg ) )
   , max_angle_rad ( DEG2RAD( max_angle_deg ) )
 {
@@ -20,30 +20,30 @@ JointLimits::JointLimits( float min_angle_deg, float max_angle_deg )
   MyAssert( checkAngle180( max_angle_rad ) ); // angle >= -PI && angle <= PI
 }
 
-bool JointLimits::insideLimits( float angle ) const
+bool JointLimits::insideLimits( Real angle ) const
 {
   return
        ge( angle, min_angle_rad )   // greater or equal
     && le( angle, max_angle_rad );  // less or equal
 }
 
-float JointLimits::angleError( float angle ) const
+Real JointLimits::angleError( Real angle ) const
 {
   if ( insideLimits( angle ) )
     return 0.0f;
 
-  float d1 = angleDistance( min_angle_rad, angle );
-  float d2 = angleDistance( max_angle_rad, angle );
+  Real d1 = angleDistance( min_angle_rad, angle );
+  Real d2 = angleDistance( max_angle_rad, angle );
 
   return min2( d1, d2 );
 }
 
-float JointLimits::minAngleDeg() const
+Real JointLimits::minAngleDeg() const
 {
   return RAD2DEG( min_angle_rad );
 }
 
-float JointLimits::maxAngleDeg() const
+Real JointLimits::maxAngleDeg() const
 {
   return RAD2DEG( max_angle_rad );
 }
@@ -56,7 +56,7 @@ JointAngles::JointAngles()
 {
 }
 
-JointAngles::JointAngles( float q0_deg, float q1_deg, float q2_deg )
+JointAngles::JointAngles( Real q0_deg, Real q1_deg, Real q2_deg )
   : q0 ( DEG2RAD( q0_deg ) )
   , q1 ( DEG2RAD( q1_deg ) )
   , q2 ( DEG2RAD( q2_deg ) )

@@ -39,6 +39,6 @@ public:
 private:
   void initSimpleJump();
 
-  static float myGlobalTime(); // in seconds
+  static Real myGlobalTime(); // in seconds
 };
 

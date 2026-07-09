@@ -10,8 +10,8 @@ class LegKinematics
 private:
   struct PlanarIKSolution
   {
-    float q1;
-    float q2;
+    Real q1;
+    Real q2;
   };
 
   struct Candidate
@@ -21,8 +21,8 @@ private:
 
     JointAngles q;
 
-    float position_error;
-    float move_distance;
+    Real position_error;
+    Real move_distance;
 
     Candidate()
       : valid             ( false )
@@ -35,23 +35,23 @@ private:
 
 private:
   Vector3f hip_offset; // боковой вынос от оси q0 до плоскости бедра
-  float thigh_len;   // L2
-  float shin_len;    // L3
+  Real thigh_len;   // L2
+  Real shin_len;    // L3
 
   JointLimits const& lim0;
   JointLimits const& lim1;
   JointLimits const& lim2;
 
 public:
-  LegKinematics( Vector3f const& hip_offset_mm, float thigh_len_mm, float shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
+  LegKinematics( Vector3f const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
 
   Vector3f const& hipOffset() const { return hip_offset; }
-  float thighLen() const { return thigh_len; }
-  float shinLen () const { return shin_len; }
+  Real thighLen() const { return thigh_len; }
+  Real shinLen () const { return shin_len; }
 
   Vector3f hipOffsetMm() const { return hip_offset * MILLIMETERS_IN_METER; }
-  float thighLenMm() const { return thigh_len * MILLIMETERS_IN_METER; }
-  float shinLenMm () const { return shin_len * MILLIMETERS_IN_METER; }
+  Real thighLenMm() const { return thigh_len * MILLIMETERS_IN_METER; }
+  Real shinLenMm () const { return shin_len * MILLIMETERS_IN_METER; }
 
   Vector3f forward( JointAngles const& q ) const;
 
@@ -72,18 +72,18 @@ public:
   JointLimits const& limits2() const { return lim2; }
 
 private:
-  float calcAnglesError( JointAngles const& q ) const;
+  Real calcAnglesError( JointAngles const& q ) const;
 
   int solvePlanarIK_BothBranches(
-    float x,
-    float z,
-    float L2,
-    float L3,
+    Real x,
+    Real z,
+    Real L2,
+    Real L3,
     PlanarIKSolution out_solutions[2]
   ) const;
 
   static bool  isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best );
-  static float actuatorMoveDistance( JointAngles const& a, JointAngles const& b );
+  static Real actuatorMoveDistance( JointAngles const& a, JointAngles const& b );
 
 };
 

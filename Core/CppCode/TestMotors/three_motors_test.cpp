@@ -18,7 +18,7 @@ ThreeMotorsTest::ThreeMotorsTest(
 {
 }
 
-void ThreeMotorsTest::setTwoMotorsAnglesDeg( float q1, float q2 )
+void ThreeMotorsTest::setTwoMotorsAnglesDeg( Real q1, Real q2 )
 {
   logg( "ThreeMotorsTest::setTwoMotorsAnglesDeg( %0.1f, %0.1f )", q1, q2 );
   motor1.setAngleDeg( q1 );
@@ -239,7 +239,7 @@ void ThreeMotorsTest::runTests()
     can_motors.checkCanHealth();
 
     ++iter;
-    float max_speed = 40.0f + (iter % 8) * 30.0f;
+    Real max_speed = 40.0f + (iter % 8) * 30.0f;
     logg( "max_speed %0.2f deg per sec", max_speed );
     motor0.setLimitsDeg( max_speed, 15.0f );
     motor1.setLimitsDeg( max_speed, 10.0f );
@@ -250,7 +250,7 @@ void ThreeMotorsTest::runTests()
 
     for ( int k = -3; k < 5; ++k )
     {
-      float pos = k * 20.0f;
+      Real pos = k * 20.0f;
 
       motor0.setAngleDeg( pos );
       motor0.waitForTargetAngle();
@@ -261,7 +261,7 @@ void ThreeMotorsTest::runTests()
 
     for ( int k = -3; k < 4; ++k )
     {
-      float pos = k * 20.0f;
+      Real pos = k * 20.0f;
 
       motor1.setAngleDeg( pos );
       motor1.waitForTargetAngle();
@@ -272,7 +272,7 @@ void ThreeMotorsTest::runTests()
 
     for ( int k = -4; k <= 4; ++k )
     {
-      float pos = k * 20.0f;
+      Real pos = k * 20.0f;
 
       motor2.setAngleDeg( pos );
       motor2.waitForTargetAngle();

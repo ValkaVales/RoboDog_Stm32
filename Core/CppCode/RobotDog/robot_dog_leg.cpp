@@ -3,8 +3,8 @@
 #include "motors_consts.h"
 
 static const Vector3f HIP_OFFSET_MM   = Vector3f( 0, 0, -60 );
-static const float    THIGN_LEN_MM    = 159.0f;
-static const float    SHIN_LEN_MM     = 151.0f;
+static const Real    THIGN_LEN_MM    = 159.0f;
+static const Real    SHIN_LEN_MM     = 151.0f;
 
 
 RobotDog_Leg::RobotDog_Leg(
@@ -12,9 +12,9 @@ RobotDog_Leg::RobotDog_Leg(
   , int motor1_node_id
   , int motor2_node_id
   , int motor3_node_id
-  , float motor1_angle_addon_deg
-  , float motor2_angle_addon_deg
-  , float motor3_angle_addon_deg
+  , Real motor1_angle_addon_deg
+  , Real motor2_angle_addon_deg
+  , Real motor3_angle_addon_deg
   , Vector3f const& leg_origin_world_mm
     )
   : leg_origin_world_mm ( leg_origin_world_mm )
@@ -63,7 +63,7 @@ void RobotDog_Leg::init()
 }
 
 // --------------------------------------------------------------------
-JointAngles RobotDog_Leg::actuatorAnglesToJointAnglesRad( float a0_rad, float a1_rad, float a2_rad )
+JointAngles RobotDog_Leg::actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_rad, Real a2_rad )
 {
   JointAngles q;
 
@@ -80,9 +80,9 @@ void RobotDog_Leg::setAllMotorsAnglesRad( JointAngles const& q )
   MyAssert( inRange( q.q1, MIN_POS1, MAX_POS1 ) );
   MyAssert( inRange( q.q2, MIN_POS2, MAX_POS2 ) );
 
-  const float a0 = q.q0;
-  const float a1 = q.q1;
-  const float a2 = q.q1 + q.q2;
+  const Real a0 = q.q0;
+  const Real a1 = q.q1;
+  const Real a2 = q.q1 + q.q2;
 
   motor0.setAngleRad( a0 );
   motor1.setAngleRad( a1 );

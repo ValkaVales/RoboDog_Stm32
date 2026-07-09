@@ -11,11 +11,11 @@
 static bool calibrateOneJoint(
     Gim6010& motor,
     HomingConfig const& cfg,
-    float margin_deg,
+    Real margin_deg,
     JointLimits& out_lim )
 {
-  float min_stop_deg = 0.0f;
-  float max_stop_deg = 0.0f;
+  Real min_stop_deg = 0.0f;
+  Real max_stop_deg = 0.0f;
 
   // dir = -1 -> toward the SMALLER joint angle;
   // dir = +1 -> toward the LARGER one.
@@ -27,8 +27,8 @@ static bool calibrateOneJoint(
     return false;
 
   // the stoppers must be ordered and provide a working range
-  float lo = min2( min_stop_deg, max_stop_deg );
-  float hi = (min_stop_deg > max_stop_deg) ? min_stop_deg : max_stop_deg;
+  Real lo = min2( min_stop_deg, max_stop_deg );
+  Real hi = (min_stop_deg > max_stop_deg) ? min_stop_deg : max_stop_deg;
 
   lo += margin_deg;
   hi -= margin_deg;
@@ -44,7 +44,7 @@ static bool calibrateOneJoint(
   return true;
 }
 
-bool RobotDog_Leg::calibrateJointLimits( float margin_deg )
+bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 {
   logg( "RobotDog_Leg::calibrateJointLimits()  margin %0.2f deg", margin_deg );
 

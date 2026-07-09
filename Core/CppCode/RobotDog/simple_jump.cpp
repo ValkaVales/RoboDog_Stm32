@@ -62,11 +62,11 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
   return true;
 }
 
-float SimpleJumpController::simpleJumpSmoothStep( float t )
+Real SimpleJumpController::simpleJumpSmoothStep( Real t )
 {
   to01range( t );
 
-  float t3 = t * t * t;
+  Real t3 = t * t * t;
 
   // Quintic smoothstep: speed and acceleration are zero at the beginning and end of the movement
   return
@@ -76,7 +76,7 @@ float SimpleJumpController::simpleJumpSmoothStep( float t )
 }
 
 
-float SimpleJumpController::simpleJumpFastCurve( float t )
+Real SimpleJumpController::simpleJumpFastCurve( Real t )
 {
   to01range( t );
 
@@ -106,13 +106,13 @@ bool SimpleJumpController::updateSimpleJumpSegment(
   // This subtraction works correctly even if u32 overflows
   u32 elapsed_ms = now_ms - simple_jump_phase_start_ms;
 
-  float t = (duration_ms == 0)
+  Real t = (duration_ms == 0)
     ? 1.0f
-    : (float)elapsed_ms / (float)duration_ms;
+    : (Real)elapsed_ms / (Real)duration_ms;
 
   to01range( t );
 
-  float trajectory_t =
+  Real trajectory_t =
     use_fast_curve
       ? simpleJumpFastCurve ( t )
       : simpleJumpSmoothStep( t );
@@ -171,9 +171,9 @@ bool SimpleJumpController::updateSimpleJump()
     {
       u32 elapsed_ms = now_ms - simple_jump_phase_start_ms;
 
-      float t = (simple_jump_params.recover_duration_ms == 0)
+      Real t = (simple_jump_params.recover_duration_ms == 0)
         ? 1.0f
-        : (float)elapsed_ms / (float)simple_jump_params.recover_duration_ms;
+        : (Real)elapsed_ms / (Real)simple_jump_params.recover_duration_ms;
 
       to01range( t );
 
