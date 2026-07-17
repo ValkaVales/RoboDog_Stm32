@@ -127,4 +127,3 @@ private:
   Vector3 getBodyShift( Real global_time, GaitCommand const& cmd ) const;
   static Real swaySwingWeight( Real local_phase );
 };
-

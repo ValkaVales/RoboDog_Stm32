@@ -2,7 +2,11 @@
 
 #include "PhysicsEngine/structs.h"
 #include "PhysicsEngine/consts.h"
+//#include <zygo/physics/joint/joint_limits.h>
+//#include <zygo/physics/phys_consts.h>
 #include <zygo/math/vector/vec3.h>
+
+//using namespace zygo;
 
 
 class LegKinematics
@@ -84,6 +88,5 @@ private:
 
   static bool  isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best );
   static Real actuatorMoveDistance( JointAngles const& a, JointAngles const& b );
-
 };
 

@@ -37,7 +37,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.06f;
     p.step_length_x   = 0.25f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.24f;
 
@@ -55,7 +55,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.06f;
     p.step_length_x   = 0.3f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.24f;
 
@@ -73,7 +73,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.07f;
     p.step_length_x   = 0.32f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height = 0.24f;// 28;
 
@@ -89,7 +89,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.07f;
     p.step_length_x   = 0.44f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height = 0.24f;// 6;// 28;
 
@@ -106,9 +106,9 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.07f;
     p.step_length_x   = 0.2f;//0.22f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
-    p.body_height = 0.28f;
+    p.body_height     = 0.28f;
 
     p.neutral_x       = 0.02f;
 
@@ -124,7 +124,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.07f;
     p.step_length_x   = 0.24f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.28f;
 
@@ -140,7 +140,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.07f;
     p.step_length_x   = 0.23f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.28f;
 
@@ -156,7 +156,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.07f;
     p.step_length_x   = 0.22f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.28f;
 
@@ -172,7 +172,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.step_height     = 0.1f;
     p.step_length_x   = 0.3f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.31f;
     break;
@@ -181,17 +181,17 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     p.duty_factor     = 0.5f;
 
     p.swing_peak_pos           = 0.65f;
-    p.swing_front_arrive_phase = 0.9f; // за первые 90% swing-фазы стопа переносится вперёд, а последние 10% в основном опускается вниз
+    p.swing_front_arrive_phase = 0.9f; // During the first 90% of the swing phase, the foot is carried forward, and during the last 10%, it is mainly lowered down
 
     p.step_height     = 0.09f;
     p.step_length_x   = 0.32f;
-    p.step_length_y   = REAL_ZERO;
+    p.step_length_y   = 0.0f;
 
     p.body_height     = 0.315f;
     break;
   }
 
-  //p.step_length_x = REAL_ZERO;
+  //p.step_length_x = 0.0f;
 
   return p;
 }
@@ -342,7 +342,7 @@ Real GaitGenerator::smooth01( Real t )
   to01range( t );
   return t * t * (3.0f - 2.0f * t);
 }
-
+/*
 Real GaitGenerator::parabola01( Real t )
 {
   // 0 -> 0
@@ -350,6 +350,7 @@ Real GaitGenerator::parabola01( Real t )
   // 1 -> 0
   return 4.0f * t * (REAL_ONE - t);
 }
+*/
 
 Real GaitGenerator::swingXProgress01( Real t, Real arrive_phase )
 {

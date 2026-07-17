@@ -2,6 +2,7 @@
 #include <zygo/math/common/scalar.h>
 #include <zygo/math/common/angle.h>
 #include <math.h>
+//#include <zygo/physics/phys_consts.h>
 
 
 const Real LEG_KINEMATICS_EPSILON = 1e-6f;
@@ -36,15 +37,15 @@ Vector3 LegKinematics::forward( JointAngles const& q ) const
   Real L2 = thigh_len;
   Real L3 = shin_len;
 
-  Real x_plane = L2 * sinf(q1) + L3 * sinf(q1 + q2);
-  Real z_plane = L2 * cosf(q1) + L3 * cosf(q1 + q2);
+  Real x_plane = L2 * std::sin(q1) + L3 * std::sin(q1 + q2);
+  Real z_plane = L2 * std::cos(q1) + L3 * std::cos(q1 + q2);
 
   Real px = hip_offset.x + x_plane;
   Real py = hip_offset.y;
   Real pz = hip_offset.z - z_plane;
 
-  Real sin0 = sinf( q0 );
-  Real cos0 = cosf( q0 );
+  Real sin0 = std::sin( q0 );
+  Real cos0 = std::cos( q0 );
 
   return Vector3(
     px,
@@ -133,8 +134,7 @@ bool LegKinematics::inverse(
   if ( pz2 < -LEG_KINEMATICS_EPSILON )
     return false;
 
-  if ( pz2 < 0.0f )
-    pz2 = 0.0f;
+  applyMin( pz2, REAL_ZERO );
 
   Real pz_abs = sqrtf( pz2 );
 
@@ -243,23 +243,23 @@ int LegKinematics::solvePlanarIK_BothBranches(
   const Real eps = 1e-9f;
 
   Real d2 = sqr( x ) + sqr( z );
-  Real d = sqrtf( d2 );
+  Real d = std::sqrt( d2 );
 
   if ( d > L2 + L3 + eps ) return 0;
-  if ( d < fabsf( L2 - L3 ) - eps ) return 0;
+  if ( d < std::fabs( L2 - L3 ) - eps ) return 0;
 
   Real c2 = (d2 - sqr(L2) - sqr(L3)) / (2.0 * L2 * L3);
   toRange( c2, -REAL_ONE, REAL_ONE );
 
-  Real q2a =  acosf( c2 );
-  Real q2b = -acosf( c2 );
+  Real q2a =  std::acos( c2 );
+  Real q2b = -std::acos( c2 );
 
   int count = 0;
 
   auto addSolution = [&]( Real q2 )
     {
-      Real alpha = atan2f( x, z );
-      Real beta = atan2f( L3 * sinf( q2 ), L2 + L3 * cosf( q2 ) );
+      Real alpha = std::atan2( x, z );
+      Real beta  = std::atan2( L3 * std::sin( q2 ), L2 + L3 * std::cos( q2 ) );
 
       PlanarIKSolution s;
       s.q1 = alpha - beta;
@@ -271,7 +271,7 @@ int LegKinematics::solvePlanarIK_BothBranches(
   addSolution( q2a );
 
   // If it is almost the same branch (for example, an almost completely straightened leg), we do not duplicate the second one.
-  if ( fabsf( q2b - q2a ) > 1e-6f )
+  if ( std::fabs( q2b - q2a ) > 1e-6f )
     addSolution( q2b );
 
   return count;

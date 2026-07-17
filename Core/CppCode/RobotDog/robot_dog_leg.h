@@ -1,8 +1,12 @@
 #pragma once
 
+//#include <zygo/physics/body/articulated_body.h>
+//#include "motor_joint_controller.h"
 #include "leg_kinematics.h"
 #include <Motor/Gim6010/gim6010.h>
 #include <vector>
+
+//using namespace zygo;
 
 
 class RobotDog_Leg
@@ -30,6 +34,7 @@ private:
 
 private:
   Vector3 leg_origin_world_mm;
+  //bool inverted_x;
 
   Gim6010 motor0; // abduction
   Gim6010 motor1; // hip

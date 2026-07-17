@@ -73,7 +73,7 @@ bool RobotDog_Leg::waitForAllMotorsTargetAngle()
 void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
 {
   int goal_points_count = (int)goal_points.size();
-  if ( !goal_points_count )
+  if ( goal_points_count == 0 )
     return;
 
   for ( int attempt = 0; attempt < goal_points_count; ++attempt )
@@ -129,7 +129,7 @@ void RobotDog_Leg::processGoalPoints()
 {
   int goal_points_count = (int)goal_points.size();
   //logg( "processGoalPoints()  goal_points_count %d", goal_points_count );
-  if ( !goal_points_count )
+  if ( goal_points_count == 0 )
     return;
 
   int next_goal_point_idx = (prev_goal_point_idx + 1) % goal_points_count;
