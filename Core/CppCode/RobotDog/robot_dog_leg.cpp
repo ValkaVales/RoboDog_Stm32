@@ -2,7 +2,7 @@
 #include <Dbg/dbg.h>
 #include "motors_consts.h"
 
-static const Vector3f HIP_OFFSET_MM   = Vector3f( 0, 0, -60 );
+static const Vector3 HIP_OFFSET_MM   = Vector3( 0, 0, -60 );
 static const Real    THIGN_LEN_MM    = 159.0f;
 static const Real    SHIN_LEN_MM     = 151.0f;
 
@@ -15,7 +15,7 @@ RobotDog_Leg::RobotDog_Leg(
   , Real motor1_angle_addon_deg
   , Real motor2_angle_addon_deg
   , Real motor3_angle_addon_deg
-  , Vector3f const& leg_origin_world_mm
+  , Vector3 const& leg_origin_world_mm
     )
   : leg_origin_world_mm ( leg_origin_world_mm )
 

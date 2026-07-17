@@ -1,7 +1,6 @@
 #include "robot_dog_leg.h"
-#include <Common/common.h>
 #include <Dbg/dbg.h>
-#include <MyMath/Common/base.h>
+#include <zygo/math/common/scalar.h>
 #include "motors_consts.h"
 
 // ----------------------------------------------------------------- Auto-calibration of joint limits
@@ -14,8 +13,8 @@ static bool calibrateOneJoint(
     Real margin_deg,
     JointLimits& out_lim )
 {
-  Real min_stop_deg = 0.0f;
-  Real max_stop_deg = 0.0f;
+  float min_stop_deg = 0.0f;
+  float max_stop_deg = 0.0f;
 
   // dir = -1 -> toward the SMALLER joint angle;
   // dir = +1 -> toward the LARGER one.

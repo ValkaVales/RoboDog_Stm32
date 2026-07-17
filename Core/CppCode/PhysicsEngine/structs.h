@@ -1,6 +1,8 @@
 #pragma once
 
-#include <common/types.h>
+#include <zygo/core/types.h>
+
+using namespace zygo;
 
 
 struct JointLimits

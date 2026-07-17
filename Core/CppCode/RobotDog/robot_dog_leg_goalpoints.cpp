@@ -1,10 +1,10 @@
 #include "robot_dog_leg.h"
 #include "MotorState/motor_state.h"
 #include <Dbg/dbg.h>
-#include <MyMath/Common/base.h>
+#include <zygo/math/common/scalar.h>
 
 
-bool RobotDog_Leg::moveFootTo( Vector3f const& target_local_pos_m ) // returns false, if can NOT move
+bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns false, if can NOT move
 {
   takeAllMotorsSnapshot();
 
@@ -84,11 +84,11 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
     //GoalPoint const& gp1 = goal_points[prev_goal_point_idx];
     GoalPoint const& gp2 = goal_points[next_goal_point_idx];
 
-    //Vector3f const& p1 = gp1.p;
-    Vector3f const& p2 = gp2.pos_local_m;
+    //Vector3 const& p1 = gp1.p;
+    Vector3 const& p2 = gp2.pos_local_m;
 
     //Real progress = elapsed / gp2.duration;
-    //Vector3f target = Vector3f::lerpVector( p1, p2, progress );
+    //Vector3 target = Vector3::lerpVector( p1, p2, progress );
 
     if ( moveFootTo( p2 ) )
     {
@@ -121,7 +121,7 @@ void RobotDog_Leg::initGoalPoints()
   goal_points.push_back( GoalPoint(   0, -50, -280, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint(   0,  50, -350, 10, switch_to_dist ) );
 
-  Vector3f const& p2 = goal_points[0].pos_local_m;
+  Vector3 const& p2 = goal_points[0].pos_local_m;
   moveFootTo( p2 );
 }
 
@@ -135,7 +135,7 @@ void RobotDog_Leg::processGoalPoints()
   int next_goal_point_idx = (prev_goal_point_idx + 1) % goal_points_count;
 
   GoalPoint const& next_gp = goal_points[next_goal_point_idx];
-  Vector3f  const& p1 = next_gp.pos_local_m;
+  Vector3  const& p1 = next_gp.pos_local_m;
 
   takeAllMotorsSnapshot();
   const Real a0 = motor0.curPosRad( false );
@@ -143,7 +143,7 @@ void RobotDog_Leg::processGoalPoints()
   const Real a2 = motor2.curPosRad( false );
   JointAngles ja = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
 
-  Vector3f current_local_m = leg_kinematics.forward( ja );
+  Vector3 current_local_m = leg_kinematics.forward( ja );
 
   Real dist_to_goal = current_local_m.distTo( p1 );
 

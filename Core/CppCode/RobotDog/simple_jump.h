@@ -1,6 +1,6 @@
 #pragma once
 
-#include <MyMath/Vector/vector3f.h>
+#include <zygo/math/vector/vec3.h>
 #include "robot_dog_leg.h"
 
 
@@ -18,7 +18,7 @@ enum class SimpleJumpPhase : u8
 struct SimpleJumpParams
 {
   // Normal foot standing point
-  Vector3f stand_pos;
+  Vector3 stand_pos;
 
   // All offsets are measured from stand_pos.
   //
@@ -52,9 +52,9 @@ private:
   SimpleJumpPhase simple_jump_phase = SimpleJumpPhase::IDLE;
   u32 simple_jump_phase_start_ms = 0;
 
-  Vector3f simple_jump_current_pos;
-  Vector3f simple_jump_segment_start;
-  Vector3f simple_jump_segment_target;
+  Vector3 simple_jump_current_pos;
+  Vector3 simple_jump_segment_start;
+  Vector3 simple_jump_segment_target;
 
 public:
   SimpleJumpController( RobotDog_Leg& leg );
@@ -68,13 +68,13 @@ public:
   inline  SimpleJumpPhase getSimpleJumpPhase() const { return simple_jump_phase; }
 
 private:
-  void startSimpleJumpPhase( SimpleJumpPhase phase, Vector3f const& target, u32 now_ms );
+  void startSimpleJumpPhase( SimpleJumpPhase phase, Vector3 const& target, u32 now_ms );
 
   bool updateSimpleJumpSegment(
     u32 now_ms,
     u32 duration_ms,
     SimpleJumpPhase next_phase,
-    Vector3f const& next_target,
+    Vector3 const& next_target,
     bool use_fast_curve
   );
 

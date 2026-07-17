@@ -2,7 +2,7 @@
 
 #include "PhysicsEngine/structs.h"
 #include "PhysicsEngine/consts.h"
-#include <MyMath/Vector/vector3f.h>
+#include <zygo/math/vector/vec3.h>
 
 
 class LegKinematics
@@ -34,7 +34,7 @@ private:
   };
 
 private:
-  Vector3f hip_offset; // боковой вынос от оси q0 до плоскости бедра
+  Vector3 hip_offset; // боковой вынос от оси q0 до плоскости бедра
   Real thigh_len;   // L2
   Real shin_len;    // L3
 
@@ -43,26 +43,26 @@ private:
   JointLimits const& lim2;
 
 public:
-  LegKinematics( Vector3f const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
+  LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 );
 
-  Vector3f const& hipOffset() const { return hip_offset; }
+  Vector3 const& hipOffset() const { return hip_offset; }
   Real thighLen() const { return thigh_len; }
   Real shinLen () const { return shin_len; }
 
-  Vector3f hipOffsetMm() const { return hip_offset * MILLIMETERS_IN_METER; }
+  Vector3 hipOffsetMm() const { return hip_offset * MILLIMETERS_IN_METER; }
   Real thighLenMm() const { return thigh_len * MILLIMETERS_IN_METER; }
   Real shinLenMm () const { return shin_len * MILLIMETERS_IN_METER; }
 
-  Vector3f forward( JointAngles const& q ) const;
+  Vector3 forward( JointAngles const& q ) const;
 
   bool inverse(
-    Vector3f const& foot,
+    Vector3 const& foot,
     JointAngles const& preferred_q,
     JointAngles& out_q,
     bool use_closest_reachable = false
   ) const;
 
-  bool inverseSimple( Vector3f const& foot, JointAngles& out_q ) const;
+  bool inverseSimple( Vector3 const& foot, JointAngles& out_q ) const;
 
   bool isInsideLimits( JointAngles const& q ) const;
   void clampToLimits( JointAngles& q ) const;

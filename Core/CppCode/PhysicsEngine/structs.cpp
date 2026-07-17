@@ -1,6 +1,6 @@
 #include "structs.h"
-#include <Common/common.h>
-#include <MyMath/common/base.h>
+#include <zygo/math/common/scalar.h>
+#include <zygo/math/common/angle.h>
 #include <Dbg/dbg.h>
 
 

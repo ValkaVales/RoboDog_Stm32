@@ -1,6 +1,5 @@
 #include "main.h"
 #include "app.h"
-#include "Common/common.h"
 #include "../Config/pin_config.h"
 #include "Dbg/dbg.h"
 #include "Timer/cur_time.h"

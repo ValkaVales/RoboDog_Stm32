@@ -1,5 +1,5 @@
 #include "simple_jump.h"
-#include <MyMath/Common/base.h>
+#include <zygo/math/common/scalar.h>
 #include <Dbg/dbg.h>
 
 
@@ -51,7 +51,7 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
 
   leg.waitForAllMotorsTargetAngle();
 
-  Vector3f crouch_pos = params.stand_pos;
+  Vector3 crouch_pos = params.stand_pos;
   crouch_pos.z += params.crouch_dz_m;
 
   // Check that the crouch point is also accessible.
@@ -86,7 +86,7 @@ Real SimpleJumpController::simpleJumpFastCurve( Real t )
 }
 
 
-void SimpleJumpController::startSimpleJumpPhase( SimpleJumpPhase phase, Vector3f const& target, u32 now_ms )
+void SimpleJumpController::startSimpleJumpPhase( SimpleJumpPhase phase, Vector3 const& target, u32 now_ms )
 {
   simple_jump_phase           = phase;
   simple_jump_phase_start_ms  = now_ms;
@@ -99,7 +99,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
   u32 now_ms,
   u32 duration_ms,
   SimpleJumpPhase next_phase,
-  Vector3f const& next_target,
+  Vector3 const& next_target,
   bool use_fast_curve
 )
 {
@@ -117,7 +117,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
       ? simpleJumpFastCurve ( t )
       : simpleJumpSmoothStep( t );
 
-  simple_jump_current_pos = Vector3f::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, trajectory_t );
+  simple_jump_current_pos = Vector3::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, trajectory_t );
 
   if ( !leg.moveFootTo( simple_jump_current_pos ) )
   {
@@ -125,7 +125,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
     return false;
   }
 
-  if ( ge( t, 1.0f ) )
+  if ( ge( t, REAL_ONE ) )
   {
     // Before switching the phase, we maintain the exact final position.
     simple_jump_current_pos = simple_jump_segment_target;
@@ -143,18 +143,18 @@ bool SimpleJumpController::updateSimpleJump()
 
   u32 now_ms = HAL_GetTick();
 
-  Vector3f stand_pos = simple_jump_params.stand_pos;
+  Vector3 stand_pos = simple_jump_params.stand_pos;
 
-  Vector3f crouch_pos = stand_pos;
+  Vector3 crouch_pos = stand_pos;
   crouch_pos.z += simple_jump_params.crouch_dz_m;
 
-  Vector3f push_pos = stand_pos;
+  Vector3 push_pos = stand_pos;
   push_pos.z += simple_jump_params.push_dz_m;
 
-  Vector3f tuck_pos = stand_pos;
+  Vector3 tuck_pos = stand_pos;
   tuck_pos.z += simple_jump_params.tuck_dz_m;
 
-  Vector3f land_pos = stand_pos;
+  Vector3 land_pos = stand_pos;
   land_pos.z += simple_jump_params.land_dz_m;
 
   switch ( simple_jump_phase )
@@ -177,7 +177,7 @@ bool SimpleJumpController::updateSimpleJump()
 
       to01range( t );
 
-      simple_jump_current_pos = Vector3f::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, simpleJumpSmoothStep(t) );
+      simple_jump_current_pos = Vector3::lerpVectors( simple_jump_segment_start, simple_jump_segment_target, simpleJumpSmoothStep(t) );
 
       if ( !leg.moveFootTo( simple_jump_current_pos ) )
       {
@@ -185,7 +185,7 @@ bool SimpleJumpController::updateSimpleJump()
         return false;
       }
 
-      if ( ge( t, 1.0f ) )
+      if ( ge( t, REAL_ONE ) )
       {
         simple_jump_current_pos = stand_pos;
         simple_jump_phase = SimpleJumpPhase::CROUCH;//IDLE;

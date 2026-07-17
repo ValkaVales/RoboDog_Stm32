@@ -1,6 +1,6 @@
 #include "leg_kinematics.h"
-#include <Common/common.h>
-#include <MyMath/common/base.h>
+#include <zygo/math/common/scalar.h>
+#include <zygo/math/common/angle.h>
 #include <math.h>
 
 
@@ -16,7 +16,7 @@ const Real KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
 const Real POSITION_ERROR_EPSILON = 0.0005f;
 
 
-LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
+LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
   : hip_offset  ( hip_offset_mm / MILLIMETERS_IN_METER )
   , thigh_len   ( thigh_len_mm  / MILLIMETERS_IN_METER )
   , shin_len    ( shin_len_mm   / MILLIMETERS_IN_METER )
@@ -27,7 +27,7 @@ LegKinematics::LegKinematics( Vector3f const& hip_offset_mm, Real thigh_len_mm, 
 {
 }
 
-Vector3f LegKinematics::forward( JointAngles const& q ) const
+Vector3 LegKinematics::forward( JointAngles const& q ) const
 {
   Real q0 = -q.q0;
   Real q1 =  q.q1;
@@ -46,7 +46,7 @@ Vector3f LegKinematics::forward( JointAngles const& q ) const
   Real sin0 = sinf( q0 );
   Real cos0 = cosf( q0 );
 
-  return Vector3f(
+  return Vector3(
     px,
     sin0 * pz + cos0 * py,
     cos0 * pz - sin0 * py
@@ -98,14 +98,14 @@ bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate 
   return candidate.move_distance < current_best.move_distance;
 };
 
-bool LegKinematics::inverseSimple( Vector3f const& foot, JointAngles& out_q ) const
+bool LegKinematics::inverseSimple( Vector3 const& foot, JointAngles& out_q ) const
 {
   JointAngles preferred;
   return inverse( foot, preferred, out_q );
 }
 
 bool LegKinematics::inverse(
-  Vector3f const& foot,
+  Vector3 const& foot,
   JointAngles const& preferred_q,
   JointAngles& out_q,
   bool use_closest_reachable
@@ -180,7 +180,7 @@ bool LegKinematics::inverse(
       if ( !exactly_reachable )
         clampToLimits( candidate.q );
 
-      Vector3f resulting_foot = forward( candidate.q );
+      Vector3 resulting_foot = forward( candidate.q );
 
       candidate.position_error = resulting_foot.distTo( foot );
       candidate.move_distance = actuatorMoveDistance( candidate.q, preferred_q );
@@ -249,7 +249,7 @@ int LegKinematics::solvePlanarIK_BothBranches(
   if ( d < fabsf( L2 - L3 ) - eps ) return 0;
 
   Real c2 = (d2 - sqr(L2) - sqr(L3)) / (2.0 * L2 * L3);
-  toRange( c2, -1.0f, 1.0f );
+  toRange( c2, -REAL_ONE, REAL_ONE );
 
   Real q2a =  acosf( c2 );
   Real q2b = -acosf( c2 );

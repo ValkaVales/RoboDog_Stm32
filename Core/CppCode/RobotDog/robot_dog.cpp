@@ -5,22 +5,22 @@
 RobotDog::RobotDog( MyCan& can_motors_forward, MyCan& can_motors_backward )
   : gait ( DogGaitType::WALK1 )
 
-  //, moving_mode ( RobotMovingMode::GOAL_POINTS )
+  , moving_mode ( RobotMovingMode::GOAL_POINTS )
   //, moving_mode ( RobotMovingMode::PHASE_BASED_PARAMETRIC )
-  , moving_mode ( RobotMovingMode::SIMPLE_JUMPING )
+  //, moving_mode ( RobotMovingMode::SIMPLE_JUMPING )
 
-  , leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 83.0f, 119.0f, Vector3f(  250, -170, 400 ) )
-  //, leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 165.0f, 40.0f, Vector3f(  250, -170, 400 ) )
-  //, leg_fr ( can_motors_forward , Vector3f(  250,  170, 400 ) )
-  //, leg_rl ( can_motors_backward, Vector3f( -250, -170, 400 ) )
-  //, leg_rr ( can_motors_backward, Vector3f( -250,  170, 400 ) )
+  , leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 83.0f, 119.0f, Vector3(  250, -170, 400 ) )
+  //, leg_fl ( can_motors_forward , 1, 2, 3, 15.0f, 165.0f, 40.0f, Vector3(  250, -170, 400 ) )
+  //, leg_fr ( can_motors_forward , Vector3(  250,  170, 400 ) )
+  //, leg_rl ( can_motors_backward, Vector3( -250, -170, 400 ) )
+  //, leg_rr ( can_motors_backward, Vector3( -250,  170, 400 ) )
 
   , simple_jump_controller ( leg_fl )
 {
-  //Vector3f const p1 = leg_fl.legOriginWorldMm();
-  //Vector3f const p2 = leg_fr.legOriginWorldMm();
-  //Vector3f const p3 = leg_rl.legOriginWorldMm();
-  //Vector3f const p4 = leg_rr.legOriginWorldMm();
+  //Vector3 const p1 = leg_fl.legOriginWorldMm();
+  //Vector3 const p2 = leg_fr.legOriginWorldMm();
+  //Vector3 const p3 = leg_rl.legOriginWorldMm();
+  //Vector3 const p4 = leg_rr.legOriginWorldMm();
 }
 
 RobotDog::~RobotDog()
@@ -80,10 +80,10 @@ void RobotDog::updateController()
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
-      Vector3f p_fl = gait.getFootTarget( DogLegId::FrontLeft,  time, cmd );
-      //Vector3f p_fr = gait.getFootTarget( DogLegId::FrontRight, time, cmd );
-      //Vector3f p_rl = gait.getFootTarget( DogLegId::RearLeft,   time, cmd );
-      //Vector3f p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
+      Vector3 p_fl = gait.getFootTarget( DogLegId::FrontLeft,  time, cmd );
+      //Vector3 p_fr = gait.getFootTarget( DogLegId::FrontRight, time, cmd );
+      //Vector3 p_rl = gait.getFootTarget( DogLegId::RearLeft,   time, cmd );
+      //Vector3 p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
 
       leg_fl.moveFootTo( p_fl );
       //leg_fr.moveFootTo( p_fr );
@@ -99,7 +99,7 @@ void RobotDog::initSimpleJump()
   logg( "RobotDog::initSimpleJump()" );
 
   SimpleJumpParams jump;
-  jump.stand_pos = Vector3f( 0.0f, 0.0f, -0.3f );
+  jump.stand_pos = Vector3( 0.0f, 0.0f, -0.3f );
 
   jump.crouch_dz_m  =  0.010f;  // First, shorten the leg by 10 mm.
   jump.push_dz_m    = -0.015f;  // Then pull it out relative to the stand by 15 mm.

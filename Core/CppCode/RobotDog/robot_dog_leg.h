@@ -10,12 +10,12 @@ class RobotDog_Leg
 private:
   struct GoalPoint
   {
-    Vector3f pos_local_m;
+    Vector3 pos_local_m;
     Real duration_s; // TODO: use it
     Real max_duration_s; // TODO: terminate movement to this point if exceeded
     Real switch_dist_m;
 
-    GoalPoint( Vector3f const& pos_local_m, Real duration_s, Real switch_dist_mm )
+    GoalPoint( Vector3 const& pos_local_m, Real duration_s, Real switch_dist_mm )
       : pos_local_m   ( pos_local_m )
       , duration_s    ( duration_s )
       , switch_dist_m ( switch_dist_mm / MILLIMETERS_IN_METER )
@@ -29,7 +29,7 @@ private:
   };
 
 private:
-  Vector3f leg_origin_world_mm;
+  Vector3 leg_origin_world_mm;
 
   Gim6010 motor0; // abduction
   Gim6010 motor1; // hip
@@ -55,7 +55,7 @@ public:
       , Real motor1_angle_addon_deg
       , Real motor2_angle_addon_deg
       , Real motor3_angle_addon_deg
-      , Vector3f const& leg_origin_world_mm
+      , Vector3 const& leg_origin_world_mm
       );
 
   void init();
@@ -68,9 +68,9 @@ public:
   Gim6010 const& hip       () const { return motor1; }
   Gim6010 const& knee      () const { return motor2; }
 
-  Vector3f const& legOriginWorldMm() const { return leg_origin_world_mm; }
+  Vector3 const& legOriginWorldMm() const { return leg_origin_world_mm; }
 
-  bool moveFootTo( Vector3f const& target_local_pos_m ); // returns false, if can NOT move
+  bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move
   bool waitForAllMotorsTargetAngle();
 
   // Gently moves each joint to both mechanical stops, measures the achievable range in the CURRENT reference frame (zero remains unchanged),
