@@ -63,9 +63,9 @@ void RobotDog_Leg::init()
 }
 
 // --------------------------------------------------------------------
-JointAngles RobotDog_Leg::actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_rad, Real a2_rad )
+phys::JointAngles RobotDog_Leg::actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_rad, Real a2_rad )
 {
-  JointAngles q;
+  phys::JointAngles q;
 
   q.q0 = a0_rad;
   q.q1 = a1_rad;
@@ -74,11 +74,11 @@ JointAngles RobotDog_Leg::actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_r
   return q;
 }
 
-void RobotDog_Leg::setAllMotorsAnglesRad( JointAngles const& q )
+void RobotDog_Leg::setAllMotorsAnglesRad( phys::JointAngles const& q )
 {
-  MyAssert( inRange( q.q0, MIN_POS0, MAX_POS0 ) );
-  MyAssert( inRange( q.q1, MIN_POS1, MAX_POS1 ) );
-  MyAssert( inRange( q.q2, MIN_POS2, MAX_POS2 ) );
+  ZgAssert( inRange( q.q0, MIN_POS0, MAX_POS0 ) );
+  ZgAssert( inRange( q.q1, MIN_POS1, MAX_POS1 ) );
+  ZgAssert( inRange( q.q2, MIN_POS2, MAX_POS2 ) );
 
   const Real a0 = q.q0;
   const Real a1 = q.q1;

@@ -39,9 +39,9 @@ bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns fa
   const Real a0 = motor0.motorTurnsToJointRad( m0.encoder.pos );
   const Real a1 = motor1.motorTurnsToJointRad( m1.encoder.pos );
   const Real a2 = motor2.motorTurnsToJointRad( m2.encoder.pos );
-  JointAngles preferred_q = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
+  phys::JointAngles preferred_q = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
 
-  JointAngles q;
+  phys::JointAngles q;
   if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, q ) )
   {
     logErr( "inverse kinematics failed.  prev_goal_point_idx %d  target_pos (%5.1f, %5.1f, %5.1f)"
@@ -141,7 +141,7 @@ void RobotDog_Leg::processGoalPoints()
   const Real a0 = motor0.curPosRad( false );
   const Real a1 = motor1.curPosRad( false );
   const Real a2 = motor2.curPosRad( false );
-  JointAngles ja = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
+  phys::JointAngles ja = actuatorAnglesToJointAnglesRad( a0, a1, a2 );
 
   Vector3 current_local_m = leg_kinematics.forward( ja );
 

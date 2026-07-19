@@ -59,9 +59,9 @@ private:
 public:
   SimpleJumpController( RobotDog_Leg& leg );
 
-  bool startSimpleJump( SimpleJumpParams const& params );
+  bool startSimpleJump( SimpleJumpParams const& params, double time );
 
-  bool updateSimpleJump();
+  bool updateSimpleJump( double time );
   void abortSimpleJump();
 
   bool isSimpleJumpActive() const;

@@ -2,7 +2,7 @@
 #include <zygo/math/common/scalar.h>
 #include <zygo/math/common/angle.h>
 #include <math.h>
-//#include <zygo/physics/phys_consts.h>
+#include <zygo/physics/phys_consts.h>
 
 
 const Real LEG_KINEMATICS_EPSILON = 1e-6f;
@@ -17,7 +17,7 @@ const Real KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
 const Real POSITION_ERROR_EPSILON = 0.0005f;
 
 
-LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, JointLimits const& lim0, JointLimits const& lim1, JointLimits const& lim2 )
+LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, phys::JointLimits const& lim0, phys::JointLimits const& lim1, phys::JointLimits const& lim2 )
   : hip_offset  ( hip_offset_mm / MILLIMETERS_IN_METER )
   , thigh_len   ( thigh_len_mm  / MILLIMETERS_IN_METER )
   , shin_len    ( shin_len_mm   / MILLIMETERS_IN_METER )
@@ -28,7 +28,7 @@ LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, R
 {
 }
 
-Vector3 LegKinematics::forward( JointAngles const& q ) const
+Vector3 LegKinematics::forward( phys::JointAngles const& q ) const
 {
   Real q0 = -q.q0;
   Real q1 =  q.q1;
@@ -55,7 +55,7 @@ Vector3 LegKinematics::forward( JointAngles const& q ) const
 }
 
 /*
-static Real angleDist2( JointAngles const& a, JointAngles const& b )
+static Real angleDist2( phys::JointAngles const& a, phys::JointAngles const& b )
 {
   Real d0 = angleDistance( a.q0, b.q0 );
   Real d1 = angleDistance( a.q1, b.q1 );
@@ -65,7 +65,7 @@ static Real angleDist2( JointAngles const& a, JointAngles const& b )
 }
 */
 
-Real LegKinematics::actuatorMoveDistance( JointAngles const& a, JointAngles const& b )
+Real LegKinematics::actuatorMoveDistance( phys::JointAngles const& a, phys::JointAngles const& b )
 {
   Real d0 = angleDistance( a.q0, b.q0 );
   Real d1 = angleDistance( a.q1, b.q1 );
@@ -99,16 +99,16 @@ bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate 
   return candidate.move_distance < current_best.move_distance;
 };
 
-bool LegKinematics::inverseSimple( Vector3 const& foot, JointAngles& out_q ) const
+bool LegKinematics::inverseSimple( Vector3 const& foot, phys::JointAngles& out_q ) const
 {
-  JointAngles preferred;
+  phys::JointAngles preferred;
   return inverse( foot, preferred, out_q );
 }
 
 bool LegKinematics::inverse(
   Vector3 const& foot,
-  JointAngles const& preferred_q,
-  JointAngles& out_q,
+  phys::JointAngles const& preferred_q,
+  phys::JointAngles& out_q,
   bool use_closest_reachable
 ) const
 {
@@ -161,7 +161,7 @@ bool LegKinematics::inverse(
 
     for ( int k = 0; k < sol_count; ++k )
     {
-      JointAngles raw_q;
+      phys::JointAngles raw_q;
       raw_q.q0 = q0_internal;
       raw_q.q1 = sols[k].q1;
       raw_q.q2 = sols[k].q2;
@@ -277,7 +277,7 @@ int LegKinematics::solvePlanarIK_BothBranches(
   return count;
 }
 
-bool LegKinematics::isInsideLimits( JointAngles const& q ) const
+bool LegKinematics::isInsideLimits( phys::JointAngles const& q ) const
 {
   return
     lim0.insideLimits( q.q0 ) &&
@@ -285,7 +285,7 @@ bool LegKinematics::isInsideLimits( JointAngles const& q ) const
     lim2.insideLimits( q.q2 );
 }
 
-Real LegKinematics::calcAnglesError( JointAngles const& q ) const
+Real LegKinematics::calcAnglesError( phys::JointAngles const& q ) const
 {
   return
     lim0.angleError( q.q0 ) +
@@ -293,7 +293,7 @@ Real LegKinematics::calcAnglesError( JointAngles const& q ) const
     lim2.angleError( q.q2 );
 }
 
-void LegKinematics::clampToLimits( JointAngles& q ) const
+void LegKinematics::clampToLimits( phys::JointAngles& q ) const
 {
   toRange( q.q0, lim0.min_angle_rad, lim0.max_angle_rad );
   toRange( q.q1, lim1.min_angle_rad, lim1.max_angle_rad );

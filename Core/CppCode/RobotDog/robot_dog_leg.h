@@ -40,9 +40,9 @@ private:
   Gim6010 motor1; // hip
   Gim6010 motor2; // knee
 
-  JointLimits lim0; // for motor0
-  JointLimits lim1;
-  JointLimits lim2;
+  phys::JointLimits lim0; // for motor0
+  phys::JointLimits lim1;
+  phys::JointLimits lim2;
 
   //
   LegKinematics leg_kinematics;
@@ -89,8 +89,8 @@ public:
   void processGoalPoints();
 
 private:
-  void setAllMotorsAnglesRad( JointAngles const& q );
-  static JointAngles actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_rad, Real a2_rad );
+  void setAllMotorsAnglesRad( phys::JointAngles const& q );
+  static phys::JointAngles actuatorAnglesToJointAnglesRad( Real a0_rad, Real a1_rad, Real a2_rad );
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );

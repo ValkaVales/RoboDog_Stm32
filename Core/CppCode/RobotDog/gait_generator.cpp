@@ -1,4 +1,5 @@
 #include "gait_generator.h"
+#include <zygo/core/assert.h>
 #include <zygo/math/common/scalar.h>
 #include <Dbg/dbg.h>
 #include <math.h>
@@ -233,18 +234,18 @@ GaitParams GaitGenerator::blendGaitParams(
 }
 
 
-Real GaitGenerator::getTransitionBlendK( Real global_time ) const
+Real GaitGenerator::getTransitionBlendK( double global_time ) const
 {
   if ( !switch_active )
     return REAL_ONE;
 
-  Real t = ( global_time - switch_start_time ) / switch_duration;
+  Real t = Real((global_time - switch_start_time) / switch_duration);
   to01range( t );
 
   return smooth01( t );
 }
 
-GaitParams GaitGenerator::getCurrentGeomParams( Real global_time ) const
+GaitParams GaitGenerator::getCurrentGeomParams( double global_time ) const
 {
   if ( !switch_active )
     return params;
@@ -268,7 +269,7 @@ void GaitGenerator::setGaitTypeHard( DogGaitType type )
 }
 
 
-void GaitGenerator::setGaitTypeSmooth( DogGaitType new_type, Real global_time )
+void GaitGenerator::setGaitTypeSmooth( DogGaitType new_type, double global_time )
 {
   if ( params.gait_type == new_type )
     return;
@@ -319,7 +320,7 @@ void GaitGenerator::setGaitTypeSmooth( DogGaitType new_type, Real global_time )
 
 // "Fading": Here, phase_addon gradually fades to zero.
 // This means that after the transition, the gait doesn't remain in a "distorted" phasing forever, but smoothly transitions to normal TROT, WALK, GALLOP, and so on.
-Real GaitGenerator::getCurrentPhaseAddon( DogLegId leg_id, Real global_time ) const
+Real GaitGenerator::getCurrentPhaseAddon( DogLegId leg_id, double global_time ) const
 {
   if ( !switch_active )
     return REAL_ZERO;
@@ -434,15 +435,15 @@ Real GaitGenerator::getPhaseOffset( DogGaitType gait_type, DogLegId leg_id )
 }
 
 
-Real GaitGenerator::calcPhase( GaitParams const& p, DogLegId leg_id, Real global_time, Real phase_addon )
+Real GaitGenerator::calcPhase( GaitParams const& p, DogLegId leg_id, double global_time, Real phase_addon )
 {
-  Real base_phase = global_time / p.period;
+  Real base_phase = Real(global_time / p.period);
   return fractionalPart( base_phase + getPhaseOffset( p.gait_type, leg_id ) + phase_addon );
 }
 
 GaitPhaseInfo GaitGenerator::decodePhase( GaitParams const& p, Real phase )
 {
-  MyAssert( p.duty_factor >= 0.01f && p.duty_factor <= 0.99f );
+  ZgAssert( p.duty_factor >= 0.01f && p.duty_factor <= 0.99f );
 
   GaitPhaseInfo info;
 
@@ -564,7 +565,7 @@ Real GaitGenerator::swaySwingWeight( Real lp )
   return REAL_ONE;
 }
 
-Vector3 GaitGenerator::getBodyShift( Real global_time, GaitCommand const& cmd ) const
+Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd ) const
 {
   GaitParams geom = getCurrentGeomParams( global_time );
 
@@ -650,7 +651,7 @@ Vector3 GaitGenerator::getBodyShift( Real global_time, GaitCommand const& cmd ) 
 
 
 // --------------------------------------------------------------------------------------------------
-Vector3 GaitGenerator::getFootTarget( DogLegId leg_id, Real global_time, GaitCommand const& cmd ) const
+Vector3 GaitGenerator::getFootTarget( DogLegId leg_id, double global_time, GaitCommand const& cmd ) const
 {
   GaitParams geom_params = getCurrentGeomParams( global_time );
   Real phase_addon = getCurrentPhaseAddon( leg_id, global_time );
@@ -713,7 +714,7 @@ Vector3 GaitGenerator::evalFootTargetByPhaseInfo( GaitParams const& p,  DogLegId
   return evalStance( p, leg_id, phase_info.local_phase, cmd );
 }
 
-Vector3 GaitGenerator::evalFootTarget( GaitParams const& p, DogLegId leg_id, Real global_time, Real phase_addon, GaitCommand const& cmd )
+Vector3 GaitGenerator::evalFootTarget( GaitParams const& p, DogLegId leg_id, double global_time, Real phase_addon, GaitCommand const& cmd )
 {
   Real phase = calcPhase( p, leg_id, global_time, phase_addon );
 

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <zygo/core/types.h>
+
+using namespace zygo;
+
 
 const Real MOTOR0_MAX_VELOCITY_DEG_S = 280.0f;
 const Real MOTOR1_MAX_VELOCITY_DEG_S = 320.0f; // 120 - nominal, 420 - maximum (with max voltage, without load)

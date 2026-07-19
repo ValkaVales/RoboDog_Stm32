@@ -23,7 +23,7 @@ SimpleJumpController::SimpleJumpController( RobotDog_Leg& leg )
 {
 }
 
-bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
+bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, double time )
 {
   // We do not launch next jump while the previous one is still in progress.
   if ( isSimpleJumpActive() )
@@ -58,7 +58,8 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params )
   //
   // Important: moveFootTo() would already send a command to the motor here, so we don't call it separately now.
   // The accessibility of the point will be checked during the first updateSimpleJump().
-  startSimpleJumpPhase( SimpleJumpPhase::CROUCH, crouch_pos, HAL_GetTick() );
+  u32 now_ms = (u32)(time * 1000);
+  startSimpleJumpPhase( SimpleJumpPhase::CROUCH, crouch_pos, now_ms );
   return true;
 }
 
@@ -136,12 +137,13 @@ bool SimpleJumpController::updateSimpleJumpSegment(
 }
 
 
-bool SimpleJumpController::updateSimpleJump()
+bool SimpleJumpController::updateSimpleJump( double time )
 {
   //if ( isSimpleJumpActive() )
   //  logg( "updateSimpleJump()  phase %d", simple_jump_phase );
 
-  u32 now_ms = HAL_GetTick();
+  //u32 now_ms = HAL_GetTick();
+  u32 now_ms = (u32)(time * 1000);
 
   Vector3 stand_pos = simple_jump_params.stand_pos;
 

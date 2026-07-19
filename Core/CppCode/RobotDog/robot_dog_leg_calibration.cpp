@@ -11,7 +11,7 @@ static bool calibrateOneJoint(
     Gim6010& motor,
     HomingConfig const& cfg,
     Real margin_deg,
-    JointLimits& out_lim )
+    phys::JointLimits& out_lim )
 {
   float min_stop_deg = 0.0f;
   float max_stop_deg = 0.0f;
@@ -38,7 +38,7 @@ static bool calibrateOneJoint(
     return false;
   }
 
-  out_lim = JointLimits( lo, hi );
+  out_lim = phys::JointLimits( lo, hi );
   logg( "joint range:  stops [%0.2f .. %0.2f]  ->  limits [%0.2f .. %0.2f] deg", min_stop_deg, max_stop_deg, lo, hi );
   return true;
 }
@@ -72,9 +72,9 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
   cfg2.stall_current_A          =   0.8f;                // ~75-80% от push_current_A
   cfg2.max_travel_deg           = 320.0f;
 
-  JointLimits new_lim0 = lim0;
-  JointLimits new_lim1 = lim1;
-  JointLimits new_lim2 = lim2;
+  phys::JointLimits new_lim0 = lim0;
+  phys::JointLimits new_lim1 = lim1;
+  phys::JointLimits new_lim2 = lim2;
 
   bool ok = true;
   ok = calibrateOneJoint( motor0, cfg0, margin_deg, new_lim0 ) && ok;

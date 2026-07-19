@@ -44,25 +44,25 @@ void RobotDog::init()
   //HAL_Delay( 3000 );
 }
 
-Real RobotDog::myGlobalTime() // in seconds
+double RobotDog::myGlobalTime() // in seconds
 {
   static const u32 start_tick = HAL_GetTick();
 
   const u32 elapsed_ms = HAL_GetTick() - start_tick;
 
-  return static_cast<Real>(elapsed_ms) * 0.001f;
+  return static_cast<double>(elapsed_ms) * 0.001f;
 }
 
 void RobotDog::setGaitType( DogGaitType type )
 {
-  Real time = myGlobalTime();
+  double time = myGlobalTime();
 
   gait.setGaitTypeSmooth( type, time );
 }
 
 void RobotDog::updateController()
 {
-  Real time = myGlobalTime();
+  double time = myGlobalTime();
   //logg( "RobotDog::updateController()  time %0.2f", time );
 
   GaitCommand cmd; // TODO
@@ -76,7 +76,7 @@ void RobotDog::updateController()
     leg_fl.processGoalPoints(); // only one leg moving
     break;
   case RobotMovingMode::SIMPLE_JUMPING:
-    simple_jump_controller.updateSimpleJump();
+    simple_jump_controller.updateSimpleJump( time );
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
@@ -112,7 +112,9 @@ void RobotDog::initSimpleJump()
   jump.land_duration_ms     = 350;
   jump.recover_duration_ms  = 600;
 
-  if ( !simple_jump_controller.startSimpleJump( jump ) )
+  double time = myGlobalTime();
+
+  if ( !simple_jump_controller.startSimpleJump( jump, time ) )
     logErr( "startSimpleJump() FAILED" );
 }
 

@@ -78,31 +78,31 @@ private:
   std::array<Vector3, 4> stance_hold_pos;
   mutable std::array<bool, 4> stance_hold_active;
 
-  Real switch_start_time = 0.0;
-  Real switch_duration   = 0.35;
+  double switch_start_time = 0.0;
+  double switch_duration   = 0.35;
   bool   switch_active     = false;
 
 public:
   GaitGenerator( DogGaitType type );
 
   void setGaitTypeHard  ( DogGaitType type );
-  void setGaitTypeSmooth( DogGaitType type, Real global_time );
+  void setGaitTypeSmooth( DogGaitType type, double global_time );
 
-  Vector3 getFootTarget( DogLegId leg_id, Real global_time, GaitCommand const& cmd ) const;
+  Vector3 getFootTarget( DogLegId leg_id, double global_time, GaitCommand const& cmd ) const;
 
 private:
   static GaitParams makeGaitParams( DogGaitType type );
   static GaitParams blendGaitParams( GaitParams const& a, GaitParams const& b, Real t );
 
-  GaitParams getCurrentGeomParams( Real global_time ) const;
-  Real getTransitionBlendK( Real global_time ) const;
+  GaitParams getCurrentGeomParams( double global_time ) const;
+  Real getTransitionBlendK( double global_time ) const;
 
   static Real getPhaseOffset( DogGaitType gait_type, DogLegId leg_id );
-  static Real calcPhase( GaitParams const& p, DogLegId leg_id, Real global_time, Real phase_addon );
+  static Real calcPhase( GaitParams const& p, DogLegId leg_id, double global_time, Real phase_addon );
   static GaitPhaseInfo decodePhase( GaitParams const& p, Real phase );
   static Real encodePhase( GaitParams const& p, GaitPhaseInfo const& info );
 
-  Real getCurrentPhaseAddon( DogLegId leg_id, Real global_time ) const;
+  Real getCurrentPhaseAddon( DogLegId leg_id, double global_time ) const;
 
   //
   static Vector3 getNeutralFootPos( GaitParams const& p, DogLegId leg_id );
@@ -110,7 +110,7 @@ private:
   static Vector3 evalStance( GaitParams const& p, DogLegId leg_id, Real local_phase, GaitCommand const& cmd );
   static Vector3 evalSwing ( GaitParams const& p, DogLegId leg_id, Real local_phase, GaitCommand const& cmd );
 
-  static Vector3 evalFootTarget            ( GaitParams const& p, DogLegId leg_id, Real global_time, Real phase_addon, GaitCommand const& cmd );
+  static Vector3 evalFootTarget            ( GaitParams const& p, DogLegId leg_id, double global_time, Real phase_addon, GaitCommand const& cmd );
   static Vector3 evalFootTargetByPhaseInfo ( GaitParams const& p, DogLegId leg_id, GaitPhaseInfo const& phase_info, GaitCommand const& cmd );
 
   Vector3 applyStanceHold( DogLegId leg_id, GaitPhaseInfo const& phase_info, Vector3 const& raw_target, GaitCommand const& cmd ) const;
@@ -124,6 +124,6 @@ private:
   static Real skewedBump01( Real t, Real peak_pos );
 
 private:
-  Vector3 getBodyShift( Real global_time, GaitCommand const& cmd ) const;
+  Vector3 getBodyShift( double global_time, GaitCommand const& cmd ) const;
   static Real swaySwingWeight( Real local_phase );
 };
