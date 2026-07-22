@@ -70,7 +70,13 @@ void App::makeRobotDog()
   setup.leg_rl.can = &can_motors_backward;  setup.leg_rl.enabled = false;
   setup.leg_rr.can = &can_motors_backward;  setup.leg_rr.enabled = false;
 
-  robot = new RobotDog( setup, robot_dog_config, RobotMovingMode::PHASE_BASED_PARAMETRIC );
+  robot = new RobotDog(
+      setup,
+      robot_dog_config,
+      //RobotMovingMode::PHASE_BASED_PARAMETRIC
+      //RobotMovingMode::GOAL_POINTS
+      RobotMovingMode::SIMPLE_JUMPING
+      );
 
   three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );
 }
