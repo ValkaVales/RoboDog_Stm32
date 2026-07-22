@@ -17,7 +17,9 @@ enum class DogGaitType
   WALK3,
   WALK4,
   TROT,
-  GALLOP
+  GALLOP,
+
+  CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
 
 enum class DogLegId
@@ -41,28 +43,30 @@ struct GaitPhaseInfo
   Real local_phase; // 0..1 inside stance or swing
 };
 
+// All tunables of a single gait. makeGaitParams() returns the built-in presets;
+// any field can be tweaked and fed back via setParamsSmooth().
 struct GaitParams
 {
-  DogGaitType gait_type;
+  DogGaitType gait_type = DogGaitType::CUSTOM;
 
-  Real period;        // full step period, sec
-  Real duty_factor;   // fraction of time in stance, for example 0.75 walk, 0.5 trot
+  Real period      = 3.0f;  // full step period, sec
+  Real duty_factor = 0.75f; // fraction of time in stance, for example 0.75 walk, 0.5 trot
+  
+  Real swing_peak_pos           = 0.75f; // 0.5 = mid-step, 0.65..0.75 = maximum shifted forward
+  Real swing_front_arrive_phase = 0.8f;  // when in time the foot has already reached x_front
 
-  Real swing_peak_pos; // 0.5 = mid-step, 0.65..0.75 = maximum shifted forward
-  Real swing_front_arrive_phase; // when in time the foot had already reached x_front
+  Real step_height   = 0.07f; // m
+  Real step_length_x = 0.0f;  // m
+  Real step_length_y = 0.0f;  // m
 
-  Real step_height;   // m
-  Real step_length_x; // m
-  Real step_length_y; // m
+  Real body_height    = 0.28f; // m, nominal height of the foot relative to the leg pivot
+  Real lateral_offset = 0.0f;  // m, basic lateral foot shift
 
-  Real body_height;   // m, nominal height of the foot relative to the leg pivot
-  Real lateral_offset;// m, basic lateral foot shift
-
-  Real neutral_x;     // m, base point of the foot forward/backward
-  Real neutral_y;     // m, base point of the foot to the side
-
-  Real lateral_sway_amp;      // m, amplitude of the lateral body shift
-  Real longitudinal_sway_amp; // м, amplitude of the longitudinal body shift
+  Real neutral_x = 0.0f; // m, base point of the foot forward/backward
+  Real neutral_y = 0.0f; // m, base point of the foot to the side
+  
+  Real lateral_sway_amp      = 0.0f; // m, amplitude of the lateral body shift
+  Real longitudinal_sway_amp = 0.0f; // m, amplitude of the longitudinal body shift
 };
 
 
@@ -85,13 +89,26 @@ private:
 public:
   GaitGenerator( DogGaitType type );
 
+  // Built-in presets. Take one, tweak fields, feed back via setParams*().
+  static GaitParams makeGaitParams( DogGaitType type );
+
+  // Gait selection by preset
   void setGaitTypeHard  ( DogGaitType type );
   void setGaitTypeSmooth( DogGaitType type, double global_time );
+
+  // Direct parameter control (live tuning of any GaitParams field)
+  void setParamsHard  ( GaitParams const& new_params );
+  void setParamsSmooth( GaitParams const& new_params, double global_time );
+
+  // Target params (the ones we are transitioning TO)
+  GaitParams const& targetParams() const { return params; }
+
+  // Actual blended params at the given moment (equals targetParams() outside transitions)
+  GaitParams currentParams( double global_time ) const { return getCurrentGeomParams( global_time ); }
 
   Vector3 getFootTarget( DogLegId leg_id, double global_time, GaitCommand const& cmd ) const;
 
 private:
-  static GaitParams makeGaitParams( DogGaitType type );
   static GaitParams blendGaitParams( GaitParams const& a, GaitParams const& b, Real t );
 
   GaitParams getCurrentGeomParams( double global_time ) const;
@@ -120,7 +137,6 @@ private:
   static Real smooth01( Real t );
   static Real swingXProgress01( Real t, Real arrive_phase );
 
-  static Real parabola01( Real t );
   static Real skewedBump01( Real t, Real peak_pos );
 
 private:

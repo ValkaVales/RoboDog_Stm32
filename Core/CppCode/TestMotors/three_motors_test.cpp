@@ -1,7 +1,6 @@
 #include "three_motors_test.h"
 #include <Dbg/dbg.h>
 #include <zygo/math/common/scalar.h>
-#include "RobotDog/motors_consts.h"
 
 
 ThreeMotorsTest::ThreeMotorsTest(
@@ -9,12 +8,17 @@ ThreeMotorsTest::ThreeMotorsTest(
     , int motor1_node_id
     , int motor2_node_id
     , int motor3_node_id
+    , RobotDogConfig const& config
   )
   : can_motors ( can_motors )
 
-  , motor0( can_motors, motor1_node_id, MOTOR0_MAX_VELOCITY_DEG_S, MOTOR0_MAX_OUTPUT_TORQUE_NM, 9.0f,  15.0f )        // abduction
-  , motor1( can_motors, motor2_node_id, MOTOR1_MAX_VELOCITY_DEG_S, MOTOR1_MAX_OUTPUT_TORQUE_NM, 8.0f,  83.0f, true )        // hip
-  , motor2( can_motors, motor3_node_id, MOTOR2_MAX_VELOCITY_DEG_S, MOTOR2_MAX_OUTPUT_TORQUE_NM, 8.0f, 119.0f )  // knee
+  , cfg0 ( config.abduction )
+  , cfg1 ( config.hip )
+  , cfg2 ( config.knee )
+
+  , motor0( can_motors, motor1_node_id, cfg0.max_velocity_deg_s, cfg0.max_torque_nm, 9.0f,  15.0f )        // abduction
+  , motor1( can_motors, motor2_node_id, cfg1.max_velocity_deg_s, cfg1.max_torque_nm, 8.0f,  83.0f, true )        // hip
+  , motor2( can_motors, motor3_node_id, cfg2.max_velocity_deg_s, cfg2.max_torque_nm, 8.0f, 119.0f )  // knee
 {
 }
 

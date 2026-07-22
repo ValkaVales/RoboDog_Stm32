@@ -10,7 +10,8 @@ extern "C" {
 void initApp(
     SPI_HandleTypeDef  * hspi_lcd,
     SPI_HandleTypeDef  * hspi_mt6701,
-    FDCAN_HandleTypeDef * hfdcan_motors,
+    FDCAN_HandleTypeDef * hfdcan_motors_forward,
+    FDCAN_HandleTypeDef * hfdcan_motors_backward,
     UART_HandleTypeDef * dbg_huart
   );
 

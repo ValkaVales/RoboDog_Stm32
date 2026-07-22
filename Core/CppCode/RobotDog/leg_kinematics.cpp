@@ -8,19 +8,39 @@
 const Real LEG_KINEMATICS_EPSILON = 1e-6f;
 
 // An alternative branch is selected only if it saves at least 30 degrees of total drive movement
-const Real KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 60.0f );
+//const Real KNEE_FORWARD_MOVE_ADVANTAGE = DEG2RAD( 60.0f );
 
 // For an unreachable point, an alternative branch can win if, after limiting the angles, it brings the foot at least 10 mm closer
-const Real KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
+//const Real KNEE_FORWARD_POSITION_ADVANTAGE = 0.010f;
 
 // Differences less than 0.5 mm are considered numerical noise
-const Real POSITION_ERROR_EPSILON = 0.0005f;
+//const Real POSITION_ERROR_EPSILON = 0.0005f;
 
 
-LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, phys::JointLimits const& lim0, phys::JointLimits const& lim1, phys::JointLimits const& lim2 )
-  : hip_offset  ( hip_offset_mm / MILLIMETERS_IN_METER )
-  , thigh_len   ( thigh_len_mm  / MILLIMETERS_IN_METER )
-  , shin_len    ( shin_len_mm   / MILLIMETERS_IN_METER )
+LegKinematicsConfig::LegKinematicsConfig()
+  : hip_offset_mm ( 0.0f, 0.0f, -60.0f )
+  , thigh_len_mm  ( 159.0f )
+  , shin_len_mm   ( 151.0f )
+
+  , preferred_knee ( KneeBend::BACKWARD )
+
+  , branch_move_advantage_deg     ( 60.0f )
+  , branch_position_advantage_mm  ( 10.0f )
+  , position_error_epsilon_mm     ( 0.5f )
+{
+}
+
+
+LegKinematics::LegKinematics( LegKinematicsConfig const& config, phys::JointLimits const& lim0, phys::JointLimits const& lim1, phys::JointLimits const& lim2 )
+  : config ( config )
+
+  , hip_offset  ( config.hip_offset_mm / MILLIMETERS_IN_METER )
+  , thigh_len   ( config.thigh_len_mm  / MILLIMETERS_IN_METER )
+  , shin_len    ( config.shin_len_mm   / MILLIMETERS_IN_METER )
+
+  , branch_move_advantage_rad   ( DEG2RAD( config.branch_move_advantage_deg ) )
+  , branch_position_advantage_m ( config.branch_position_advantage_mm / MILLIMETERS_IN_METER )
+  , position_error_epsilon_m    ( config.position_error_epsilon_mm    / MILLIMETERS_IN_METER )
 
   , lim0 ( lim0 )
   , lim1 ( lim1 )
@@ -28,42 +48,75 @@ LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, R
 {
 }
 
-Vector3 LegKinematics::forward( phys::JointAngles const& q ) const
+static LegKinematicsConfig makeConfigFromGeometry( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm )
 {
-  Real q0 = -q.q0;
-  Real q1 =  q.q1;
-  Real q2 =  q.q2;
+  LegKinematicsConfig c;
+  c.hip_offset_mm = hip_offset_mm;
+  c.thigh_len_mm  = thigh_len_mm;
+  c.shin_len_mm   = shin_len_mm;
+  return c;
+}
 
+LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm, phys::JointLimits const& lim0, phys::JointLimits const& lim1, phys::JointLimits const& lim2 )
+  : LegKinematics( makeConfigFromGeometry( hip_offset_mm, thigh_len_mm, shin_len_mm ), lim0, lim1, lim2 )
+{
+}
+
+
+// ------------------------------------------------------------------------------------------------- model <-> motor
+
+phys::JointAngles LegKinematics::motorFromModel( phys::JointAngles const& model_q ) const
+{
+  LegAxisSigns const& s = config.axis_signs;
+
+  phys::JointAngles q;
+  q.q0 = s.q0 * model_q.q0;
+  q.q1 = s.q1 * model_q.q1;
+  q.q2 = s.q2 * model_q.q2;
+  return q;
+}
+
+phys::JointAngles LegKinematics::modelFromMotor( phys::JointAngles const& motor_q ) const
+{
+  // signs are +-1, so the inverse conversion is the same multiply
+  return motorFromModel( motor_q );
+}
+
+// ------------------------------------------------------------------------------------------------- forward
+
+Vector3 LegKinematics::modelForward( phys::JointAngles const& q ) const
+{
   Real L2 = thigh_len;
   Real L3 = shin_len;
 
-  Real x_plane = L2 * std::sin(q1) + L3 * std::sin(q1 + q2);
-  Real z_plane = L2 * std::cos(q1) + L3 * std::cos(q1 + q2);
+  // planar chain in the thigh plane
+  Real x_plane = L2 * std::sin( q.q1 ) + L3 * std::sin( q.q1 + q.q2 );
+  Real z_plane = L2 * std::cos( q.q1 ) + L3 * std::cos( q.q1 + q.q2 );
 
   Real px = hip_offset.x + x_plane;
   Real py = hip_offset.y;
   Real pz = hip_offset.z - z_plane;
 
-  Real sin0 = std::sin( q0 );
-  Real cos0 = std::cos( q0 );
+  // abduction: [y z]^T = R(-q0) * [py pz]^T — the exact relation inverse() solves for q0
+  Real sin0 = std::sin( q.q0 );
+  Real cos0 = std::cos( q.q0 );
 
   return Vector3(
     px,
-    sin0 * pz + cos0 * py,
-    cos0 * pz - sin0 * py
+    cos0 * py - sin0 * pz,
+    sin0 * py + cos0 * pz
     );
+    //sin0 * pz + cos0 * py,
+    //cos0 * pz - sin0 * py
 }
 
-/*
-static Real angleDist2( phys::JointAngles const& a, phys::JointAngles const& b )
+Vector3 LegKinematics::forward( phys::JointAngles const& motor_q ) const
 {
-  Real d0 = angleDistance( a.q0, b.q0 );
-  Real d1 = angleDistance( a.q1, b.q1 );
-  Real d2 = angleDistance( a.q2, b.q2 );
-
-  return sqr( d0 ) + sqr( d1 ) + sqr( d2 );
+  return modelForward( modelFromMotor( motor_q ) );
 }
-*/
+
+
+// ------------------------------------------------------------------------------------------------- inverse
 
 Real LegKinematics::actuatorMoveDistance( phys::JointAngles const& a, phys::JointAngles const& b )
 {
@@ -72,12 +125,13 @@ Real LegKinematics::actuatorMoveDistance( phys::JointAngles const& a, phys::Join
 
   // The third motor is controlled by angle q1 + q2
   Real d2 = angleDistance( a.q1 + a.q2, b.q1 + b.q2 );
+  //Real d2 = angleDistance( a.q2, b.q2 );
 
-  return sqrtf( sqr(d0) + sqr(d1) + sqr(d2) );
+  return std::sqrt( sqr(d0) + sqr(d1) + sqr(d2) );
 }
 
 
-bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best )
+bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best ) const
 {
   if ( !current_best.valid )
     return true;
@@ -88,16 +142,16 @@ bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate 
 
   // For approximate solutions, we first minimize the foot position error
   if ( !candidate.exactly_reachable )
-  {
+{
     Real error_difference = candidate.position_error - current_best.position_error;
 
-    if ( fabsf( error_difference ) > POSITION_ERROR_EPSILON )
-      return error_difference < 0.0f;
+    if ( std::fabs( error_difference ) > position_error_epsilon_m )
+      return error_difference < REAL_ZERO;
   }
 
   // If the accuracy is the same, we select a smaller drive displacement
   return candidate.move_distance < current_best.move_distance;
-};
+}
 
 bool LegKinematics::inverseSimple( Vector3 const& foot, phys::JointAngles& out_q ) const
 {
@@ -114,7 +168,7 @@ bool LegKinematics::inverse(
 {
   const bool only_reachable_solutions = !use_closest_reachable;
 
-  // [0] — q2a, knee back
+  // [0] — q2a, knee backward
   // [1] — q2b, knee forward
   Candidate best_branch[2];
 
@@ -122,13 +176,13 @@ bool LegKinematics::inverse(
   Real x_plane = foot.x - hip_offset.x;
 
   // In the YZ plane the following are known:
-  //    y =  cos(q0i)*hip_offset.y + sin(q0i)*pz
+  //    y = cos(q0i)*hip_offset.y + sin(q0i)*pz
   //    z = -sin(q0i)*hip_offset.y + cos(q0i)*pz
   //
   // => length is preserved:
   //    y^2 + z^2 = hip_offset.y^2 + pz^2
   Real yz2 = sqr( foot.y ) + sqr( foot.z );
-  Real py = hip_offset.y;
+  Real py  = hip_offset.y;
   Real pz2 = yz2 - sqr( py );
 
   if ( pz2 < -LEG_KINEMATICS_EPSILON )
@@ -136,7 +190,7 @@ bool LegKinematics::inverse(
 
   applyMin( pz2, REAL_ZERO );
 
-  Real pz_abs = sqrtf( pz2 );
+  Real pz_abs = std::sqrt( pz2 );
 
   // Try both branches of pz: + and -
   Real pz_candidates[2] = { +pz_abs, -pz_abs };
@@ -146,10 +200,10 @@ bool LegKinematics::inverse(
   {
     Real pz = pz_candidates[i];
 
-    // Find the inner q0i from:   [y z]^T = R(-q0i) * [py pz]^T
-    Real ang_world = atan2f( foot.y, foot.z );
-    Real ang_local = atan2f( py, pz );
-    Real q0_internal = normalizeAnglePi( ang_local - ang_world );
+    // Find the model q0 from:   [y z]^T = R(-q0) * [py pz]^T
+    Real ang_world = std::atan2( foot.y, foot.z );
+    Real ang_local = std::atan2( py, pz );
+    Real q0_model  = normalizeAnglePi( ang_local - ang_world );
 
     // Recover z_plane from pz
     Real z_plane = hip_offset.z - pz;
@@ -161,10 +215,9 @@ bool LegKinematics::inverse(
 
     for ( int k = 0; k < sol_count; ++k )
     {
-      phys::JointAngles raw_q;
-      raw_q.q0 = q0_internal;
-      raw_q.q1 = sols[k].q1;
-      raw_q.q2 = sols[k].q2;
+      // The solver works in the model frame; motors live in the motor frame.
+      // This conversion is the ONLY place where the axis signs are applied.
+      phys::JointAngles raw_q = motorFromModel( phys::JointAngles::fromRad( q0_model, sols[k].q1, sols[k].q2 ) );
 
       bool exactly_reachable = isInsideLimits( raw_q );
       if ( only_reachable_solutions && !exactly_reachable )
@@ -185,47 +238,49 @@ bool LegKinematics::inverse(
       candidate.position_error = resulting_foot.distTo( foot );
       candidate.move_distance = actuatorMoveDistance( candidate.q, preferred_q );
 
-      // k == 0 — q2a, knee back
+      // k == 0 — q2a, knee backward
       // k == 1 — q2b, knee forward
       if ( isBetterInsideBranch( candidate, best_branch[k] ) )
         best_branch[k] = candidate;
     }
   }
 
-  Candidate const& knee_back    = best_branch[0];
-  Candidate const& knee_forward = best_branch[1];
+  int const preferred_index = (config.preferred_knee == KneeBend::BACKWARD) ? 0 : 1;
 
-  if ( !knee_back.valid && !knee_forward.valid )
+  Candidate const& preferred   = best_branch[     preferred_index ];
+  Candidate const& alternative = best_branch[ 1 - preferred_index ];
+
+  if ( !preferred.valid && !alternative.valid )
     return false;
 
   Candidate const* selected = nullptr;
 
-  if ( !knee_back.valid ) // There is no "knee back" solution at all
-    selected = &knee_forward;
+  if ( !preferred.valid ) // There is no preferred-branch solution at all
+    selected = &alternative;
   else
-  if ( !knee_forward.valid )
-    selected = &knee_back;
+  if ( !alternative.valid )
+    selected = &preferred;
   else
-  if ( knee_back.exactly_reachable != knee_forward.exactly_reachable )
+  if ( preferred.exactly_reachable != alternative.exactly_reachable )
   {
     // An exact solution takes precedence over a solution constrained by limits
-    selected = knee_back.exactly_reachable
-        ? &knee_back
-        : &knee_forward;
+    selected = preferred.exactly_reachable
+        ? &preferred
+        : &alternative;
   } else
   {
-    // By default, we select the knee back
-    selected = &knee_back;
+    // By default, we select the preferred knee bend
+    selected = &preferred;
 
-    // For an unreachable goal, we allow the front branch to win if it is significantly closer to the goal
-    if ( !knee_back.exactly_reachable
-       && knee_forward.position_error + KNEE_FORWARD_POSITION_ADVANTAGE < knee_back.position_error )
+    // For an unreachable goal, we allow the other branch to win if it is significantly closer to the goal
+    if ( !preferred.exactly_reachable
+       && alternative.position_error + branch_position_advantage_m < preferred.position_error )
     {
-      selected = &knee_forward;
+      selected = &alternative;
     } else
-    // For both variations, we allow the front branch to win if it requires significantly less movement
-    if ( knee_forward.move_distance + KNEE_FORWARD_MOVE_ADVANTAGE < knee_back.move_distance )
-      selected = &knee_forward;
+    // We also allow the other branch to win if it requires significantly less actuator movement
+    if ( alternative.move_distance + branch_move_advantage_rad < preferred.move_distance )
+      selected = &alternative;
   }
 
   out_q = selected->q;
@@ -271,7 +326,7 @@ int LegKinematics::solvePlanarIK_BothBranches(
   addSolution( q2a );
 
   // If it is almost the same branch (for example, an almost completely straightened leg), we do not duplicate the second one.
-  if ( std::fabs( q2b - q2a ) > 1e-6f )
+  if ( std::fabs( q2b - q2a ) > 1e-6 )
     addSolution( q2b );
 
   return count;

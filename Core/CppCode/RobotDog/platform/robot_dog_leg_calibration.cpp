@@ -1,7 +1,5 @@
-#include "robot_dog_leg.h"
-#include <Dbg/dbg.h>
+#include "../robot_dog_leg.h"
 #include <zygo/math/common/scalar.h>
-#include "motors_consts.h"
 
 // ----------------------------------------------------------------- Auto-calibration of joint limits
 
@@ -34,18 +32,22 @@ static bool calibrateOneJoint(
 
   if ( !isGreater( hi, lo ) )
   {
-    logErr( "calibrateOneJoint: degenerate range  stops [%0.2f .. %0.2f]  margin %0.2f", min_stop_deg, max_stop_deg, margin_deg );
+    DOG_LOG_ERR( "calibrateOneJoint: degenerate range  stops [%0.2f .. %0.2f]  margin %0.2f", min_stop_deg, max_stop_deg, margin_deg );
     return false;
   }
 
   out_lim = phys::JointLimits( lo, hi );
-  logg( "joint range:  stops [%0.2f .. %0.2f]  ->  limits [%0.2f .. %0.2f] deg", min_stop_deg, max_stop_deg, lo, hi );
+  DOG_LOG( "joint range:  stops [%0.2f .. %0.2f]  ->  limits [%0.2f .. %0.2f] deg", min_stop_deg, max_stop_deg, lo, hi );
   return true;
 }
 
 bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 {
-  logg( "RobotDog_Leg::calibrateJointLimits()  margin %0.2f deg", margin_deg );
+  DOG_LOG( "RobotDog_Leg::calibrateJointLimits()  margin %0.2f deg", margin_deg );
+
+  Gim6010& motor0 = actuators.abduction();
+  Gim6010& motor1 = actuators.hip();
+  Gim6010& motor2 = actuators.knee();
 
   // Basic soft profile: low current + slow speed to ensure delicate contact with the stop.
   // push_current_A / max_travel_deg are tuned to the joint.
@@ -55,19 +57,19 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
   cfg0.push_current_A           =   2.5f;
   cfg0.stall_current_A          =   2.0f;                // ~75-80% от push_current_A
   cfg0.run_current_A            =  10.0f;
-  cfg0.run_velocity_limit_deg_s = MOTOR0_MAX_VELOCITY_DEG_S;
+  cfg0.run_velocity_limit_deg_s = actuators.abductionConfig().max_velocity_deg_s;
   cfg0.stall_velocity_deg_s     =   3.0f;
   cfg0.min_travel_deg           =   5.0f;
   cfg0.max_travel_deg           = 280.0f;
 
   HomingConfig cfg1 = cfg0;                             // motor1 - hip
-  cfg1.run_velocity_limit_deg_s = MOTOR1_MAX_VELOCITY_DEG_S;
+  cfg1.run_velocity_limit_deg_s = actuators.hipConfig().max_velocity_deg_s;
   cfg1.push_current_A           =   1.5f;
   cfg1.stall_current_A          =   1.0f;                // ~75-80% от push_current_A
   cfg1.max_travel_deg           = 320.0f;
 
   HomingConfig cfg2 = cfg0;                             // motor2 - knee
-  cfg2.run_velocity_limit_deg_s = MOTOR2_MAX_VELOCITY_DEG_S;
+  cfg2.run_velocity_limit_deg_s = actuators.kneeConfig().max_velocity_deg_s;
   cfg2.push_current_A           =   1.2f;
   cfg2.stall_current_A          =   0.8f;                // ~75-80% от push_current_A
   cfg2.max_travel_deg           = 320.0f;
@@ -83,7 +85,7 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 
   if ( !ok )
   {
-    logErr( "calibrateJointLimits: at least one joint FAILED; limits unchanged" );
+    DOG_LOG_ERR( "calibrateJointLimits: at least one joint FAILED; limits unchanged" );
     return false;
   }
 
@@ -101,8 +103,6 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
   motor1.setAngleDeg( RAD2DEG( 0.5f * (lim1.min_angle_rad + lim1.max_angle_rad) ) );
   motor2.setAngleDeg( RAD2DEG( 0.5f * (lim2.min_angle_rad + lim2.max_angle_rad) ) );
 
-  logg( "calibrateJointLimits: OK" );
+  DOG_LOG( "calibrateJointLimits: OK" );
   return true;
 }
-
-

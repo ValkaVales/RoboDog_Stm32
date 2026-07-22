@@ -1,6 +1,6 @@
 #include "simple_jump.h"
+#include "dog_platform.h"
 #include <zygo/math/common/scalar.h>
-#include <Dbg/dbg.h>
 
 
 SimpleJumpParams::SimpleJumpParams()
@@ -28,11 +28,11 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, doub
   // We do not launch next jump while the previous one is still in progress.
   if ( isSimpleJumpActive() )
   {
-    logErr( "startSimpleJump()  a jump is already active" );
+    DOG_LOG_ERR( "startSimpleJump()  a jump is already active" );
     return false;
   }
 
-  logg( "startSimpleJump()   params.stand_pos (%0.1f, %0.1f, %0.1f)", params.stand_pos.x * 1000.0f, params.stand_pos.y * 1000.0f, params.stand_pos.z * 1000.0f );
+  DOG_LOG( "startSimpleJump()   params.stand_pos (%0.1f, %0.1f, %0.1f)", params.stand_pos.x * 1000.0f, params.stand_pos.y * 1000.0f, params.stand_pos.z * 1000.0f );
   simple_jump_params = params;
 
   // We assume that before launch the leg is already near stand_pos.
@@ -44,12 +44,12 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, doub
   // If it's not accessible to IK, we don't trigger the jump.
   if ( !leg.moveFootTo( params.stand_pos ) )
   {
-    logErr( "startSimpleJump()  stand_pos is unreachable" );
+    DOG_LOG_ERR( "startSimpleJump()  stand_pos is unreachable" );
     simple_jump_phase = SimpleJumpPhase::FAILED;
     return false;
   }
 
-  leg.waitForAllMotorsTargetAngle();
+  leg.waitForAllMotorsTargetAngle(); // blocking on stm32; returns immediately in the sim
 
   Vector3 crouch_pos = params.stand_pos;
   crouch_pos.z += params.crouch_dz_m;
@@ -140,7 +140,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
 bool SimpleJumpController::updateSimpleJump( double time )
 {
   //if ( isSimpleJumpActive() )
-  //  logg( "updateSimpleJump()  phase %d", simple_jump_phase );
+  //  DOG_LOG( "updateSimpleJump()  phase %d", simple_jump_phase );
 
   //u32 now_ms = HAL_GetTick();
   u32 now_ms = (u32)(time * 1000);

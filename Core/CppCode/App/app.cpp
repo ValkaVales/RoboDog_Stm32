@@ -3,13 +3,15 @@
 #include "../Config/pin_config.h"
 #include "Dbg/dbg.h"
 #include "Timer/cur_time.h"
+#include "Timer/delta_timer.h"
 #include <stdio.h>
 
 
 App::App(
     SPI_HandleTypeDef * hspi_lcd,
     SPI_HandleTypeDef * hspi_mt6701,
-    FDCAN_HandleTypeDef * hfdcan_motors
+    FDCAN_HandleTypeDef * hfdcan_motors_forward,
+    FDCAN_HandleTypeDef * hfdcan_motors_backward
     )
   : prev_t  ( 0UL )
 
@@ -34,15 +36,46 @@ App::App(
       )
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
-  , can_motors( *hfdcan_motors )
-  , three_motors_test( can_motors, 1, 2, 3 )
-  , robot ( can_motors, can_motors )
+  , can_motors_forward  ( *hfdcan_motors_forward  )
+  , can_motors_backward ( *hfdcan_motors_backward )
+
+  //, three_motors_test( can_motors_forward, 1, 2, 3 )
+  , three_motors_test ( nullptr )
+  , robot ( nullptr ) //can_motors_forward, can_motors_forward )
 {
+  makeRobotDog();
 }
 
 App::~App()
 {
+  delete three_motors_test;
+  delete robot;
 }
+
+void App::makeRobotDog()
+{
+  RobotDogSetup setup;
+
+  // front-left: the only leg with real hardware for now
+  setup.leg_fl.can            = &can_motors_forward;
+  setup.leg_fl.motor0_node_id = 1;
+  setup.leg_fl.motor1_node_id = 2;
+  setup.leg_fl.motor2_node_id = 3;
+  setup.leg_fl.motor0_angle_addon_deg =  15.0f;
+  setup.leg_fl.motor1_angle_addon_deg =  83.0f;
+  setup.leg_fl.motor2_angle_addon_deg = 119.0f;
+
+  // no hardware yet: the legs exist in code but stay silent
+  setup.leg_fr.can = &can_motors_forward;   setup.leg_fr.enabled = false;
+  setup.leg_rl.can = &can_motors_backward;  setup.leg_rl.enabled = false;
+  setup.leg_rr.can = &can_motors_backward;  setup.leg_rr.enabled = false;
+
+  robot = new RobotDog( setup, robot_dog_config, RobotMovingMode::PHASE_BASED_PARAMETRIC );
+
+  three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );
+}
+
+#define USE_MY_TIM3
 
 void App::run()
 {
@@ -60,17 +93,17 @@ void App::run()
   gr.fillScreen( COLOR_BLUE, false );
 #endif
 
-  if ( !can_motors.start_acceptAll() )
+  if ( !can_motors_forward.start_acceptAll() )
   {
     logErr( "FDCAN start failed" );
     while ( true ) {}
   }
 
-  //three_motors_test.runTests0_zeroPosition();
-  //three_motors_test.runTests();
-  //three_motors_test.runTests2();
+  //three_motors_test->runTests0_zeroPosition();
+  //three_motors_test->runTests();
+  //three_motors_test->runTests2();
 
-  robot.init();
+  robot->init();
 
   // Main cycle
   //u16 x0 = 160;
@@ -79,11 +112,58 @@ void App::run()
 
   //char buf[200];
 
+#ifdef USE_MY_TIM3
+  constexpr u32 MIN_DT_US =  1'000;   //  1 ms
+  constexpr u32 MAX_DT_US = 20'000;  // 20 ms
+  constexpr Real US_TO_SEC = Real(1.0e-6);
+
+  u32 prev_time_us = curMicrosecond();
+#else
+  constexpr Real MIN_DT = Real(0.001);
+  constexpr Real MAX_DT = Real(0.020);
+
+  DeltaTimer loop_timer;
+#endif
+
   while ( true )
   {
-    //HAL_Delay( 1000 );
+#ifdef USE_MY_TIM3
+    u32 current_time_us;
+    u32 elapsed_us;
 
-    robot.updateController();
+    do
+    {
+      current_time_us = curMicrosecond();
+      elapsed_us      = current_time_us - prev_time_us;
+
+      __NOP();
+    } while ( elapsed_us < MIN_DT_US );
+
+    prev_time_us = current_time_us;
+    if ( elapsed_us > MAX_DT_US )
+    {
+      logErr( "Main Cycle, too big DT: %lu", elapsed_us );
+      elapsed_us = MAX_DT_US;
+    }
+
+    const Real dt = Real(elapsed_us) * US_TO_SEC;
+#else
+    while ( loop_timer.elapsedSec() < MIN_DT )
+    {
+      __NOP();
+    }
+
+    Real dt = loop_timer.restartSec();
+
+    if ( dt > MAX_DT )
+    {
+      //reportControlLoopOverrun( dt );
+      logErr( "Main Cycle, too big DT: %0.7f", dt );
+      dt = MAX_DT;
+    }
+#endif
+
+    robot->updateController( dt );
 
     //!!gr.fillScreen( COLOR_BLUE, true );
 /*

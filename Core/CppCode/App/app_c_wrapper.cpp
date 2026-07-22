@@ -10,7 +10,8 @@ App * g_app = NULL;
 extern "C" void initApp(
     SPI_HandleTypeDef  * hspi_lcd,
     SPI_HandleTypeDef  * hspi_mt6701,
-    FDCAN_HandleTypeDef * hfdcan_motors,
+    FDCAN_HandleTypeDef * hfdcan_motors_forward,
+    FDCAN_HandleTypeDef * hfdcan_motors_backward,
     UART_HandleTypeDef * dbg_huart
     )
 {
@@ -20,7 +21,8 @@ extern "C" void initApp(
   g_app = new App(
     hspi_lcd,
     hspi_mt6701,
-    hfdcan_motors
+    hfdcan_motors_forward,
+    hfdcan_motors_backward
     );
 }
 

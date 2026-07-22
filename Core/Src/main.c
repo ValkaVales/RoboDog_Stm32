@@ -300,6 +300,7 @@ int main(void)
   HAL_UART_Transmit( &huart4, (const uint8_t *)"-------------------- APP START --------------------\r\n", 53, 1000 );
 
   initUsTimer( TIM3 );
+  //initCycleCounter();
 
   HAL_TIM_Base_Start_IT( &htim3 );
 
@@ -448,6 +449,7 @@ int main(void)
       &hspi2,
       &hspi3,
       &hfdcan2,
+      &hfdcan2, // TODO: use another CAN for back legs
       &huart4
       );
   logString( "initApp finished" );

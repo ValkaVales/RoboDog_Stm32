@@ -1,0 +1,72 @@
+#pragma once
+
+#include "config/dog_platform_config.h"
+
+// The ONLY place where the robot-dog code branches by platform.
+//
+// Exactly one of these must be defined in the project settings:
+//   DOG_PLATFORM_PC     - desktop simulation (zygo::phys + MotorJointController)
+//   DOG_PLATFORM_STM32  - real robot (GIM6010 motors over CAN)
+
+#if !defined(DOG_PLATFORM_PC) && !defined(DOG_PLATFORM_STM32)
+  #error "Define DOG_PLATFORM_PC or DOG_PLATFORM_STM32 in the project settings"
+#endif
+
+#if defined(DOG_PLATFORM_PC) && defined(DOG_PLATFORM_STM32)
+  #error "DOG_PLATFORM_PC and DOG_PLATFORM_STM32 are mutually exclusive"
+#endif
+
+
+// ----------------------------------------------------------------- logging
+#if defined(DOG_PLATFORM_PC)
+
+  #include <stdio.h>
+  #define DOG_LOG( fmt, ... )     printf( fmt "\r\n", ##__VA_ARGS__ )
+  #define DOG_LOG_ERR( fmt, ... ) printf( "ERROR:  " fmt "\r\n", ##__VA_ARGS__ )
+
+#else // DOG_PLATFORM_STM32
+
+  #include <Dbg/dbg.h>
+  #define DOG_LOG( fmt, ... )     logg  ( fmt, ##__VA_ARGS__ )
+  #define DOG_LOG_ERR( fmt, ... ) logErr( fmt, ##__VA_ARGS__ )
+
+#endif
+
+
+// ----------------------------------------------------------------- time and delays
+// Monotonic time since app start: sim time on PC, HAL_GetTick() on stm32.
+double dogTimeSeconds();
+
+// Hard delay. On stm32 - HAL_Delay(); on PC - a NO-OP, because the physics
+// simulation must keep stepping and a blocking sleep makes no sense there.
+void dogDelayMs( unsigned ms );
+
+
+// ----------------------------------------------------------------- leg actuators
+// Each platform provides its own LegActuators implementation with the SAME
+// duck-typed interface (see leg_actuators_sim.h / leg_actuators_gim.h):
+//
+//   struct Setup;                                    // platform-specific wiring
+//   using Motor = ...;                               // MotorJointController / Gim6010
+//
+//   LegActuators*( Setup const& setup, RobotDogConfig const& config );
+//     - Setup carries only the WIRING (sim motor pointers / CAN ids, addons);
+//       all motor parameters (velocities, torques, angle ranges) come from the config
+//
+//   void init();                                     // bring motors to a working state; no-op in sim
+//   void update( Real dt );                          // per-tick motor simulation; no-op on hw
+//
+//   bool readJointAnglesRad( phys::JointAngles& q ); // false if encoder data is stale (never in sim)
+//   void setJointAnglesRad ( phys::JointAngles const& q );
+//
+//   bool waitForTargetAngles();                      // blocking on hw; immediate true in sim
+//
+//   Motor& abduction();  Motor& hip();  Motor& knee();
+
+#if defined(DOG_PLATFORM_PC)
+  #include "leg_actuators_sim.h"
+  using LegActuators = LegActuatorsSim;
+#else
+  #include "platform/leg_actuators_gim.h"
+  using LegActuators = LegActuatorsGim;
+#endif
