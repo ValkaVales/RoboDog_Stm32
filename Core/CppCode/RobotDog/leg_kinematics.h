@@ -27,7 +27,7 @@ enum class KneeBend
 //     angle swings the foot toward -X (right-hand rule), so these two
 //     motors are inverted relative to the model.
 //
-//   motor_angle = sign * model_angle    (each sign is +1 or -1)
+//   joint_angle = sign * model_angle    (each sign is +1 or -1)
 //
 // These signs used to be hard-coded minuses inside inverse().
 // NOTE: flipping a sign does NOT change which way the knee bends
@@ -131,8 +131,8 @@ public:
   Real    thighLenMm () const { return thigh_len  * MILLIMETERS_IN_METER; }
   Real    shinLenMm  () const { return shin_len   * MILLIMETERS_IN_METER; }
 
-  // forward() and inverse() are exact inverses of each other: both go through the same model<->motor sign conversion.
-  Vector3 forward( phys::JointAngles const& motor_q ) const;
+  // forward() and inverse() are exact inverses of each other: both go through the same model<->joint sign conversion.
+  Vector3 forward( phys::JointAngles const& joint_q ) const;
 
   bool inverse(
     Vector3 const& foot,
@@ -151,9 +151,9 @@ public:
   phys::JointLimits const& limits2() const { return lim2; }
 
 private:
-  // motor_angle = sign * model_angle; signs are +-1, so both directions are the same multiply
-  phys::JointAngles motorFromModel( phys::JointAngles const& model_q ) const;
-  phys::JointAngles modelFromMotor( phys::JointAngles const& motor_q ) const;
+  // joint_angle = sign * model_angle; signs are +-1, so both directions are the same multiply
+  phys::JointAngles jointFromModel( phys::JointAngles const& model_q ) const;
+  phys::JointAngles modelFromJoint( phys::JointAngles const& joint_q ) const;
 
   // FK in the model frame; inverse() solves exactly these equations
   Vector3 modelForward( phys::JointAngles const& model_q ) const;

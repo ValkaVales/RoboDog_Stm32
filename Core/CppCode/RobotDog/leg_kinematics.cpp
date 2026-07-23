@@ -63,9 +63,9 @@ LegKinematics::LegKinematics( Vector3 const& hip_offset_mm, Real thigh_len_mm, R
 }
 
 
-// ------------------------------------------------------------------------------------------------- model <-> motor
+// ------------------------------------------------------------------------------------------------- model <-> joint
 
-phys::JointAngles LegKinematics::motorFromModel( phys::JointAngles const& model_q ) const
+phys::JointAngles LegKinematics::jointFromModel( phys::JointAngles const& model_q ) const
 {
   LegAxisSigns const& s = config.axis_signs;
 
@@ -76,10 +76,10 @@ phys::JointAngles LegKinematics::motorFromModel( phys::JointAngles const& model_
   return q;
 }
 
-phys::JointAngles LegKinematics::modelFromMotor( phys::JointAngles const& motor_q ) const
+phys::JointAngles LegKinematics::modelFromJoint( phys::JointAngles const& joint_q ) const
 {
   // signs are +-1, so the inverse conversion is the same multiply
-  return motorFromModel( motor_q );
+  return jointFromModel( joint_q );
 }
 
 // ------------------------------------------------------------------------------------------------- forward
@@ -110,9 +110,9 @@ Vector3 LegKinematics::modelForward( phys::JointAngles const& q ) const
     //cos0 * pz - sin0 * py
 }
 
-Vector3 LegKinematics::forward( phys::JointAngles const& motor_q ) const
+Vector3 LegKinematics::forward( phys::JointAngles const& joint_q ) const
 {
-  return modelForward( modelFromMotor( motor_q ) );
+  return modelForward( modelFromJoint( joint_q ) );
 }
 
 
@@ -217,7 +217,7 @@ bool LegKinematics::inverse(
     {
       // The solver works in the model frame; motors live in the motor frame.
       // This conversion is the ONLY place where the axis signs are applied.
-      phys::JointAngles raw_q = motorFromModel( phys::JointAngles::fromRad( q0_model, sols[k].q1, sols[k].q2 ) );
+      phys::JointAngles raw_q = jointFromModel( phys::JointAngles::fromRad( q0_model, sols[k].q1, sols[k].q2 ) );
 
       bool exactly_reachable = isInsideLimits( raw_q );
       if ( only_reachable_solutions && !exactly_reachable )
