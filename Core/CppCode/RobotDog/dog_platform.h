@@ -64,7 +64,7 @@ void dogDelayMs( unsigned ms );
 //   Motor& abduction();  Motor& hip();  Motor& knee();
 
 #if defined(DOG_PLATFORM_PC)
-  #include "leg_actuators_sim.h"
+  #include "platform/leg_actuators_sim.h"
   using LegActuators = LegActuatorsSim;
 #else
   #include "platform/leg_actuators_gim.h"

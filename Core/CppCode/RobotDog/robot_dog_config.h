@@ -50,8 +50,8 @@ struct RobotDogConfig
 
   RobotDogConfig()
     : abduction ( 50.0f, 10.0f, -108.0f, 105.0f )
-    , hip       (120.0f,  5.0f,  -60.0f,  90.0f ) // 120 deg/s nominal, 420 max (with max voltage, without load)
-    , knee      (150.0f,  5.0f, -135.0f, 135.0f )
+    , hip       (120.0f,  6.0f,  -60.0f,  90.0f ) // 120 deg/s nominal, 420 max (with max voltage, without load)
+    , knee      (150.0f,  6.0f, -135.0f, 135.0f )
 
     , front_knee ( KneeBend::BACKWARD )
     , rear_knee  ( KneeBend::BACKWARD )

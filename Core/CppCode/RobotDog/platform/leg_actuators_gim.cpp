@@ -37,18 +37,18 @@ void LegActuatorsGim::init()
   DOG_LOG( "LegActuatorsGim::init()" );
 
   motor0.reset();
-  motor0.setLimitsDeg( 320.0f, 10.0f );
+  motor0.setLimitsDeg( 200.0f, 20.0f );
   motor0.calibrateEncoderIndex();
   motor0.setModePosition();
   motor0.setStateClosedLoop();
 
   motor1.reset();
-  motor1.setLimitsDeg( 420.0f, 10.0f );
+  motor1.setLimitsDeg( 300.0f, 10.0f );
   motor1.setModePosition();
   motor1.setStateClosedLoop();
 
   motor2.reset();
-  motor2.setLimitsDeg( 420.0f, 5.0f );
+  motor2.setLimitsDeg( 300.0f, 10.0f );
   motor2.setModePosition();
   motor2.setStateClosedLoop();
 
