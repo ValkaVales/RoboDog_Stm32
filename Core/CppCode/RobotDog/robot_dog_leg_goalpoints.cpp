@@ -1,15 +1,14 @@
 #include "robot_dog_leg.h"
 
 
-bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns false, if can NOT move
+bool RobotDog_Leg::calcJointAnglesForFootTarget( Vector3 const& target_local_pos_m, phys::JointAngles& out_q )
 {
   // Current pose seeds the preferred IK branch.
   phys::JointAngles preferred_q;
   if ( !actuators.readJointAnglesRad( preferred_q ) )
     return false; // stale encoder data; already reported by the actuators
 
-  phys::JointAngles q;
-  if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, q ) )
+  if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, out_q ) )
   {
     DOG_LOG_ERR( "inverse kinematics failed.  prev_goal_point_idx %d  target_pos (%5.1f, %5.1f, %5.1f)"
         , prev_goal_point_idx
@@ -17,7 +16,16 @@ bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns fa
     return false;
   }
 
-  actuators.setJointAnglesRad( q );
+  return true;
+}
+
+bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns false, if can NOT move
+{
+  phys::JointAngles q;
+  if ( !calcJointAnglesForFootTarget( target_local_pos_m, q ) )
+    return false;
+
+  setJointAnglesRad( q );
   return true;
 }
 

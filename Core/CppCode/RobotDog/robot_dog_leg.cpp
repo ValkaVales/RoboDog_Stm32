@@ -8,8 +8,8 @@ LegKinematicsConfig RobotDog_Leg::makeKinematicsConfig( RobotDogConfig const& co
   return c;
 }
 
-RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDogConfig const& config, Vector3 const& leg_origin_world_mm, bool inverted_x, KneeBend knee_bend )
-  : leg_origin_world_mm ( leg_origin_world_mm )
+RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDogConfig const& config, Vector3 const& leg_origin_body_mm, bool inverted_x, KneeBend knee_bend )
+  : leg_origin_body_mm  ( leg_origin_body_mm )
   , inverted_x          ( inverted_x )
 
   , actuators ( actuators_setup, config )
@@ -32,6 +32,17 @@ void RobotDog_Leg::init()
   actuators.init();
 
   initGoalPoints();
+}
+
+
+bool RobotDog_Leg::readFootPosition( Vector3& out_local_pos_m )
+{
+  phys::JointAngles q;
+  if ( !actuators.readJointAnglesRad( q ) )
+    return false;
+
+  out_local_pos_m = leg_kinematics.forward( q );
+  return true;
 }
 
 bool RobotDog_Leg::waitForAllMotorsTargetAngle()

@@ -60,6 +60,8 @@ private:
 public:
   LegActuatorsGim( Setup const& setup, RobotDogConfig const& config );
 
+  bool isEnabled() const { return enabled; }
+
   void init();                          // reset -> limits -> encoder index -> position mode -> closed loop -> zero pose
   void update( Real dt ) { (void)dt; }  // the real motors run by themselves
 

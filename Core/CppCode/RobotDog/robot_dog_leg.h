@@ -32,7 +32,7 @@ public:
   };
 
 private:
-  Vector3 leg_origin_world_mm;
+  Vector3 leg_origin_body_mm;
   bool inverted_x;
 
   // Platform actuator backend: simulated joint motors on PC, GIM6010 over CAN on stm32.
@@ -53,7 +53,7 @@ public:
   RobotDog_Leg(
       LegActuators::Setup const& actuators_setup
     , RobotDogConfig const& config
-    , Vector3 const& leg_origin_world_mm
+    , Vector3 const& leg_origin_body_mm
     , bool inverted_x
     , KneeBend knee_bend
     );
@@ -67,12 +67,32 @@ public:
   LegActuators::Motor& hip       () { return actuators.hip(); }
   LegActuators::Motor& knee      () { return actuators.knee(); }
 
-  Vector3 const& legOriginWorldMm() const { return leg_origin_world_mm; }
+  Vector3 const& legOriginBodyMm() const { return leg_origin_body_mm; }
 
   LegKinematics const& kinematics() const { return leg_kinematics; }
 
   std::vector<GoalPoint> const& goalPoints() const { return goal_points; }
 
+  bool isActive() const { return actuators.isEnabled(); }
+
+  // Reads the current foot point in the local coordinate system used by IK.
+  // Returns false when feedback from an active hardware leg is unavailable.
+  bool readFootPosition( Vector3& out_local_pos_m );
+
+  // Two-step foot command.
+  // It lets multi-leg controllers calculate every target first and only then send commands,
+  // avoiding a partial update when IK or feedback fails on one of the legs.
+  bool calcJointAnglesForFootTarget(
+    Vector3 const& target_local_pos_m,
+    phys::JointAngles& out_q
+  );
+
+  void setJointAnglesRad( phys::JointAngles const& q )
+  {
+    actuators.setJointAnglesRad( q );
+  }
+
+  //
   bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move
   bool waitForAllMotorsTargetAngle();
 

@@ -53,6 +53,8 @@ void dogDelayMs( unsigned ms );
 //     - Setup carries only the WIRING (sim motor pointers / CAN ids, addons);
 //       all motor parameters (velocities, torques, angle ranges) come from the config
 //
+//   bool isEnabled() const;                          // false for inactive/fake hardware legs
+//
 //   void init();                                     // bring motors to a working state; no-op in sim
 //   void update( Real dt );                          // per-tick motor simulation; no-op on hw
 //

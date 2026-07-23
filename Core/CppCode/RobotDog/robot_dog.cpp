@@ -13,7 +13,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , leg_rl ( setup.leg_rl, this->config, this->config.leg_origin_rl_mm, false, this->config.rear_knee  )
   , leg_rr ( setup.leg_rr, this->config, this->config.leg_origin_rr_mm, false, this->config.rear_knee  )
 
-  , simple_jump_controller ( leg_fl )
+  , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
 {
 }
 
@@ -99,16 +99,22 @@ void RobotDog::initSimpleJump()
   SimpleJumpParams jump;
   jump.stand_pos = Vector3( 0.0f, 0.0f, -0.3f );
 
-  jump.crouch_dz_m  =  0.010f;  // First, shorten the leg by 10 mm.
-  jump.push_dz_m    = -0.015f;  // Then pull it out relative to the stand by 15 mm.
-  jump.tuck_dz_m    =  0.010f;  // After pushing, press down by 10 mm.
-  jump.land_dz_m    = -0.003f;  // To land, pull it out slightly relative to the stand.
+  // Stronger motion: 110 mm from crouch to full extension.
+  jump.crouch_dz_m  =  0.055f;
+  jump.push_dz_m    = -0.055f;
+  jump.tuck_dz_m    =  0.065f;
+  jump.land_dz_m    = -0.020f;
 
-  jump.crouch_duration_ms   = 600;
-  jump.push_duration_ms     = 300;
-  jump.tuck_duration_ms     = 200;
-  jump.land_duration_ms     = 350;
-  jump.recover_duration_ms  = 600;
+  jump.crouch_duration_ms   = 450;
+  jump.push_duration_ms     = 220;
+  jump.tuck_duration_ms     = 220;
+  jump.land_duration_ms     = 280;
+  jump.recover_duration_ms  = 450;
+
+  jump.prepare_timeout_ms = 4000;
+  jump.arrival_timeout_ms = 1600;
+  jump.repeat_pause_ms    = 300;
+  jump.target_tolerance_m = 0.006f;
 
   double time = myGlobalTime();
 
