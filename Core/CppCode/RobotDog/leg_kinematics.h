@@ -169,6 +169,5 @@ private:
   ) const;
 
   bool isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best ) const;
-  static Real actuatorMoveDistance( phys::JointAngles const& a, phys::JointAngles const& b );
 };
 

@@ -10,9 +10,8 @@ private:
   MyCan& can_motors;
 
   // per-motor copies of the actuator configs (velocities, torques, angle ranges)
-  MotorConfig cfg0; // abduction
-  MotorConfig cfg1; // hip
-  MotorConfig cfg2; // knee
+  //LegJointConfigs    joints;
+  //LegActuatorConfigs actuators;
 
   //
   Gim6010 motor0;

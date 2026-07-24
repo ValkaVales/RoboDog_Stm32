@@ -106,7 +106,7 @@ void RobotDog::initSimpleJump()
   jump.land_dz_m    = -0.020f;
 
   jump.crouch_duration_ms   = 450;
-  jump.push_duration_ms     = 220;
+  jump.push_duration_ms     = 120;
   jump.tuck_duration_ms     = 220;
   jump.land_duration_ms     = 280;
   jump.recover_duration_ms  = 450;

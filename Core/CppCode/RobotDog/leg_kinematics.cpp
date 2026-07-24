@@ -1,4 +1,5 @@
 #include "leg_kinematics.h"
+#include "leg_transmission.h"
 #include <zygo/math/common/scalar.h>
 #include <zygo/math/common/angle.h>
 #include <math.h>
@@ -118,19 +119,6 @@ Vector3 LegKinematics::forward( phys::JointAngles const& joint_q ) const
 
 // ------------------------------------------------------------------------------------------------- inverse
 
-Real LegKinematics::actuatorMoveDistance( phys::JointAngles const& a, phys::JointAngles const& b )
-{
-  Real d0 = angleDistance( a.q0, b.q0 );
-  Real d1 = angleDistance( a.q1, b.q1 );
-
-  // The third motor is controlled by angle q1 + q2
-  Real d2 = angleDistance( a.q1 + a.q2, b.q1 + b.q2 );
-  //Real d2 = angleDistance( a.q2, b.q2 );
-
-  return std::sqrt( sqr(d0) + sqr(d1) + sqr(d2) );
-}
-
-
 bool LegKinematics::isBetterInsideBranch( Candidate const& candidate, Candidate const& current_best ) const
 {
   if ( !current_best.valid )
@@ -236,7 +224,7 @@ bool LegKinematics::inverse(
       Vector3 resulting_foot = forward( candidate.q );
 
       candidate.position_error = resulting_foot.distTo( foot );
-      candidate.move_distance = actuatorMoveDistance( candidate.q, preferred_q );
+      candidate.move_distance = LegTransmission::actuatorMoveDistance( candidate.q, preferred_q );
 
       // k == 0 — q2a, knee backward
       // k == 1 — q2b, knee forward

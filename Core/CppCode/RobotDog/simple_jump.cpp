@@ -6,8 +6,8 @@
 SimpleJumpParams::SimpleJumpParams()
   : stand_pos            ( 0.0f, 0.0f, 0.0f )
 
-  // Noticeably stronger than the old 10-25 mm motion:
-  // from crouch to full push the foot travels 110 mm.
+  // Just default params!
+  // use RobotDog::initSimpleJump()
   , crouch_dz_m          (  0.055f )
   , push_dz_m            ( -0.055f )
   , tuck_dz_m            (  0.065f )

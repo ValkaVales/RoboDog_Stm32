@@ -1,4 +1,5 @@
 #include "robot_dog_leg.h"
+#include <zygo/core/assert.h>
 
 
 LegKinematicsConfig RobotDog_Leg::makeKinematicsConfig( RobotDogConfig const& config, KneeBend knee_bend )
@@ -14,9 +15,9 @@ RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDog
 
   , actuators ( actuators_setup, config )
 
-  , lim0 ( config.abduction.min_angle_deg, config.abduction.max_angle_deg )
-  , lim1 ( config.hip      .min_angle_deg, config.hip      .max_angle_deg )
-  , lim2 ( config.knee     .min_angle_deg, config.knee     .max_angle_deg )
+  , lim0 ( config.joints.abduction.min_angle_deg, config.joints.abduction.max_angle_deg )
+  , lim1 ( config.joints.hip      .min_angle_deg, config.joints.hip      .max_angle_deg )
+  , lim2 ( config.joints.knee     .min_angle_deg, config.joints.knee     .max_angle_deg )
 
   , leg_kinematics( makeKinematicsConfig( config, knee_bend ), lim0, lim1, lim2 )
 
@@ -43,6 +44,15 @@ bool RobotDog_Leg::readFootPosition( Vector3& out_local_pos_m )
 
   out_local_pos_m = leg_kinematics.forward( q );
   return true;
+}
+
+
+void RobotDog_Leg::setJointAnglesRad( phys::JointAngles const& q )
+{
+  // The backend owns actuator-space conversion; the shared leg owns the current logical joint limits.
+  // This also keeps the check correct after calibrateJointLimits() changes lim0/lim1/lim2.
+  ZgAssert( leg_kinematics.isInsideLimits( q ) );
+  actuators.setJointAnglesRad( q );
 }
 
 bool RobotDog_Leg::waitForAllMotorsTargetAngle()

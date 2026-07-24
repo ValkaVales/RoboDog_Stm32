@@ -87,10 +87,7 @@ public:
     phys::JointAngles& out_q
   );
 
-  void setJointAnglesRad( phys::JointAngles const& q )
-  {
-    actuators.setJointAnglesRad( q );
-  }
+  void setJointAnglesRad( phys::JointAngles const& q );
 
   //
   bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move

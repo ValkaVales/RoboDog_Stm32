@@ -6,22 +6,47 @@
 using namespace zygo;
 
 
-// One physical actuator: dynamics + allowed angle range.
-struct MotorConfig
+// Logical joint constraints used by IK, trajectory generation and simulated hinge limits.
+// These angles are q0/q1/q2 from phys::JointAngles.
+struct JointConfig
 {
-  Real max_velocity_deg_s;
-  Real max_torque_nm;
-
   Real min_angle_deg;
   Real max_angle_deg;
 
-  MotorConfig( Real max_velocity_deg_s, Real max_torque_nm, Real min_angle_deg, Real max_angle_deg )
-    : max_velocity_deg_s ( max_velocity_deg_s )
-    , max_torque_nm      ( max_torque_nm )
-    , min_angle_deg      ( min_angle_deg )
-    , max_angle_deg      ( max_angle_deg )
-  {
-  }
+  JointConfig( Real min_angle_deg, Real max_angle_deg );
+};
+
+
+// Parameters of one physical actuator.
+// The encoder zero addon and CAN node id remain in the platform Setup because they are per-leg wiring/calibration data.
+struct ActuatorConfig
+{
+  Real max_velocity_deg_s; // actuator output, after the gearbox
+  Real max_torque_nm;      // actuator output torque
+  Real gear_ratio;         // motor rotations / actuator-output rotation
+  bool inverted;           // hardware sign correction inside Gim6010
+
+  ActuatorConfig( Real max_velocity_deg_s, Real max_torque_nm, Real gear_ratio, bool inverted = false );
+};
+
+
+struct LegJointConfigs
+{
+  JointConfig abduction; // q0
+  JointConfig hip;       // q1
+  JointConfig knee;      // q2, relative to the thigh
+
+  LegJointConfigs();
+};
+
+
+struct LegActuatorConfigs
+{
+  ActuatorConfig abduction; // a0 = q0
+  ActuatorConfig hip;       // a1 = q1
+  ActuatorConfig knee;      // a2 = q1 + q2
+
+  LegActuatorConfigs();
 };
 
 
@@ -33,10 +58,9 @@ struct RobotDogConfig
   // (preferred_knee here is a fallback; per-leg values below win)
   LegKinematicsConfig leg_kinematics;
 
-  // --- actuators (same set on every leg) ---
-  MotorConfig abduction; // motor0
-  MotorConfig hip;       // motor1
-  MotorConfig knee;      // motor2
+  // --- logical joints and physical actuators (same set on every leg) ---
+  LegJointConfigs    joints;
+  LegActuatorConfigs actuators;
 
   // --- which way the knees bend ---
   KneeBend front_knee;
@@ -48,21 +72,5 @@ struct RobotDogConfig
   Vector3 leg_origin_rl_mm;
   Vector3 leg_origin_rr_mm;
 
-  RobotDogConfig()
-    : abduction ( 50.0f, 10.0f, -108.0f, 105.0f )
-    , hip       (120.0f,  6.0f,  -60.0f,  90.0f ) // 120 deg/s nominal, 420 max (with max voltage, without load)
-    , knee      (150.0f,  6.0f, -135.0f, 135.0f )
-
-    , front_knee ( KneeBend::BACKWARD )
-    , rear_knee  ( KneeBend::BACKWARD )
-
-    , leg_origin_fl_mm (  250.0f, -170.0f, 400.0f )
-    , leg_origin_fr_mm (  250.0f,  170.0f, 400.0f )
-    , leg_origin_rl_mm ( -250.0f, -170.0f, 400.0f )
-    , leg_origin_rr_mm ( -250.0f,  170.0f, 400.0f )
-  {
-    // leg_kinematics defaults already describe the current leg:
-    // hip_offset (0, 0, -60) mm, thigh 159 mm, shin 151 mm,
-    // motor axis signs (+1, -1, -1), knee backward.
-  }
+  RobotDogConfig();
 };

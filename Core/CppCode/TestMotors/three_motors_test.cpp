@@ -12,13 +12,9 @@ ThreeMotorsTest::ThreeMotorsTest(
   )
   : can_motors ( can_motors )
 
-  , cfg0 ( config.abduction )
-  , cfg1 ( config.hip )
-  , cfg2 ( config.knee )
-
-  , motor0( can_motors, motor1_node_id, cfg0.max_velocity_deg_s, cfg0.max_torque_nm, 9.0f,  15.0f )        // abduction
-  , motor1( can_motors, motor2_node_id, cfg1.max_velocity_deg_s, cfg1.max_torque_nm, 8.0f,  83.0f, true )        // hip
-  , motor2( can_motors, motor3_node_id, cfg2.max_velocity_deg_s, cfg2.max_torque_nm, 8.0f, 119.0f )  // knee
+  , motor0( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  15.0f )        // abduction
+  , motor1( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  83.0f, true )        // hip
+  , motor2( can_motors, motor3_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f, 119.0f )  // knee
 {
 }
 

@@ -51,7 +51,7 @@ void dogDelayMs( unsigned ms );
 //
 //   LegActuators*( Setup const& setup, RobotDogConfig const& config );
 //     - Setup carries only the WIRING (sim motor pointers / CAN ids, addons);
-//       all motor parameters (velocities, torques, angle ranges) come from the config
+//       joint limits and physical actuator parameters come from the config
 //
 //   bool isEnabled() const;                          // false for inactive/fake hardware legs
 //
