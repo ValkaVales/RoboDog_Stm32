@@ -47,11 +47,13 @@ private:
 
   SimpleJumpController simple_jump_controller;
 
+  bool is_faulted;
+
 public:
   RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, RobotMovingMode moving_mode );
   ~RobotDog();
 
-  void init();
+  bool init();
 
   RobotDogConfig const& cfg() const { return config; }
 
@@ -73,6 +75,8 @@ public:
 
   // dt is used only by the simulated motors; on stm32 you may pass 0.
   void updateController( Real dt );
+
+  void disarmAllLegs();
 
 private:
   void initSimpleJump();

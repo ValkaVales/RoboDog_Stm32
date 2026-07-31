@@ -64,7 +64,7 @@ void App::makeRobotDog()
   setup.leg_fl.motor2_node_id = 3;
   setup.leg_fl.motor0_angle_addon_deg =  15.0f;
   setup.leg_fl.motor1_angle_addon_deg =  83.0f;
-  setup.leg_fl.motor2_angle_addon_deg = 149.12f;
+  setup.leg_fl.motor2_angle_addon_deg = 149.5f;
 
   // no hardware yet: the legs exist in code but stay silent
   setup.leg_fr.can = &can_motors_forward;   setup.leg_fr.enabled = false;
@@ -113,7 +113,28 @@ void App::run()
   //three_motors_test->runTests();
   //three_motors_test->runTests2();
 
-  robot->init();
+  if ( !robot->init() )
+  {
+    DOG_LOG_ERR( "App: robot NOT initialized - entering FAULT loop" );
+    robot->disarmAllLegs();
+
+    u32 last_log_t = 0;
+    while ( true )
+    {
+      can_motors_forward .checkCanHealth( 200 );
+      can_motors_backward.checkCanHealth( 200 );
+
+      const u32 now = HAL_GetTick();
+      if ( now - last_log_t >= 2000 )
+      {
+        last_log_t = now;
+        DOG_LOG_ERR( "FAULT: robot disarmed. Fix the cause and power-cycle." );
+      }
+
+      HAL_Delay( 10 );
+      //HAL_IWDG_Refresh( &hiwdg );  // if the watchdog is on
+    }
+  }
 
   // Main cycle
 

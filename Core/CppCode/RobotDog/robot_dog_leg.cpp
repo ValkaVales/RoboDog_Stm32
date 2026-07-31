@@ -2,6 +2,18 @@
 #include <zygo/core/assert.h>
 
 
+RobotDog_Leg::ShinZeroCalibParams::ShinZeroCalibParams()
+  : expected_span_deg   ( 250.0f )
+  , span_tolerance_deg  (  15.0f )
+  , stop_repeat_tol_deg ( 2.0f )
+  , max_zero_shift_deg  ( 30.0f )
+  , max_hip_drift_deg   ( 2.0f )
+  , margin_deg          ( 3.0f )   // indent from the stops for the new software limits
+  , release_motors_on_abort ( true )
+{
+}
+
+
 LegKinematicsConfig RobotDog_Leg::makeKinematicsConfig( RobotDogConfig const& config, KneeBend knee_bend )
 {
   LegKinematicsConfig c = config.leg_kinematics;
@@ -25,13 +37,18 @@ RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDog
 {
 }
 
-void RobotDog_Leg::init()
+bool RobotDog_Leg::init()
 {
   DOG_LOG( "RobotDog_Leg::init()" );
 
-  actuators.init();
+  if ( !actuators.init() )
+  {
+    DOG_LOG_ERR( "RobotDog_Leg::init(): actuators NOT armed! The leg stays disarmed" );
+    return false;
+  }
 
   initGoalPoints();
+  return true;
 }
 
 

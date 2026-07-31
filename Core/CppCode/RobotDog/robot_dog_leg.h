@@ -31,6 +31,34 @@ public:
     {}
   };
 
+  struct ShinZeroCalibParams
+  {
+    // Nominal mechanical travel of the shin between its stops.
+    // Measure it ONCE on a demonstrably clean robot (see below) and hard-code it here - from then on it is the guard.
+    // <= 0 disables the check: first, measuring run only.
+    Real expected_span_deg;
+    Real span_tolerance_deg;
+
+    // Each stop is probed twice. A larger disagreement means we hit something compliant -- debris, a cable, a zip tie -- not hard metal.
+    Real stop_repeat_tol_deg;
+
+    // How far the new zero may sit from the current one.
+    // Catches the case where BOTH stops moved the same way, which leaves the span looking correct.
+    // <= 0 disables it: for the very first calibration, when the addon is still junk.
+    Real max_zero_shift_deg;
+
+    // The hip must stand still: a2 = q1 + q2, so any hip sag goes straight into the result.
+    Real max_hip_drift_deg;
+
+    Real margin_deg;   // indent from the stops for the new software limits
+
+    // On abort, de-energize the motors so the leg can be moved by hand.
+    // The leg GOES LIMP -- calibrate on a stand.
+    bool release_motors_on_abort;
+
+    ShinZeroCalibParams();
+  };
+
 private:
   Vector3 leg_origin_body_mm;
 
@@ -56,7 +84,7 @@ public:
     , KneeBend knee_bend
     );
 
-  void init();
+  bool init();
 
   LegActuators      & motors()       { return actuators; }
   LegActuators const& motors() const { return actuators; }
@@ -104,7 +132,7 @@ public:
   // declares the midpoint as the new shin zero, logs the offset, and moves the leg to q1 = 0, q2 = 0.
   // Requires a closed loop (after init()) and a freely hanging leg -- it will move.
   // Stm32 build only (robot_dog_leg_calibration.cpp).
-  bool calibrateShinZero( Real margin_deg = 3.0f );
+  bool calibrateShinZero( ShinZeroCalibParams const& params = ShinZeroCalibParams() );
 
   //
   void update( Real dt );

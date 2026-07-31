@@ -110,7 +110,7 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 // robot_dog_leg_calibration.cpp
 
 
-// ----------------------------------------------------------- Soft Calibration of the Shin Zero
+// ----------------------------------------------------------- Soft Calibration of the Shin Zero: calibrateShinZero()
 
 // Moves the joint by pre_release_deg OPPOSITE the search direction so that the procedure
 // will work even if the launch is exactly at point-blank range (otherwise min_travel_deg will not be reached).
@@ -135,10 +135,77 @@ static void releaseFromStop(
   motor.waitForTargetAngle( 2.0f, 5.0f, 5000 ); // best effort, the result is not critical
 }
 
-
-bool RobotDog_Leg::calibrateShinZero( Real margin_deg )
+// Probes one stop TWICE. Real metal repeats; debris does not.
+// release_before_first = false when the caller knows we are parked at the OPPOSITE stop.
+static bool probeStopTwice(
+    Gim6010& knee,
+    HomingConfig const& cfg,
+    Real dir,
+    Real pre_release_deg,
+    Real repeat_tol_deg,
+    bool release_before_first,
+    Real& out_a2_deg )
 {
-  DOG_LOG( "RobotDog_Leg::calibrateShinZero()  margin %0.2f deg", margin_deg );
+  Real probe[2] = { 0.0f, 0.0f };
+
+  for ( int i = 0; i < 2; ++i )
+  {
+    if ( i > 0 || release_before_first )
+      releaseFromStop( knee, dir, pre_release_deg, cfg.post_home_velocity_limit_deg_s, cfg.push_current_A );
+
+    float stop_deg = 0.0f;
+    if ( !knee.findJointStopDeg( cfg, dir, stop_deg ) )
+    {
+      DOG_LOG_ERR( "probeStopTwice: dir %+0.0f  probe %d: stop NOT found", dir, i + 1 );
+      return false;
+    }
+
+    probe[i] = stop_deg;
+  }
+
+  const Real spread_deg = fabsf( probe[1] - probe[0] );
+  out_a2_deg = 0.5f * ( probe[0] + probe[1] );
+
+  DOG_LOG( "probeStopTwice: dir %+0.0f  probes [%0.2f  %0.2f] deg  spread %0.2f deg", dir, probe[0], probe[1], spread_deg );
+
+  if ( spread_deg > repeat_tol_deg )
+  {
+    DOG_LOG_ERR( "probeStopTwice: dir %+0.0f  NOT repeatable (spread %0.2f > %0.2f deg) - compliant obstacle, not a hard stop", dir, spread_deg, repeat_tol_deg );
+    return false;
+  }
+
+  return true;
+}
+
+// Single exit on abort: the zero is NOT touched, the leg is left in a state a human can fix.
+static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+{
+  DOG_LOG_ERR( "=============================================================" );
+  DOG_LOG_ERR( "calibrateShinZero: ABORTED -- %s", reason );
+  DOG_LOG_ERR( "Zero NOT changed, limits NOT changed." );
+  DOG_LOG_ERR( "Clear whatever is around the shin, put the leg into a sane pose by hand, then run the calibration again." );
+  DOG_LOG_ERR( "=============================================================" );
+
+  if ( release_motors )
+  {
+    knee.setStateIdle();   // goes limp - the robot must be on a stand
+    hip .setStateIdle();
+  } else
+  {
+    const Real knee_deg = knee.curPosDeg( true );
+    const Real hip_deg  = hip .curPosDeg( true );
+
+    knee.setLimitsDeg( 40.0f, 3.0f );  knee.setModePosition();  knee.setAngleDeg( knee_deg );
+    hip .setLimitsDeg( 40.0f, 3.0f );  hip .setModePosition();  hip .setAngleDeg( hip_deg  );
+  }
+
+  return false;
+}
+
+
+bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
+{
+  DOG_LOG( "RobotDog_Leg::calibrateShinZero()  expected span %0.2f +-%0.2f deg", params.expected_span_deg, params.span_tolerance_deg );
 
   if ( !actuators.isEnabled() )
   {
@@ -150,13 +217,9 @@ bool RobotDog_Leg::calibrateShinZero( Real margin_deg )
   Gim6010& knee = actuators.knee();
 
   if ( !hip.checkIsAlive() || !knee.checkIsAlive() )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: hip or knee is offline / in fault" );
-    return false;
-  }
+    return abortShinZero( hip, knee, false, "hip or knee is offline / in fault" );
 
-  // ----------------------------------------- 1. The thigh rigidly holds its current position.
-  // Without this, the a2 -> q2 conversion is meaningless: the tibia drive angle a2 = q1 + q2, and any movement of the thigh under its own weight will go directly into the stop dimension.
+  // ------------------------------- 1. The hip rigidly holds its current position.
   const Real hip_hold_deg = hip.curPosDeg( true );
 
   hip.setLimitsDeg( 60.0f, 10.0f );
@@ -166,101 +229,110 @@ bool RobotDog_Leg::calibrateShinZero( Real margin_deg )
 
   DOG_LOG( "calibrateShinZero: hip held at %0.2f deg", hip_hold_deg );
 
-  // ----------------------------------------- 2. Soft search profile.
-  // run_velocity_limit is intentionally NOT the combat 1500 deg/s: findJointStopDeg() restores this value after each stop, and everything should remain slow for the entire procedure.
+  // ------------------------------- 2. Soft search profile.
   HomingConfig cfg;
   cfg.detect                          = HomingDetect::BOTH;
-  cfg.homing_velocity_deg_s           =  12.0f;
+  cfg.homing_velocity_deg_s           =  32.0f;
   cfg.push_current_A                  =   1.2f;
-  cfg.stall_current_A                 =   0.8f;  // ~70% from push_current_A
+  cfg.stall_current_A                 =   0.8f;
   cfg.run_current_A                   =  10.0f;
   cfg.run_velocity_limit_deg_s        =  60.0f;
   cfg.post_home_velocity_limit_deg_s  =  40.0f;
   cfg.stall_velocity_deg_s            =   3.0f;
   cfg.stall_dwell_ms                  = 250;
   cfg.min_travel_deg                  =   5.0f;
-  cfg.max_travel_deg                  = 340.0f;  // obviously less than the output shaft speed
+  cfg.max_travel_deg                  = 340.0f;
 
   const Real PRE_RELEASE_DEG = 8.0f;
 
-  // ----------------------------------------- 3. Stopper "to the left" (towards the smaller angle)
-  releaseFromStop( knee, -1.0f, PRE_RELEASE_DEG, cfg.post_home_velocity_limit_deg_s, cfg.push_current_A );
-
-  float a2_min_deg = 0.0f;
-  if ( !knee.findJointStopDeg( cfg, -1.0f, a2_min_deg ) )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: LOWER stop NOT found" );
-    return false;
-  }
+  // ------------------------------- 3. Both stops, each probed twice.
+  Real a2_min_deg = 0.0f;
+  if ( !probeStopTwice( knee, cfg, -1.0f, PRE_RELEASE_DEG, params.stop_repeat_tol_deg, true, a2_min_deg ) )
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "LOWER stop is missing or not repeatable" );
 
   const Real hip_at_min_deg = hip.curPosDeg( true );
 
-  // ----------------------------------------- 4. Stopper "on the right"
-  releaseFromStop( knee, +1.0f, PRE_RELEASE_DEG, cfg.post_home_velocity_limit_deg_s, cfg.push_current_A );
-
-  float a2_max_deg = 0.0f;
-  if ( !knee.findJointStopDeg( cfg, +1.0f, a2_max_deg ) )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: UPPER stop NOT found" );
-    return false;
-  }
+  // We are parked at the LOWER stop -- no pre-release before the first upper probe, it would only push us deeper into the stop we are standing in.
+  Real a2_max_deg = 0.0f;
+  if ( !probeStopTwice( knee, cfg, +1.0f, PRE_RELEASE_DEG, params.stop_repeat_tol_deg, false, a2_max_deg ) )
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "UPPER stop is missing or not repeatable" );
 
   const Real hip_at_max_deg = hip.curPosDeg( true );
 
-  // ----------------------------------------- 5. From the DRIVE angles of the shin to the relative knee angle: q2 = a2 - q1
+  // ------------------------------- 4. The hip must not have moved.
+  const Real hip_drift_deg = max2( fabsf( hip_at_min_deg - hip_hold_deg ),
+                                   fabsf( hip_at_max_deg - hip_hold_deg ) );
+
+  if ( hip_drift_deg > params.max_hip_drift_deg )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: hip drifted %0.2f deg (limit %0.2f)  [%0.2f / %0.2f], was %0.2f", hip_drift_deg, params.max_hip_drift_deg, hip_at_min_deg, hip_at_max_deg, hip_hold_deg );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "hip did not hold still" );
+  }
+
+  // ------------------------------- 5. Drive angles -> relative knee angle: q2 = a2 - q1
   const Real q2_min_deg = a2_min_deg - hip_at_min_deg;
   const Real q2_max_deg = a2_max_deg - hip_at_max_deg;
   const Real span_deg   = q2_max_deg - q2_min_deg;
 
-  const Real hip_drift_deg = max2( fabsf( hip_at_min_deg - hip_hold_deg ),
-                                   fabsf( hip_at_max_deg - hip_hold_deg ) );
+  DOG_LOG( "calibrateShinZero: stops a2 [%0.2f .. %0.2f] deg   hip at stops [%0.2f / %0.2f] deg", a2_min_deg, a2_max_deg, hip_at_min_deg, hip_at_max_deg );
+  DOG_LOG( "calibrateShinZero: knee q2 [%0.2f .. %0.2f] deg   SPAN %0.2f deg", q2_min_deg, q2_max_deg, span_deg );
 
-  if ( hip_drift_deg > 2.0f )
-    DOG_LOG_ERR( "calibrateShinZero: hip drifted %0.2f deg during the search -- zero is that imprecise", hip_drift_deg );
-
-  if ( !isGreater( span_deg, 2.0f * margin_deg + 5.0f ) )
+  // ------------------------------- 6. Main guard: the span must match the mechanics.
+  if ( params.expected_span_deg > 0.0f )
   {
-    DOG_LOG_ERR( "calibrateShinZero: degenerate span %0.2f deg -- stops NOT trusted", span_deg );
-    return false;
+    const Real span_error_deg = span_deg - params.expected_span_deg;
+
+    if ( fabsf( span_error_deg ) > params.span_tolerance_deg )
+    {
+      DOG_LOG_ERR( "calibrateShinZero: SPAN MISMATCH  measured %0.2f, expected %0.2f +-%0.2f (off by %+0.2f deg)", span_deg, params.expected_span_deg, params.span_tolerance_deg, span_error_deg );
+
+      DOG_LOG_ERR( span_error_deg < 0.0f
+        ? "  travel is SHORTER than it should be - something is blocking the shin"
+        : "  travel is LONGER than it should be - a stop was missed, or the belt slipped" );
+
+      return abortShinZero( hip, knee, params.release_motors_on_abort, "measured span does not match the mechanics" );
+    }
+  } else
+  {
+    DOG_LOG_ERR( "calibrateShinZero: span check DISABLED. Measured %0.2f deg - put this into ShinZeroCalibParams::expected_span_deg and never run without the check again.", span_deg );
   }
 
   if ( span_deg >= 360.0f )
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "span >= 360 deg -- a single-turn encoder can NOT resolve this zero" );
+
+  // ------------------------------- 7. Second guard: the zero itself must not jump.
+  const Real q2_mid_deg   = 0.5f * ( q2_min_deg + q2_max_deg );
+  const Real addon_before = knee.angleAddonDeg();
+  const Real addon_after  = addon_before + q2_mid_deg;   // the knee is not inverted
+
+  if ( params.max_zero_shift_deg > 0.0f && fabsf( q2_mid_deg ) > params.max_zero_shift_deg )
   {
-    DOG_LOG_ERR( "calibrateShinZero: span %0.2f deg >= 360 -- a single-turn encoder can NOT resolve this zero", span_deg );
-    return false;
+    DOG_LOG_ERR( "calibrateShinZero: ZERO SHIFT %+0.2f deg exceeds the allowed %0.2f deg - span is right but BOTH stops moved together", q2_mid_deg, params.max_zero_shift_deg );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "new zero is implausibly far from the old one" );
   }
 
-  // ----------------------------------------- 6. The middle of the stops is the new zero of the shin
-  const Real q2_mid_deg   = 0.5f * (q2_min_deg + q2_max_deg);
-  const Real addon_before = knee.angleAddonDeg();
-  const Real addon_after  = addon_before + q2_mid_deg; // колено не инвертировано
-
-  DOG_LOG( "calibrateShinZero: stops a2 [%0.2f .. %0.2f] deg   hip at stops [%0.2f / %0.2f] deg", a2_min_deg, a2_max_deg, hip_at_min_deg, hip_at_max_deg );
-  DOG_LOG( "calibrateShinZero: knee q2 [%0.2f .. %0.2f] deg   span %0.2f deg   MIDDLE = %0.2f deg", q2_min_deg, q2_max_deg, span_deg, q2_mid_deg );
-  DOG_LOG( "calibrateShinZero: ZERO SHIFT %+0.3f deg   angle_addon_deg  %0.3f -> %0.3f   <-- put THIS into RobotDogSetup::motor2_angle_addon_deg", q2_mid_deg, addon_before, addon_after );
+  // ------------------------------- 8. Everything checks out: apply.
+  DOG_LOG( "calibrateShinZero: ZERO SHIFT %+0.3f deg   angle_addon_deg  %0.3f -> %0.3f  <-- put THIS into RobotDogSetup::motor2_angle_addon_deg", q2_mid_deg, addon_before, addon_after );
 
   knee.shiftZeroDeg( q2_mid_deg );
 
-  // ----------------------------------------- 7. Knee limits are now symmetrical about the fresh zero
-  const Real half_deg = 0.5f * span_deg - margin_deg;
+  const Real half_deg = 0.5f * span_deg - params.margin_deg;
   lim2 = phys::JointLimits( -half_deg, half_deg );
   DOG_LOG( "calibrateShinZero: knee limits -> [%0.2f .. %0.2f] deg", -half_deg, half_deg );
 
-  // ----------------------------------------- 8. Уходим в q1 = 0, q2 = 0.
+  // ------------------------------- 9. Park at q1 = 0, q2 = 0.
   hip .setLimitsDeg( 60.0f, cfg.run_current_A );
   knee.setLimitsDeg( 60.0f, cfg.run_current_A );
   hip .setModePosition();
   knee.setModePosition();
 
-  // 8a. First, lower the shin to a new zero with the hip still: a2 = q1 => q2 = 0.
-  // This is the midpoint of the stroke, the safest possible point.
+  // 9a. Knee to the fresh zero with the hip still: a2 = q1  =>  q2 = 0. Middle of travel.
   const Real hip_now_deg = hip.curPosDeg( true );
   knee.setAngleDeg( hip_now_deg );
   knee.waitForTargetAngle( 1.0f, 5.0f, 12000 );
 
-  // 8b. Then we move BOTH motors to the same angle.
-  // While a1 == a2, the relative knee angle q2 = a2 - a1 is identically equal to zero,
-  // and the shin physically cannot hit its stop along the road.
+  // 9b. Then both motors to the same angle: while a1 == a2, q2 = a2 - a1 stays
+  //     identically zero and the shin cannot reach its stop on the way.
   const Real RAMP_RATE_DEG_S = 20.0f;
   const u32  RAMP_STEP_MS    = 25;
   const Real step_deg        = RAMP_RATE_DEG_S * 0.001f * Real(RAMP_STEP_MS);
@@ -281,7 +353,7 @@ bool RobotDog_Leg::calibrateShinZero( Real margin_deg )
   if ( !hip .waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
   if ( !knee.waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
 
-  // ----------------------------------------- 9. Returning basic limits
+  // ----------------------------------------- 10. Returning basic limits
   hip .setLimitsDeg( actuators.hipConfig ().max_velocity_deg_s, cfg.run_current_A );
   knee.setLimitsDeg( actuators.kneeConfig().max_velocity_deg_s, cfg.run_current_A );
 

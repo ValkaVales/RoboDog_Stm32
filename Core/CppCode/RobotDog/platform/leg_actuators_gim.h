@@ -47,6 +47,11 @@ private:
   ActuatorConfig cfg1; // hip
   ActuatorConfig cfg2; // knee
 
+  // Design joint limits (deg) -- the window used to unwrap the boot-time encoder reading.
+  Real q0_min_deg, q0_max_deg;
+  Real q1_min_deg, q1_max_deg;
+  Real q2_min_deg, q2_max_deg;
+
   Gim6010 motor0; // abduction
   Gim6010 motor1; // hip
   Gim6010 motor2; // knee
@@ -58,8 +63,16 @@ public:
 
   bool isEnabled() const { return enabled; }
 
-  void init();                          // reset -> limits -> encoder index -> position mode -> closed loop -> zero pose
+  bool init();                          // reset -> limits -> encoder index -> position mode -> closed loop -> zero pose
   void update( Real dt ) { (void)dt; }  // the real motors run by themselves
+
+  //
+  bool waitForFreshEncoders( u32 timeout_ms = 1000 );
+  void holdCurrentPosition();
+  void disarm();
+
+  // Ramps from the CURRENT pose to target_q in joint space -- the transmission stays consistent all the way, so the knee cannot run into its stop en route.
+  bool moveToJointAnglesSlowly( phys::JointAngles const& target_q, Real velocity_deg_s = 30.0f );
 
   // Current joint angles (model frame of LegKinematics).
   // Returns false if the encoder data is older than MAX_ENCODER_AGE_MS.
@@ -77,4 +90,7 @@ public:
   ActuatorConfig const& abductionConfig () const { return cfg0; }
   ActuatorConfig const& hipConfig       () const { return cfg1; }
   ActuatorConfig const& kneeConfig      () const { return cfg2; }
+
+private:
+  bool homeAbduction();
 };

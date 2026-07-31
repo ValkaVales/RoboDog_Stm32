@@ -14,6 +14,8 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , leg_rr ( setup.leg_rr, this->config, this->config.leg_origin_rr_mm, this->config.rear_knee  )
 
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
+
+  , is_faulted ( false )
 {
 }
 
@@ -21,21 +23,47 @@ RobotDog::~RobotDog()
 {
 }
 
-void RobotDog::init()
+bool RobotDog::init()
 {
   DOG_LOG( "RobotDog::init()" );
 
-  leg_fl.init();
-  leg_fr.init();
-  leg_rl.init();
-  leg_rr.init();
+  bool ok = true;
+  if ( !leg_fl.init() ) ok = false;
+  if ( !leg_fr.init() ) ok = false;
+  if ( !leg_rl.init() ) ok = false;
+  if ( !leg_rr.init() ) ok = false;
 
-  //leg_fl.calibrateShinZero();
+  if ( !ok )
+  {
+    DOG_LOG_ERR( "RobotDog::init(): at least one leg FAILED to arm -- disarming everything" );
+    disarmAllLegs();
+    is_faulted = true;
+    return false;
+  }
 
+  // One-time, on a stand, to remove expected_span_deg and the new addon:
+  RobotDog_Leg::ShinZeroCalibParams p;
+  p.expected_span_deg  = 0.0f;   // first, measuring run
+  p.max_zero_shift_deg = 0.0f;
+  leg_fl.calibrateShinZero( p );
+
+  // Standard start: slowly to the zero position, already in the tested coordinate system.
+  //leg_fl.motors().homeAbduction();
+  leg_fl.motors().moveToJointAnglesSlowly( phys::JointAngles::fromDeg( 0.0f, 0.0f, 0.0f ) );
+
+  //
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
     initSimpleJump();
 
-  //leg_fl.calibrateJointLimits(); // calibration; stm32 only
+  return true;
+}
+
+void RobotDog::disarmAllLegs()
+{
+  leg_fl.motors().disarm();
+  leg_fr.motors().disarm();
+  leg_rl.motors().disarm();
+  leg_rr.motors().disarm();
 }
 
 double RobotDog::myGlobalTime() // in seconds
