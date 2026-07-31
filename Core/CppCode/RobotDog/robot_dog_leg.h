@@ -85,6 +85,7 @@ public:
     );
 
   bool init();
+  void setMaxLimits( float run_current_A );
 
   LegActuators      & motors()       { return actuators; }
   LegActuators const& motors() const { return actuators; }

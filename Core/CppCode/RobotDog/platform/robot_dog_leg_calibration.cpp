@@ -203,6 +203,15 @@ static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, cha
 }
 
 
+void RobotDog_Leg::setMaxLimits( float run_current_A )
+{
+  Gim6010& hip  = actuators.hip();
+  Gim6010& knee = actuators.knee();
+
+  hip .setLimitsDeg( actuators.hipConfig ().max_velocity_deg_s, run_current_A );
+  knee.setLimitsDeg( actuators.kneeConfig().max_velocity_deg_s, run_current_A );
+}
+
 bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
 {
   DOG_LOG( "RobotDog_Leg::calibrateShinZero()  expected span %0.2f +-%0.2f deg", params.expected_span_deg, params.span_tolerance_deg );
@@ -353,9 +362,8 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   if ( !hip .waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
   if ( !knee.waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
 
-  // ----------------------------------------- 10. Returning basic limits
-  hip .setLimitsDeg( actuators.hipConfig ().max_velocity_deg_s, cfg.run_current_A );
-  knee.setLimitsDeg( actuators.kneeConfig().max_velocity_deg_s, cfg.run_current_A );
+  // ----------------------------------------- 10. Returning max limits
+  setMaxLimits( cfg.run_current_A );
 
   DOG_LOG( "calibrateShinZero: %s   hip %0.2f deg   knee a2 %0.2f deg",
            ok ? "OK" : "done, but the final move TIMED OUT",

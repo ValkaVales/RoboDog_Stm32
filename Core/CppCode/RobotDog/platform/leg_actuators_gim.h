@@ -72,7 +72,7 @@ public:
   void disarm();
 
   // Ramps from the CURRENT pose to target_q in joint space -- the transmission stays consistent all the way, so the knee cannot run into its stop en route.
-  bool moveToJointAnglesSlowly( phys::JointAngles const& target_q, Real velocity_deg_s = 30.0f );
+  bool moveToJointAnglesSlowly( phys::JointAngles const& target_q, Real velocity_deg_s = 50.0f );
 
   // Current joint angles (model frame of LegKinematics).
   // Returns false if the encoder data is older than MAX_ENCODER_AGE_MS.

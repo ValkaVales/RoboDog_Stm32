@@ -41,15 +41,22 @@ bool RobotDog::init()
     return false;
   }
 
+#if 0
   // One-time, on a stand, to remove expected_span_deg and the new addon:
   RobotDog_Leg::ShinZeroCalibParams p;
   p.expected_span_deg  = 0.0f;   // first, measuring run
   p.max_zero_shift_deg = 0.0f;
   leg_fl.calibrateShinZero( p );
+#endif
 
   // Standard start: slowly to the zero position, already in the tested coordinate system.
   //leg_fl.motors().homeAbduction();
-  leg_fl.motors().moveToJointAnglesSlowly( phys::JointAngles::fromDeg( 0.0f, 0.0f, 0.0f ) );
+  leg_fl.motors().moveToJointAnglesSlowly( phys::JointAngles::fromDeg( 0.0f, 0.0f, 0.0f ), 100.0f );
+
+  HAL_Delay( 5000 ); // TODO: remove it
+
+  // Returning max limits
+  leg_fl.setMaxLimits( 10.0f );
 
   //
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )

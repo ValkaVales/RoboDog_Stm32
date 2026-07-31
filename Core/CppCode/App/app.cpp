@@ -64,7 +64,7 @@ void App::makeRobotDog()
   setup.leg_fl.motor2_node_id = 3;
   setup.leg_fl.motor0_angle_addon_deg =  15.0f;
   setup.leg_fl.motor1_angle_addon_deg =  83.0f;
-  setup.leg_fl.motor2_angle_addon_deg = 149.5f;
+  setup.leg_fl.motor2_angle_addon_deg = 179.3f;
 
   // no hardware yet: the legs exist in code but stay silent
   setup.leg_fr.can = &can_motors_forward;   setup.leg_fr.enabled = false;
