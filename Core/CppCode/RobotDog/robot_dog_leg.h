@@ -33,7 +33,6 @@ public:
 
 private:
   Vector3 leg_origin_body_mm;
-  bool inverted_x;
 
   // Platform actuator backend: simulated joint motors on PC, GIM6010 over CAN on stm32.
   LegActuators actuators;
@@ -54,7 +53,6 @@ public:
       LegActuators::Setup const& actuators_setup
     , RobotDogConfig const& config
     , Vector3 const& leg_origin_body_mm
-    , bool inverted_x
     , KneeBend knee_bend
     );
 
@@ -100,6 +98,13 @@ public:
   // Start with the FREE leg.
   // Implemented ONLY in the stm32 build (robot_dog_leg_calibration.cpp); do not call it on PC.
   bool calibrateJointLimits( Real margin_deg = 3.0f );
+
+  // Soft zero calibration of the shin ONLY.
+  // Finds both mechanical shin stops, converts them to a relative knee angle q2 based on the current femur angle,
+  // declares the midpoint as the new shin zero, logs the offset, and moves the leg to q1 = 0, q2 = 0.
+  // Requires a closed loop (after init()) and a freely hanging leg -- it will move.
+  // Stm32 build only (robot_dog_leg_calibration.cpp).
+  bool calibrateShinZero( Real margin_deg = 3.0f );
 
   //
   void update( Real dt );

@@ -305,8 +305,13 @@ int LegKinematics::solvePlanarIK_BothBranches(
       Real beta  = std::atan2( L3 * std::sin( q2 ), L2 + L3 * std::cos( q2 ) );
 
       PlanarIKSolution s;
-      s.q1 = alpha - beta;
-      s.q2 = q2;
+
+      // alpha and beta are both atan2 results, so their difference reaches +-2*pi.
+      // The planar FK uses q1 only through sin/cos, so wrapping into (-pi, pi] gives the SAME foot point
+      // but the canonical representative - the one the joint limits and the actuator metric a2 = q1 + q2 are written for.
+      // Without this, a solution could be rejected by isInsideLimits(), or clamped to a completely different pose, purely because it came out as q1 + 2*pi.
+      s.q1 = normalizeAnglePi( alpha - beta );
+      s.q2 = q2; // = +-acos(c2), already inside [-pi, pi]
 
       out_solutions[count++] = s;
     };

@@ -4,14 +4,33 @@
 #include "RobotDog/robot_dog_config.h"
 
 
+class OneMotorTest
+{
+private:
+  MyCan& can_motors;
+  Gim6010 motor;
+
+public:
+  OneMotorTest(
+      MyCan& can_motors
+    , int motor_node_id
+    , RobotDogConfig const& config
+    );
+
+  void runTests0_zeroPosition();
+  //void runTests();
+  //void runTests2();
+
+private:
+  void setTwoMotorsAnglesDeg( Real q1, Real q2 );
+
+};
+
+
 class ThreeMotorsTest
 {
 private:
   MyCan& can_motors;
-
-  // per-motor copies of the actuator configs (velocities, torques, angle ranges)
-  //LegJointConfigs    joints;
-  //LegActuatorConfigs actuators;
 
   //
   Gim6010 motor0;

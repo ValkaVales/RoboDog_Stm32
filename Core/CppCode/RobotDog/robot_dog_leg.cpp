@@ -9,9 +9,8 @@ LegKinematicsConfig RobotDog_Leg::makeKinematicsConfig( RobotDogConfig const& co
   return c;
 }
 
-RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDogConfig const& config, Vector3 const& leg_origin_body_mm, bool inverted_x, KneeBend knee_bend )
+RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDogConfig const& config, Vector3 const& leg_origin_body_mm, KneeBend knee_bend )
   : leg_origin_body_mm  ( leg_origin_body_mm )
-  , inverted_x          ( inverted_x )
 
   , actuators ( actuators_setup, config )
 

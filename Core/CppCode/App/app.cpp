@@ -39,17 +39,18 @@ App::App(
   , can_motors_forward  ( *hfdcan_motors_forward  )
   , can_motors_backward ( *hfdcan_motors_backward )
 
-  //, three_motors_test( can_motors_forward, 1, 2, 3 )
+  , one_motor_test    ( nullptr )
   , three_motors_test ( nullptr )
-  , robot ( nullptr ) //can_motors_forward, can_motors_forward )
+  , robot             ( nullptr )
 {
   makeRobotDog();
 }
 
 App::~App()
 {
-  delete three_motors_test;
   delete robot;
+  delete three_motors_test;
+  delete one_motor_test;
 }
 
 void App::makeRobotDog()
@@ -63,7 +64,7 @@ void App::makeRobotDog()
   setup.leg_fl.motor2_node_id = 3;
   setup.leg_fl.motor0_angle_addon_deg =  15.0f;
   setup.leg_fl.motor1_angle_addon_deg =  83.0f;
-  setup.leg_fl.motor2_angle_addon_deg = 119.0f;
+  setup.leg_fl.motor2_angle_addon_deg = 149.12f;
 
   // no hardware yet: the legs exist in code but stay silent
   setup.leg_fr.can = &can_motors_forward;   setup.leg_fr.enabled = false;
@@ -79,6 +80,7 @@ void App::makeRobotDog()
       );
 
   three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );
+  one_motor_test    = new OneMotorTest   ( can_motors_forward, 2, robot_dog_config );
 }
 
 #define USE_MY_TIM3
@@ -105,6 +107,8 @@ void App::run()
     while ( true ) {}
   }
 
+  //one_motor_test->runTests0_zeroPosition();
+
   //three_motors_test->runTests0_zeroPosition();
   //three_motors_test->runTests();
   //three_motors_test->runTests2();
@@ -112,11 +116,6 @@ void App::run()
   robot->init();
 
   // Main cycle
-  //u16 x0 = 160;
-  //u16 y0 = 120;
-  //u16 arrow_len = 100;
-
-  //char buf[200];
 
 #ifdef USE_MY_TIM3
   constexpr u32 MIN_DT_US =  1'000;   //  1 ms
@@ -170,6 +169,7 @@ void App::run()
 #endif
 
     robot->updateController( dt );
+
 
     //!!gr.fillScreen( COLOR_BLUE, true );
 /*

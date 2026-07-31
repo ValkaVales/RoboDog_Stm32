@@ -180,11 +180,13 @@ Real SimpleJumpController::simpleJumpFastCurve( Real t )
 {
   to01range( t );
 
+  return t * t;
+
   // Cubic ease-out. During PUSH the target runs ahead immediately, so the
   // position controllers produce a strong extension effort from the start,
   // then the target slows down near full extension.
-  Real one_minus_t = REAL_ONE - t;
-  return REAL_ONE - one_minus_t * one_minus_t * one_minus_t;
+  //Real one_minus_t = REAL_ONE - t;
+  //return REAL_ONE - one_minus_t * one_minus_t * one_minus_t;
 }
 
 

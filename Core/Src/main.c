@@ -89,29 +89,40 @@ const uint8_t CMD_TEMPERATURE           = 0x15;   // FET_Temp (f32), Motor_Temp 
 const uint8_t CMD_BUS_VOLTAGE_CURRENT   = 0x17;
 const uint8_t CMD_CLEAR_ERRORS          = 0x18;
 
+//#define LOGS_IN_RX_CALLBACK
+
 void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
 {
   ++can_statistics.rx_irq_count;
-  //HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
+
+#ifdef LOGS_IN_RX_CALLBACK
+  HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
+#endif
 
   if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
     return;
 
-  //HAL_UART_Transmit( &huart4, (const uint8_t *)"22\r\n", 4, 1000 );
+#ifdef LOGS_IN_RX_CALLBACK
+  HAL_UART_Transmit( &huart4, (const uint8_t *)"22\r\n", 4, 1000 );
+#endif
 
   // Чтение сообщения
   FDCAN_RxHeaderTypeDef header;
   uint8_t data[8];
 
-  //char buf[100];
+#ifdef LOGS_IN_RX_CALLBACK
+  char buf[100];
+#endif
 
   while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
     ++can_statistics.rx_frame_count;
 
     //HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
-    //sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
-    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+#ifdef LOGS_IN_RX_CALLBACK
+    sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
+    HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+#endif
 
     if ( header.IdType      != FDCAN_STANDARD_ID
       || header.RxFrameType != FDCAN_DATA_FRAME )
@@ -130,8 +141,10 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     uint8_t node_id = (uint8_t)(header.Identifier >> 5);
     uint8_t motor_id = node_id - 1;
 
-    //sprintf( buf, "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
-    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+#ifdef LOGS_IN_RX_CALLBACK
+    sprintf( buf, "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
+    HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+#endif
 
     if ( motor_id >= MOTORS_COUNT )
     {
@@ -158,8 +171,10 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
         motor->heartbeat.axis_state = data[4];
         //motor->heartbeat.is_valid = true;
 
-        //sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
-        //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+#ifdef LOGS_IN_RX_CALLBACK
+        sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
+        HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+#endif
       }
       break;
 

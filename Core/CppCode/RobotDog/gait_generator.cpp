@@ -156,20 +156,20 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     break;
 
   case DogGaitType::TROT:
-    p.period          = 1.2; // 0.5
+    p.period          = 2.8; // 0.5
     p.duty_factor     = 0.5;
 
     p.swing_peak_pos           = 0.6;
     p.swing_front_arrive_phase = 0.88;
 
-    p.step_height     = 0.1;
+    p.step_height     = 0.08;
     p.step_length_x   = 0.3;
 
     p.body_height     = 0.31;
     break;
 
   case DogGaitType::GALLOP:
-    p.period          = 0.8; // 0.35
+    p.period          = 3.8; // 0.35
     p.duty_factor     = 0.5;
 
     p.swing_peak_pos           = 0.65;

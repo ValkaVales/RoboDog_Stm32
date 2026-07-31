@@ -17,16 +17,49 @@ struct JointConfig
 };
 
 
-// Parameters of one physical actuator.
+// Parameters of one physical actuator, all at the OUTPUT of the gearbox.
 // The encoder zero addon and CAN node id remain in the platform Setup because they are per-leg wiring/calibration data.
+//
+// The torque-speed curve is the datasheet one and has TWO branches:
+//
+//   voltage limited (back-EMF)  tau = stall_torque_nm * ( 1 - w / no_load_speed_deg_s )
+//   current limited (driver)    tau = max_torque_nm
+//
+//   tau(w) = min( max_torque_nm, stall_torque_nm * ( 1 - w / no_load_speed_deg_s ) )
+//
+// i.e. a flat top up to the corner speed, then a straight droop to zero at no-load.
+// Setting stall_torque_nm == max_torque_nm collapses this back to the plain linear model.
+//
+// WHAT SCALES WITH WHAT, when the battery changes:
+//   no_load_speed_deg_s  and  stall_torque_nm   scale with the BUS VOLTAGE;
+//   max_torque_nm  does NOT - it is the driver current limit, tau = Kt * I_max.
+//
+// max_velocity_deg_s is a SEPARATE number and must stay clearly below no_load_speed_deg_s.
+// It is the fastest the controller is allowed to ASK for; at the no-load speed the
+// available torque is exactly zero, so a command issued there could never be reached
+// under any load. These two used to be the same field, which is why the sim was weak.
 struct ActuatorConfig
 {
-  Real max_velocity_deg_s; // actuator output, after the gearbox
-  Real max_torque_nm;      // actuator output torque
+  Real max_velocity_deg_s;  // command ceiling
+  Real no_load_speed_deg_s; // curve: speed at zero torque, at the design bus voltage
+  Real max_torque_nm;       // curve: current-limited peak torque (the flat top), short bursts
+  Real stall_torque_nm;     // curve: the voltage-limited line extrapolated down to zero speed
+  Real cont_torque_nm;      // thermally sustainable torque; not enforced yet, kept for budgeting
   Real gear_ratio;         // motor rotations / actuator-output rotation
   bool inverted;           // hardware sign correction inside Gim6010
 
-  ActuatorConfig( Real max_velocity_deg_s, Real max_torque_nm, Real gear_ratio, bool inverted = false );
+  ActuatorConfig(
+      Real max_velocity_deg_s
+    , Real no_load_speed_deg_s
+    , Real max_torque_nm
+    , Real stall_torque_nm
+    , Real cont_torque_nm
+    , Real gear_ratio
+    , bool inverted = false
+  );
+
+  // Speed below which the driver current limit binds and the full max_torque_nm is available.
+  Real cornerSpeedDegS() const;
 };
 
 
@@ -65,6 +98,12 @@ struct RobotDogConfig
   // --- which way the knees bend ---
   KneeBend front_knee;
   KneeBend rear_knee;
+
+  // --- foot ---
+  // Radius of the foot sphere.
+  // ONE value feeds both the drawn shape and the physics contact sphere, so they can no longer drift apart.
+  // The IK foot target is the CENTER of this sphere, so this radius is also the offset between the commanded foot point and the ground.
+  Real foot_radius_mm;
 
   // --- leg attachment points on the body, mm ---
   Vector3 leg_origin_fl_mm;

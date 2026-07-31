@@ -23,6 +23,7 @@ private:
 
   RobotDogConfig robot_dog_config;
 
+  OneMotorTest* one_motor_test;
   ThreeMotorsTest* three_motors_test;
   RobotDog* robot;
 
