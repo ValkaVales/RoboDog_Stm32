@@ -68,7 +68,7 @@ public:
 
   //
   bool waitForFreshEncoders( u32 timeout_ms = 1000 );
-  void holdCurrentPosition();
+  bool holdCurrentPosition();
   void disarm();
 
   // Ramps from the CURRENT pose to target_q in joint space -- the transmission stays consistent all the way, so the knee cannot run into its stop en route.
@@ -79,7 +79,7 @@ public:
   bool readJointAnglesRad( phys::JointAngles& q );
 
   // Command all three joints at once.
-  void setJointAnglesRad( phys::JointAngles const& q );
+  bool setJointAnglesRad( phys::JointAngles const& q );
 
   bool waitForTargetAngles(); // blocking
 
@@ -93,4 +93,6 @@ public:
 
 private:
   bool homeAbduction();
+
+  static bool encoderIsFresh( u32 now, MotorState const& m );
 };

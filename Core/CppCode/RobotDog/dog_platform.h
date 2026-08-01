@@ -59,7 +59,7 @@ void dogDelayMs( unsigned ms );
 //   void update( Real dt );                          // per-tick motor simulation; no-op on hw
 //
 //   bool readJointAnglesRad( phys::JointAngles& q ); // false if encoder data is stale (never in sim)
-//   void setJointAnglesRad ( phys::JointAngles const& q );
+//   bool setJointAnglesRad ( phys::JointAngles const& q );
 //
 //   bool waitForTargetAngles();                      // blocking on hw; immediate true in sim
 //

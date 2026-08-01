@@ -1,4 +1,5 @@
 #include "robot_dog.h"
+#include <cmath>
 
 
 RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, RobotMovingMode moving_mode )
@@ -16,6 +17,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
 
   , is_faulted ( false )
+  , dt_sum_s ( 0.0 )
 {
 }
 
@@ -50,17 +52,43 @@ bool RobotDog::init()
 #endif
 
   // Standard start: slowly to the zero position, already in the tested coordinate system.
-  //leg_fl.motors().homeAbduction();
-  leg_fl.motors().moveToJointAnglesSlowly( phys::JointAngles::fromDeg( 0.0f, 0.0f, 0.0f ), 100.0f );
+  // homeAbduction() still needs a reliable output reference before q0 can be considered absolute across power cycles.
 
-  HAL_Delay( 5000 ); // TODO: remove it
+  RobotDog_Leg* legs[] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+  const phys::JointAngles zero_q = phys::JointAngles::fromDeg( 0.0f, 0.0f, 0.0f );
 
-  // Returning max limits
-  leg_fl.setMaxLimits( 10.0f );
+  for ( RobotDog_Leg* leg : legs )
+  {
+    if ( !leg->isActive() )
+      continue;
+
+    if ( !leg->motors().moveToJointAnglesSlowly( zero_q, 100.0f ) )
+    {
+      DOG_LOG_ERR( "RobotDog::init(): failed to reach the startup pose" );
+      disarmAllLegs();
+      is_faulted = true;
+      return false;
+    }
+
+    if ( !leg->setMaxLimits( 10.0f ) )
+    {
+      DOG_LOG_ERR( "RobotDog::init(): failed to restore run limits" );
+      disarmAllLegs();
+      is_faulted = true;
+      return false;
+    }
+  }
 
   //
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
-    initSimpleJump();
+  {
+    if ( !initSimpleJump() )
+    {
+      disarmAllLegs();
+      is_faulted = true;
+      return false;
+    }
+  }
 
   return true;
 }
@@ -71,6 +99,11 @@ void RobotDog::disarmAllLegs()
   leg_fr.motors().disarm();
   leg_rl.motors().disarm();
   leg_rr.motors().disarm();
+}
+
+double RobotDog::dtSum() const // in seconds
+{
+  return dt_sum_s;
 }
 
 double RobotDog::myGlobalTime() // in seconds
@@ -92,6 +125,18 @@ void RobotDog::setGaitParams( GaitParams const& params )
 
 void RobotDog::updateController( Real dt )
 {
+  if ( is_faulted )
+    return;
+
+  if ( !std::isfinite( dt ) || dt <= 0.0f )
+  {
+    DOG_LOG_ERR( "RobotDog::updateController(): invalid dt %0.7f", dt );
+    disarmAllLegs();
+    is_faulted = true;
+    return;
+  }
+
+  dt_sum_s += static_cast<double>(dt);
   double time = myGlobalTime();
 
   GaitCommand cmd; // TODO
@@ -105,7 +150,13 @@ void RobotDog::updateController( Real dt )
     leg_fl.processGoalPoints(); // only one leg moving
     break;
   case RobotMovingMode::SIMPLE_JUMPING:
-    simple_jump_controller.updateSimpleJump( time );
+    if ( !simple_jump_controller.updateSimpleJump( time ) )
+    {
+      DOG_LOG_ERR( "RobotDog: jump controller failed -- disarming" );
+      disarmAllLegs();
+      is_faulted = true;
+      return;
+    }
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
@@ -114,10 +165,19 @@ void RobotDog::updateController( Real dt )
     Vector3 p_rl = gait.getFootTarget( DogLegId::RearLeft,   time, cmd );
     Vector3 p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
 
-    leg_fl.moveFootTo( p_fl );
-    leg_fr.moveFootTo( p_fr );
-    leg_rl.moveFootTo( p_rl );
-    leg_rr.moveFootTo( p_rr );
+    bool commands_ok = true;
+    if ( !leg_fl.moveFootTo( p_fl ) ) commands_ok = false;
+    if ( !leg_fr.moveFootTo( p_fr ) ) commands_ok = false;
+    if ( !leg_rl.moveFootTo( p_rl ) ) commands_ok = false;
+    if ( !leg_rr.moveFootTo( p_rr ) ) commands_ok = false;
+
+    if ( !commands_ok )
+    {
+      DOG_LOG_ERR( "RobotDog: gait command failed -- disarming" );
+      disarmAllLegs();
+      is_faulted = true;
+      return;
+    }
     }
     break;
   }
@@ -129,7 +189,7 @@ void RobotDog::updateController( Real dt )
   leg_rr.update( dt );
 }
 
-void RobotDog::initSimpleJump()
+bool RobotDog::initSimpleJump()
 {
   DOG_LOG( "RobotDog::initSimpleJump()" );
 
@@ -138,14 +198,14 @@ void RobotDog::initSimpleJump()
 
   // Stronger motion: 110 mm from crouch to full extension.
   jump.crouch_dz_m  =  0.075f;
-  jump.push_dz_m    = -0.050f;
+  jump.push_dz_m    = -0.030f;
   jump.tuck_dz_m    =  0.065f;
   jump.land_dz_m    = -0.020f;
 
   jump.crouch_duration_ms   = 500;//450;
-  jump.push_duration_ms     = 105;
-  jump.tuck_duration_ms     = 100;//220;
-  jump.land_duration_ms     = 200;//280;
+  jump.push_duration_ms     = 405;
+  jump.tuck_duration_ms     = 220;//220;
+  jump.land_duration_ms     = 280;//280;
   jump.recover_duration_ms  = 700;// 450;
 
   jump.prepare_timeout_ms = 4000;
@@ -156,5 +216,10 @@ void RobotDog::initSimpleJump()
   double time = myGlobalTime();
 
   if ( !simple_jump_controller.startSimpleJump( jump, time ) )
+  {
     DOG_LOG_ERR( "startSimpleJump() FAILED" );
+    return false;
+  }
+
+  return true;
 }

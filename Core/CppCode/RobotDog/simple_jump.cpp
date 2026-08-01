@@ -78,7 +78,13 @@ bool SimpleJumpController::moveAllActiveLegsTo( Vector3 const& target )
   // Only after all calculations succeeded do we commit the commands.
   for ( int i = 0; i < LEGS_COUNT; ++i )
     if ( active[i] )
-      legs[i]->setJointAnglesRad( joint_targets[i] );
+    {
+      if ( !legs[i]->setJointAnglesRad( joint_targets[i] ) )
+      {
+      	DOG_LOG_ERR( "setJointAnglesRad() for leg %d FAILED", i );
+        return false;
+      }
+    }
 
   return true;
 }

@@ -2,8 +2,9 @@
 #include "../dog_platform.h"
 #include "MotorState/motor_state.h"
 #include "main.h" // HAL_GetTick; TODO(check): adjust to your HAL include
+#include <cmath>
 
-
+/*
 // Arms one motor. Deliberately does NOT command any angle: at this point we do not know yet where the zero really is.
 static void armMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
 {
@@ -11,6 +12,31 @@ static void armMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
   motor.setLimitsDeg( velocity_deg_s, current_A );
   motor.setModePosition();
   motor.setStateClosedLoop();
+}
+*/
+
+static MyCan& checkedCan( LegActuatorsGim::Setup const& setup )
+{
+  MyAssert( setup.can != nullptr );
+  return *setup.can;
+}
+
+static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_id, u8 disabled_fallback )
+{
+  if ( !setup.enabled )
+    return disabled_fallback;
+
+  MyAssert( configured_node_id >= 1 );
+  MyAssert( configured_node_id <= MOTORS_COUNT );
+  return static_cast<u8>(configured_node_id);
+}
+
+// Configures a motor while it is still IDLE. Enabling is deliberately done
+// only after a valid current-position target has been queued.
+static bool prepareMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
+{
+  return motor.setLimitsDeg( velocity_deg_s, current_A )
+      && motor.setModePosition();
 }
 
 
@@ -25,9 +51,9 @@ LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& conf
   , q1_min_deg ( config.joints.hip      .min_angle_deg ),   q1_max_deg ( config.joints.hip      .max_angle_deg )
   , q2_min_deg ( config.joints.knee     .min_angle_deg ),   q2_max_deg ( config.joints.knee     .max_angle_deg )
 
-  , motor0 ( *setup.can, setup.motor0_node_id, cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, cfg0.inverted ) // abduction
-  , motor1 ( *setup.can, setup.motor1_node_id, cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, cfg1.inverted ) // hip
-  , motor2 ( *setup.can, setup.motor2_node_id, cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, cfg2.inverted ) // knee
+  , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, 255), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, cfg0.inverted ) // abduction
+  , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, 255), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, cfg1.inverted ) // hip
+  , motor2 ( checkedCan(setup), safeNodeId(setup, setup.motor2_node_id, 255), cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, cfg2.inverted ) // knee
 {
   last_commanded_q.q0 = 0.0f;
   last_commanded_q.q1 = 0.0f;
@@ -55,7 +81,11 @@ bool LegActuatorsGim::init()
   // Incremental encoder BEFORE the printed 9:1 gearbox, no index_offset reference to the output.
   // ENCODER_INDEX_SEARCH must run BEFORE closed loop and needs up to one motor revolution (40 deg at the output) of free travel.
   // calibration_lockin.current on the ODESC is set low enough that stalling against a stop cannot break the printed gears -- see the config notes.
-  motor0.reset();
+  if ( !motor0.reset() )
+  {
+    DOG_LOG_ERR( "abduction: reset failed" );
+    return false;
+  }
 
   if ( !motor0.calibrateEncoderIndex() )
   {
@@ -71,11 +101,26 @@ bool LegActuatorsGim::init()
     return false;
   }
 
-  armMotor( motor0, ARM_VELOCITY_DEG_S, ABDUCTION_RUN_CURRENT_A );
-
   // ---------------------------------------------------------------- hip & knee: GIM6010-8 DE
-  armMotor( motor1, ARM_VELOCITY_DEG_S, ARM_CURRENT_A );
-  armMotor( motor2, ARM_VELOCITY_DEG_S, ARM_CURRENT_A );
+  if ( !motor1.reset()
+    || !motor2.reset()
+    )
+  {
+    DOG_LOG_ERR( "hip/knee: reset failed" );
+    disarm();
+    return false;
+  }
+
+  // Keep every axis IDLE while we read and unwrap its absolute position.
+  if ( !prepareMotor( motor0, ARM_VELOCITY_DEG_S, ABDUCTION_RUN_CURRENT_A )
+    || !prepareMotor( motor1, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
+    || !prepareMotor( motor2, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
+    )
+  {
+    DOG_LOG_ERR( "LegActuatorsGim::init(): failed to configure motors" );
+    disarm();
+    return false;
+  }
 
   if ( !waitForFreshEncoders() )
   {
@@ -83,10 +128,7 @@ bool LegActuatorsGim::init()
     return false;
   }
 
-  // 1. Freeze where we are, still in the OLD frame -- nothing moves while we think.
-  holdCurrentPosition();
-
-  // 2. Unwrap ONLY the GIMs.
+  // 1. Unwrap ONLY the GIMs while all axes are still IDLE.
   //    motor0 has no absolute reference at all: after index search its zero is defined modulo one motor revolution = 40 deg at the output,
   //    while the joint range is 213 deg. Its zero comes from homeAbduction(), not from unwrapping.
   if ( !motor1.alignZeroToJointRange( q1_min_deg, q1_max_deg ) )
@@ -95,7 +137,7 @@ bool LegActuatorsGim::init()
     return false;
   }
 
-  // 3. The knee window must be centered on the MEASURED hip angle: a2 = q1 + q2,
+  // 2. The knee window must be centered on the MEASURED hip angle: a2 = q1 + q2,
   //    and the naive box [q1min+q2min .. q1max+q2max] is 420 deg -- wider than one output revolution, so it is not resolvable.
   //    Relative to a1 it is just 270 deg.
   const Real a1_deg = motor1.curPosDeg( true );   // hip already unwrapped -> trustworthy
@@ -106,8 +148,32 @@ bool LegActuatorsGim::init()
     return false;
   }
 
-  // 4. Re-issue the hold in the CORRECTED frame, so the cached target matches reality.
-  holdCurrentPosition();
+  // 3. Queue the current position as the first controller target while IDLE.
+  if ( !holdCurrentPosition() )
+  {
+    DOG_LOG_ERR( "LegActuatorsGim::init(): could not queue current-position hold" );
+    disarm();
+    return false;
+  }
+
+  // 4. Only now energize the motors. No axis can jump toward a stale/default input_pos.
+  if ( !motor0.setStateClosedLoop()
+    || !motor1.setStateClosedLoop()
+    || !motor2.setStateClosedLoop()
+    )
+  {
+    DOG_LOG_ERR( "LegActuatorsGim::init(): failed to enter closed loop" );
+    disarm();
+    return false;
+  }
+
+  // setStateClosedLoop() invalidates the local command cache, so re-send the same safe hold after the state transition.
+  if ( !holdCurrentPosition() )
+  {
+    DOG_LOG_ERR( "LegActuatorsGim::init(): could not confirm current-position hold" );
+    disarm();
+    return false;
+  }
 
   DOG_LOG( "LegActuatorsGim::init() OK   q0 %0.2f   a1 %0.2f   a2 %0.2f deg", motor0.curPosDeg( true ), motor1.curPosDeg( true ), motor2.curPosDeg( true ) );
   return true;
@@ -173,6 +239,20 @@ bool LegActuatorsGim::init()
 */
 
 // --------------------------------------------------------------------
+bool LegActuatorsGim::encoderIsFresh( u32 now, MotorState const& m )
+{
+  const u32 MAX_ENCODER_AGE_MS = 100;
+
+  return m.encoder.last_t != 0
+      && now - m.encoder.last_t <= MAX_ENCODER_AGE_MS
+      //&& m.heartbeat.last_t != 0
+      //&& now - m.heartbeat.last_t <= 300
+      //&& m.heartbeat.axis_error == 0
+      //&& std::isfinite( m.encoder.pos )
+      //&& std::isfinite( m.encoder.vel )
+      ;
+};
+
 bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
 {
   if ( !enabled )
@@ -188,18 +268,11 @@ bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
   MotorState const & m2 = motors_snapshot[motor2.motorId()];
 
   const u32 now = HAL_GetTick();
-  const u32 MAX_ENCODER_AGE_MS = 100;
 
-  auto encoderIsFresh =
-    [now, MAX_ENCODER_AGE_MS]( MotorState const& m )
-    {
-      return m.encoder.last_t != 0
-          && now - m.encoder.last_t <= MAX_ENCODER_AGE_MS;
-    };
-
-  if ( !encoderIsFresh(m0) ||
-       !encoderIsFresh(m1) ||
-       !encoderIsFresh(m2) )
+  if ( !encoderIsFresh( now, m0 )
+    || !encoderIsFresh( now, m1 )
+    || !encoderIsFresh( now, m2 )
+    )
   {
     DOG_LOG_ERR(
       "readJointAnglesRad: stale encoder data: ages %lu %lu %lu ms",
@@ -219,18 +292,27 @@ bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
   return true;
 }
 
-void LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
+bool LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
 {
-  last_commanded_q = q;
-
   if ( !enabled )
-    return;
+  {
+    last_commanded_q = q;
+    return true;
+  }
 
   LegActuatorAngles const a = LegTransmission::jointToActuatorRad( q );
 
-  motor0.setAngleRad( a.a0 );
-  motor1.setAngleRad( a.a1 );
-  motor2.setAngleRad( a.a2 );
+  // Send all commands and report any partial failure. The GIM command cache
+  // now keeps failed transmissions retryable on the next control tick.
+  bool ok = true;
+  if ( !motor0.setAngleRad( a.a0 ) ) ok = false;
+  if ( !motor1.setAngleRad( a.a1 ) ) ok = false;
+  if ( !motor2.setAngleRad( a.a2 ) ) ok = false;
+
+  if ( ok )
+    last_commanded_q = q;
+
+  return ok;
 }
 
 bool LegActuatorsGim::waitForTargetAngles()
@@ -251,18 +333,23 @@ bool LegActuatorsGim::waitForFreshEncoders( u32 timeout_ms )
 {
   const u32 t0 = HAL_GetTick();
 
+  MotorState const & m0 = motors_snapshot[motor0.motorId()];
+  MotorState const & m1 = motors_snapshot[motor1.motorId()];
+  MotorState const & m2 = motors_snapshot[motor2.motorId()];
+
   while ( HAL_GetTick() - t0 < timeout_ms )
   {
     takeAllMotorsSnapshot();
 
     const u32 now = HAL_GetTick();
-    auto fresh = [now]( MotorState const& m )
-      { return m.encoder.last_t != 0 && now - m.encoder.last_t <= 150; };
 
-    if ( fresh( motors_snapshot[motor0.motorId()] ) &&
-         fresh( motors_snapshot[motor1.motorId()] ) &&
-         fresh( motors_snapshot[motor2.motorId()] ) )
+    if ( encoderIsFresh( now, m0 )
+      && encoderIsFresh( now, m1 )
+      && encoderIsFresh( now, m2 )
+      )
+    {
       return true;
+    }
 
     HAL_Delay( 5 );
   }
@@ -271,15 +358,38 @@ bool LegActuatorsGim::waitForFreshEncoders( u32 timeout_ms )
   return false;
 }
 
-void LegActuatorsGim::holdCurrentPosition()
+bool LegActuatorsGim::holdCurrentPosition()
 {
-  motor0.setModePosition();
-  motor1.setModePosition();
-  motor2.setModePosition();
+  if ( !enabled )
+    return true;
 
-  motor0.setAngleDeg( motor0.curPosDeg( true ) );
-  motor1.setAngleDeg( motor1.curPosDeg( true ) );
-  motor2.setAngleDeg( motor2.curPosDeg( true ) );
+  if ( !waitForFreshEncoders( 500 ) )
+    return false;
+
+  takeAllMotorsSnapshot();
+
+  const Real a0_deg = motor0.curPosDeg( false );
+  const Real a1_deg = motor1.curPosDeg( false );
+  const Real a2_deg = motor2.curPosDeg( false );
+
+  if ( !motor0.setModePosition()
+    || !motor1.setModePosition()
+    || !motor2.setModePosition()
+    )
+  {
+    DOG_LOG_ERR( "setModePosition() FAILED" );
+    return false;
+  }
+
+  bool ok = true;
+  if ( !motor0.setAngleDeg( a0_deg ) ) ok = false;
+  if ( !motor1.setAngleDeg( a1_deg ) ) ok = false;
+  if ( !motor2.setAngleDeg( a2_deg ) ) ok = false;
+
+  if ( ok )
+    last_commanded_q = LegTransmission::actuatorToJointRad( LegActuatorAngles{ DEG2RAD(a0_deg), DEG2RAD(a1_deg), DEG2RAD(a2_deg) } );
+
+  return ok;
 }
 
 void LegActuatorsGim::disarm()
@@ -296,6 +406,12 @@ void LegActuatorsGim::disarm()
 // Replaces the old blind setAngleDeg(0) x3.
 bool LegActuatorsGim::moveToJointAnglesSlowly( phys::JointAngles const& target_q, Real velocity_deg_s )
 {
+  if ( !std::isfinite( velocity_deg_s ) || velocity_deg_s <= EPSILON )
+  {
+    DOG_LOG_ERR( "moveToJointAnglesSlowly: invalid velocity %0.3f deg/s", velocity_deg_s );
+    return false;
+  }
+
   if ( !enabled )
   {
     last_commanded_q = target_q;
@@ -313,7 +429,13 @@ bool LegActuatorsGim::moveToJointAnglesSlowly( phys::JointAngles const& target_q
   const Real d1 = target_q.q1 - q_start.q1;
   const Real d2 = target_q.q2 - q_start.q2;
 
-  const Real max_delta_rad = max3( fabsf(d0), fabsf(d1), fabsf(d2) );
+  const LegActuatorAngles start_a  = LegTransmission::jointToActuatorRad( q_start );
+  const LegActuatorAngles target_a = LegTransmission::jointToActuatorRad( target_q );
+  const Real max_delta_rad = max3(
+    fabsf( target_a.a0 - start_a.a0 ),
+    fabsf( target_a.a1 - start_a.a1 ),
+    fabsf( target_a.a2 - start_a.a2 )
+  );
 
   const u32  STEP_MS  = 20;
   const Real step_rad = DEG2RAD( velocity_deg_s ) * ( Real(STEP_MS) / 1000.0f );
@@ -328,11 +450,18 @@ bool LegActuatorsGim::moveToJointAnglesSlowly( phys::JointAngles const& target_q
     q.q1 = q_start.q1 + t * d1;
     q.q2 = q_start.q2 + t * d2;
 
-    setJointAnglesRad( q );
+    if ( !setJointAnglesRad( q ) )
+    {
+      DOG_LOG_ERR( "moveToJointAnglesSlowly: command failed at step %d/%d", i, steps );
+      return false;
+    }
+
     HAL_Delay( STEP_MS );
   }
 
-  setJointAnglesRad( target_q );
+  if ( !setJointAnglesRad( target_q ) )
+    return false;
+
   return waitForTargetAngles();
 }
 

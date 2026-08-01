@@ -19,13 +19,13 @@ ActuatorConfig::ActuatorConfig(
   , Real gear_ratio
   , bool inverted
 )
-  : max_velocity_deg_s ( max_velocity_deg_s )
+  : max_velocity_deg_s  ( max_velocity_deg_s )
   , no_load_speed_deg_s ( no_load_speed_deg_s )
-  , max_torque_nm      ( max_torque_nm )
+  , max_torque_nm       ( max_torque_nm )
   , stall_torque_nm     ( stall_torque_nm )
   , cont_torque_nm      ( cont_torque_nm )
-  , gear_ratio         ( gear_ratio )
-  , inverted           ( inverted )
+  , gear_ratio          ( gear_ratio )
+  , inverted            ( inverted )
 {
   // A command ceiling at or above the no-load speed means zero torque at the ceiling.
   ZgAssert( no_load_speed_deg_s > max_velocity_deg_s );

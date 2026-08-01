@@ -85,7 +85,7 @@ public:
     );
 
   bool init();
-  void setMaxLimits( float run_current_A );
+  bool setMaxLimits( float run_current_A );
 
   LegActuators      & motors()       { return actuators; }
   LegActuators const& motors() const { return actuators; }
@@ -114,7 +114,7 @@ public:
     phys::JointAngles& out_q
   );
 
-  void setJointAnglesRad( phys::JointAngles const& q );
+  bool setJointAnglesRad( phys::JointAngles const& q );
 
   //
   bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move

@@ -1,5 +1,6 @@
 #include "../robot_dog_leg.h"
 #include <zygo/math/common/scalar.h>
+#include <cmath>
 
 // ----------------------------------------------------------------- Auto-calibration of joint limits
 
@@ -114,7 +115,7 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 
 // Moves the joint by pre_release_deg OPPOSITE the search direction so that the procedure
 // will work even if the launch is exactly at point-blank range (otherwise min_travel_deg will not be reached).
-static void releaseFromStop(
+static bool releaseFromStop(
     Gim6010& motor,
     Real dir,
     Real pre_release_deg,
@@ -122,17 +123,26 @@ static void releaseFromStop(
     Real current_A
     )
 {
-  motor.setLimitsDeg( velocity_deg_s, current_A );
-  motor.setModePosition();
+  if ( !motor.setLimitsDeg( velocity_deg_s, current_A )
+    || !motor.setModePosition()
+    )
+  {
+    return false;
+  }
 
   const Real cur_deg = motor.curPosDeg( true );
+  if ( !std::isfinite( cur_deg ) )
+    return false;
+
   const Real target_deg = cur_deg - dir * pre_release_deg;
 
   DOG_LOG( "releaseFromStop( motor %d  dir %0.2f  pre_release_deg %0.2f  velocity_deg_s %0.2f  current_A %0.2f )   cur_deg %0.2f  target_deg %0.2f",
       motor.motorId(), dir, pre_release_deg, velocity_deg_s, current_A, cur_deg, target_deg );
 
-  motor.setAngleDeg( target_deg );
-  motor.waitForTargetAngle( 2.0f, 5.0f, 5000 ); // best effort, the result is not critical
+  if ( !motor.setAngleDeg( target_deg ) )
+    return false;
+
+  return motor.waitForTargetAngle( 2.0f, 5.0f, 5000 );
 }
 
 // Probes one stop TWICE. Real metal repeats; debris does not.
@@ -151,7 +161,13 @@ static bool probeStopTwice(
   for ( int i = 0; i < 2; ++i )
   {
     if ( i > 0 || release_before_first )
-      releaseFromStop( knee, dir, pre_release_deg, cfg.post_home_velocity_limit_deg_s, cfg.push_current_A );
+    {
+      if ( !releaseFromStop( knee, dir, pre_release_deg, cfg.post_home_velocity_limit_deg_s, cfg.push_current_A ) )
+      {
+        DOG_LOG_ERR( "probeStopTwice: could not release from stop" );
+        return false;
+      }
+    }
 
     float stop_deg = 0.0f;
     if ( !knee.findJointStopDeg( cfg, dir, stop_deg ) )
@@ -188,8 +204,8 @@ static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, cha
 
   if ( release_motors )
   {
-    knee.setStateIdle();   // goes limp - the robot must be on a stand
-    hip .setStateIdle();
+    knee.requestStateIdle();   // goes limp - the robot must be on a stand
+    hip .requestStateIdle();
   } else
   {
     const Real knee_deg = knee.curPosDeg( true );
@@ -203,13 +219,17 @@ static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, cha
 }
 
 
-void RobotDog_Leg::setMaxLimits( float run_current_A )
+bool RobotDog_Leg::setMaxLimits( float run_current_A )
 {
-  Gim6010& hip  = actuators.hip();
-  Gim6010& knee = actuators.knee();
+  Gim6010& abduction = actuators.abduction();
+  Gim6010& hip       = actuators.hip();
+  Gim6010& knee      = actuators.knee();
 
-  hip .setLimitsDeg( actuators.hipConfig ().max_velocity_deg_s, run_current_A );
-  knee.setLimitsDeg( actuators.kneeConfig().max_velocity_deg_s, run_current_A );
+  bool ok = true;
+  if ( !abduction.setLimitsDeg(actuators.abductionConfig().max_velocity_deg_s, run_current_A ) ) ok = false;
+  if ( !hip      .setLimitsDeg(actuators.hipConfig      ().max_velocity_deg_s, run_current_A ) ) ok = false;
+  if ( !knee     .setLimitsDeg(actuators.kneeConfig     ().max_velocity_deg_s, run_current_A ) ) ok = false;
+  return ok;
 }
 
 bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
@@ -225,16 +245,38 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   Gim6010& hip  = actuators.hip();
   Gim6010& knee = actuators.knee();
 
+  if ( !std::isfinite( params.expected_span_deg   )
+    || !std::isfinite( params.span_tolerance_deg  ) || params.span_tolerance_deg  < 0.0f
+    || !std::isfinite( params.stop_repeat_tol_deg ) || params.stop_repeat_tol_deg < 0.0f
+    || !std::isfinite( params.max_zero_shift_deg  )
+    || !std::isfinite( params.max_hip_drift_deg   ) || params.max_hip_drift_deg   < 0.0f
+    || !std::isfinite( params.margin_deg          ) || params.margin_deg          < 0.0f
+    || (params.expected_span_deg > 0.0f && params.expected_span_deg >= 360.0f) )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: bad params" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "invalid calibration parameters" );
+  }
+
   if ( !hip.checkIsAlive() || !knee.checkIsAlive() )
     return abortShinZero( hip, knee, false, "hip or knee is offline / in fault" );
 
   // ------------------------------- 1. The hip rigidly holds its current position.
   const Real hip_hold_deg = hip.curPosDeg( true );
 
-  hip.setLimitsDeg( 60.0f, 10.0f );
-  hip.setModePosition();
-  hip.setAngleDeg( hip_hold_deg );
-  hip.waitForTargetAngle( 1.0f, 5.0f, 4000 );
+  if ( !std::isfinite( hip_hold_deg ) )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: bad hip_hold_deg" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "hip could not hold its starting angle" );
+  }
+  
+  if ( !hip.setLimitsDeg( 60.0f, 10.0f )
+    || !hip.setModePosition()
+    || !hip.setAngleDeg( hip_hold_deg )
+    || !hip.waitForTargetAngle( 1.0f, 5.0f, 4000 )
+    )
+  {
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "hip could not hold its starting angle" );
+  }
 
   DOG_LOG( "calibrateShinZero: hip held at %0.2f deg", hip_hold_deg );
 
@@ -306,8 +348,20 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
     DOG_LOG_ERR( "calibrateShinZero: span check DISABLED. Measured %0.2f deg - put this into ShinZeroCalibParams::expected_span_deg and never run without the check again.", span_deg );
   }
 
-  if ( span_deg >= 360.0f )
-    return abortShinZero( hip, knee, params.release_motors_on_abort, "span >= 360 deg -- a single-turn encoder can NOT resolve this zero" );
+  if ( !std::isfinite( span_deg )
+    || span_deg <= 0.0f
+    || span_deg >= 360.0f
+    )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: bad span_deg  %0.2f", span_deg );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "span must be finite and inside (0, 360) deg" );
+  }
+
+  if ( 2.0f * params.margin_deg >= span_deg )
+  {
+    DOG_LOG_ERR( "calibrateShinZero:  2.0f * params.margin_deg >= span_deg   (2.0f * %0.2f >= %0.2f)", params.margin_deg, span_deg );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "margin removes the whole measured knee range" );
+  }
 
   // ------------------------------- 7. Second guard: the zero itself must not jump.
   const Real q2_mid_deg   = 0.5f * ( q2_min_deg + q2_max_deg );
@@ -330,15 +384,41 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   DOG_LOG( "calibrateShinZero: knee limits -> [%0.2f .. %0.2f] deg", -half_deg, half_deg );
 
   // ------------------------------- 9. Park at q1 = 0, q2 = 0.
-  hip .setLimitsDeg( 60.0f, cfg.run_current_A );
-  knee.setLimitsDeg( 60.0f, cfg.run_current_A );
-  hip .setModePosition();
-  knee.setModePosition();
+  if ( !hip .setLimitsDeg( 60.0f, cfg.run_current_A )
+    || !knee.setLimitsDeg( 60.0f, cfg.run_current_A )
+    )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: setLimitsDeg FAILED" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "could not configure final positioning" );
+  }
+    
+  if ( !hip .setModePosition()
+    || !knee.setModePosition()
+    )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: setModePosition FAILED" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "could not configure final positioning" );
+  }
 
   // 9a. Knee to the fresh zero with the hip still: a2 = q1  =>  q2 = 0. Middle of travel.
   const Real hip_now_deg = hip.curPosDeg( true );
-  knee.setAngleDeg( hip_now_deg );
-  knee.waitForTargetAngle( 1.0f, 5.0f, 12000 );
+  if ( !std::isfinite( hip_now_deg ) )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: bad hip_now_deg" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "knee could not reach the fresh zero" );
+  }
+  
+  if ( !knee.setAngleDeg( hip_now_deg ) )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: setAngleDeg FAILED" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "knee could not reach the fresh zero" );
+  }
+  
+  if ( !knee.waitForTargetAngle( 1.0f, 5.0f, 12000 ) )
+  {
+    DOG_LOG_ERR( "calibrateShinZero: waitForTargetAngle FAILED" );
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "knee could not reach the fresh zero" );
+  }
 
   // 9b. Then both motors to the same angle: while a1 == a2, q2 = a2 - a1 stays
   //     identically zero and the shin cannot reach its stop on the way.
@@ -350,20 +430,28 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   for ( int i = 1; i <= steps; ++i )
   {
     const Real a = hip_now_deg * ( Real(steps - i) / Real(steps) );
-    hip .setAngleDeg( a );
-    knee.setAngleDeg( a );
+    if ( !hip .setAngleDeg( a )
+      || !knee.setAngleDeg( a ) )
+    {
+      return abortShinZero( hip, knee, params.release_motors_on_abort, "CAN command failed during final ramp" );
+    }
+
     dogDelayMs( RAMP_STEP_MS );
   }
 
-  hip .setAngleDeg( 0.0f );
-  knee.setAngleDeg( 0.0f );
+  if ( !hip .setAngleDeg( 0.0f )
+    || !knee.setAngleDeg( 0.0f ) )
+  {
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "could not command final zero" );
+  }
 
   bool ok = true;
   if ( !hip .waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
   if ( !knee.waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
 
   // ----------------------------------------- 10. Returning max limits
-  setMaxLimits( cfg.run_current_A );
+  if ( !setMaxLimits( cfg.run_current_A ) )
+    ok = false;
 
   DOG_LOG( "calibrateShinZero: %s   hip %0.2f deg   knee a2 %0.2f deg",
            ok ? "OK" : "done, but the final move TIMED OUT",

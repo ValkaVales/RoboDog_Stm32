@@ -48,6 +48,7 @@ private:
   SimpleJumpController simple_jump_controller;
 
   bool is_faulted;
+  double dt_sum_s;
 
 public:
   RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, RobotMovingMode moving_mode );
@@ -79,7 +80,8 @@ public:
   void disarmAllLegs();
 
 private:
-  void initSimpleJump();
+  bool initSimpleJump();
 
-  static double myGlobalTime(); // in seconds
+  static double myGlobalTime(); // real global time in seconds
+  double dtSum() const; // sim time in seconds (sum of all dt's)
 };

@@ -63,12 +63,19 @@ bool RobotDog_Leg::readFootPosition( Vector3& out_local_pos_m )
 }
 
 
-void RobotDog_Leg::setJointAnglesRad( phys::JointAngles const& q )
+bool RobotDog_Leg::setJointAnglesRad( phys::JointAngles const& q )
 {
   // The backend owns actuator-space conversion; the shared leg owns the current logical joint limits.
   // This also keeps the check correct after calibrateJointLimits() changes lim0/lim1/lim2.
   ZgAssert( leg_kinematics.isInsideLimits( q ) );
-  actuators.setJointAnglesRad( q );
+
+  if ( !leg_kinematics.isInsideLimits( q ) )
+  {
+    DOG_LOG_ERR( "setJointAnglesRad: target outside joint limits: q=(%0.2f, %0.2f, %0.2f) deg", RAD2DEG(q.q0), RAD2DEG(q.q1), RAD2DEG(q.q2) );
+    return false;
+  }
+
+  return actuators.setJointAnglesRad( q );
 }
 
 bool RobotDog_Leg::waitForAllMotorsTargetAngle()

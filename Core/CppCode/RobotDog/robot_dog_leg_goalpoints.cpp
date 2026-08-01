@@ -25,8 +25,7 @@ bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns fa
   if ( !calcJointAnglesForFootTarget( target_local_pos_m, q ) )
     return false;
 
-  setJointAnglesRad( q );
-  return true;
+  return setJointAnglesRad( q );
 }
 
 void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
@@ -79,9 +78,6 @@ void RobotDog_Leg::initGoalPoints()
 
   goal_points.push_back( GoalPoint(   0, -50, -280, 10, switch_to_dist ) );
   goal_points.push_back( GoalPoint(   0,  50, -350, 10, switch_to_dist ) );
-
-  Vector3 const& p2 = goal_points[0].pos_local_m;
-  moveFootTo( p2 );
 }
 
 void RobotDog_Leg::processGoalPoints()
@@ -89,6 +85,14 @@ void RobotDog_Leg::processGoalPoints()
   int goal_points_count = (int)goal_points.size();
   if ( goal_points_count == 0 )
     return;
+
+  // Start the test trajectory here
+  if ( !was_moved_to_first_goal_point )
+  {
+    if ( moveFootTo( goal_points[0].pos_local_m ) )
+      was_moved_to_first_goal_point = true;
+    return;
+  }
 
   int next_goal_point_idx = (prev_goal_point_idx + 1) % goal_points_count;
 
@@ -105,9 +109,8 @@ void RobotDog_Leg::processGoalPoints()
 
   Real dist_to_goal = current_local_m.distTo( p1 );
 
-  if ( !was_moved_to_first_goal_point || dist_to_goal <= next_gp.switch_dist_m )
+  if ( dist_to_goal <= next_gp.switch_dist_m )
   {
-    was_moved_to_first_goal_point = true;
     dogDelayMs( 800 ); // pause between the points; a NO-OP on PC - the sim must keep stepping
     moveToNextGoalPoint( next_goal_point_idx );
   }
