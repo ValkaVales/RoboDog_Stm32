@@ -1,6 +1,5 @@
 #include "leg_actuators_gim.h"
 #include "../dog_platform.h"
-#include "MotorState/motor_state.h"
 #include "main.h" // HAL_GetTick; TODO(check): adjust to your HAL include
 #include <cmath>
 

@@ -4,6 +4,7 @@
 #include <zygo/physics/phys_consts.h>
 #include "../robot_dog_config.h"
 #include "../leg_transmission.h"
+#include "MotorState/motor_state.h"
 
 using namespace zygo;
 
