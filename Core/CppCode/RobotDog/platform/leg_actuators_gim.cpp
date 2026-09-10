@@ -34,7 +34,7 @@ static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_i
 // only after a valid current-position target has been queued.
 static bool prepareMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
 {
-  return motor.setLimitsDeg( velocity_deg_s, current_A )
+  return motor.setLimitsDegSimple( velocity_deg_s, current_A )
       && motor.setModePosition();
 }
 

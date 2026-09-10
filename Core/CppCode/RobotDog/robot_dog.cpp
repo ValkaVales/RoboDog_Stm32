@@ -68,7 +68,9 @@ bool RobotDog::init()
     is_faulted = true;
     return false;
   }
+#endif
 
+#if 0
   // Free moving leg
   RobotDog_Leg::FreeJogParams jog;
   leg_fl.jogFree( jog );

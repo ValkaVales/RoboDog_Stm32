@@ -122,7 +122,7 @@ static bool releaseFromStop(
     Real current_A
     )
 {
-  if ( !motor.setLimitsDeg( velocity_deg_s, current_A )
+  if ( !motor.setLimitsDegSimple( velocity_deg_s, current_A )
     || !motor.setModePosition()
     )
   {
@@ -211,8 +211,8 @@ bool RobotDog_Leg::abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bo
     const Real knee_deg = knee.curPosDeg( true );
     const Real hip_deg  = hip .curPosDeg( true );
 
-    knee.setLimitsDeg( 40.0f, 3.0f );  knee.setModePosition();  knee.setAngleDeg( knee_deg );
-    hip .setLimitsDeg( 40.0f, 3.0f );  hip .setModePosition();  hip .setAngleDeg( hip_deg  );
+    knee.setLimitsDegSimple( 40.0f, 3.0f );  knee.setModePosition();  knee.setAngleDeg( knee_deg );
+    hip .setLimitsDegSimple( 40.0f, 3.0f );  hip .setModePosition();  hip .setAngleDeg( hip_deg  );
   }
 
   return false;
@@ -231,9 +231,9 @@ bool RobotDog_Leg::setMaxLimits( float run_current_A )
   Gim6010& knee      = actuators.knee();
 
   bool ok = true;
-  if ( !abduction.setLimitsDeg(actuators.abductionConfig().max_velocity_deg_s, run_current_A ) ) ok = false;
-  if ( !hip      .setLimitsDeg(actuators.hipConfig      ().max_velocity_deg_s, run_current_A ) ) ok = false;
-  if ( !knee     .setLimitsDeg(actuators.kneeConfig     ().max_velocity_deg_s, run_current_A ) ) ok = false;
+  if ( !abduction.setLimitsDegSimple( actuators.abductionConfig().max_velocity_deg_s, run_current_A ) ) ok = false;
+  if ( !hip      .setLimitsDegSimple( actuators.hipConfig      ().max_velocity_deg_s, run_current_A ) ) ok = false;
+  if ( !knee     .setLimitsDegSimple( actuators.kneeConfig     ().max_velocity_deg_s, run_current_A ) ) ok = false;
   return ok;
 }
 
@@ -274,7 +274,7 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
     return abortShinZero( hip, knee, params.release_motors_on_abort, "hip could not hold its starting angle" );
   }
   
-  if ( !hip.setLimitsDeg( 60.0f, 10.0f )
+  if ( !hip.setLimitsDegSimple( 60.0f, 10.0f )
     || !hip.setModePosition()
     || !hip.setAngleDeg( hip_hold_deg )
     || !hip.waitForTargetAngle( 1.0f, 5.0f, 4000 )
@@ -392,8 +392,8 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   //    this function calibrates the knee only, and the hip's own zero is not trusted here.
   const Real PARK_CURRENT_A = 3.0f;
 
-  if ( !hip .setLimitsDeg( 40.0f, PARK_CURRENT_A ) || !hip .setModePosition()
-    || !knee.setLimitsDeg( 40.0f, PARK_CURRENT_A ) || !knee.setModePosition() )
+  if ( !hip .setLimitsDegSimple( 40.0f, PARK_CURRENT_A ) || !hip .setModePosition()
+    || !knee.setLimitsDegSimple( 40.0f, PARK_CURRENT_A ) || !knee.setModePosition() )
   {
     return abortShinZero( hip, knee, params.release_motors_on_abort, "could not configure final positioning" );
   }

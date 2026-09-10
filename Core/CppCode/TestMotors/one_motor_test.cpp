@@ -18,7 +18,7 @@ void OneMotorTest::runTests0_zeroPosition()
   logg( "OneMotorTest::runTests0_zeroPosition()" );
 
   motor.reset();
-  motor.setLimitsDeg( 300.0f, 10.0f );
+  motor.setLimitsDegSimple( 300.0f, 10.0f );
   motor.setModePosition();
   motor.setStateClosedLoop();
 

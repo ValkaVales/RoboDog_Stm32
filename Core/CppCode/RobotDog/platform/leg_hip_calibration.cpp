@@ -34,7 +34,7 @@ static bool driveHipToStop(
   MotorState const& mh = motors_snapshot[hip_id ];
   MotorState const& mk = motors_snapshot[knee_id];
 
-  if ( !knee.setLimitsDeg( KNEE_FOLLOW_VELOCITY_DEG_S, KNEE_FOLLOW_CURRENT_A )
+  if ( !knee.setLimitsDegSimple( KNEE_FOLLOW_VELOCITY_DEG_S, KNEE_FOLLOW_CURRENT_A )
     || !knee.setModePosition() )
   {
     DOG_LOG_ERR( "driveHipToStop: could not arm the knee follower" );
@@ -42,7 +42,7 @@ static bool driveHipToStop(
   }
 
   // Soft contact: low current, velocity mode.
-  if ( !hip.setLimitsDeg( cfg.run_velocity_limit_deg_s, cfg.push_current_A )
+  if ( !hip.setLimitsDegSimple( cfg.run_velocity_limit_deg_s, cfg.push_current_A )
     || !hip.setModeVelocity() )
   {
     DOG_LOG_ERR( "driveHipToStop: could not configure velocity mode" );
@@ -158,7 +158,7 @@ static bool driveHipToStop(
   takeOneMotorSnapshot( hip_id );
   const Real hold_deg = hip.curPosDeg( false );
 
-  safely_stopped = hip.setLimitsDeg( cfg.post_home_velocity_limit_deg_s, cfg.push_current_A ) && safely_stopped;
+  safely_stopped = hip.setLimitsDegSimple( cfg.post_home_velocity_limit_deg_s, cfg.push_current_A ) && safely_stopped;
   safely_stopped = hip.setModePosition()      && safely_stopped;
   safely_stopped = hip.setAngleDeg( hold_deg ) && safely_stopped;
   safely_stopped = kneeFollowHip( hip, knee, q2_hold_deg ) && safely_stopped;
@@ -190,8 +190,8 @@ static bool moveHipWithKneeFollow(
     Real current_A,
     u32  timeout_ms )
 {
-  if ( !hip .setLimitsDeg( 2.0f * velocity_deg_s, current_A ) || !hip .setModePosition()
-    || !knee.setLimitsDeg( KNEE_FOLLOW_VELOCITY_DEG_S, KNEE_FOLLOW_CURRENT_A ) || !knee.setModePosition() )
+  if ( !hip .setLimitsDegSimple( 2.0f * velocity_deg_s, current_A ) || !hip .setModePosition()
+    || !knee.setLimitsDegSimple( KNEE_FOLLOW_VELOCITY_DEG_S, KNEE_FOLLOW_CURRENT_A ) || !knee.setModePosition() )
   {
     return false;
   }
