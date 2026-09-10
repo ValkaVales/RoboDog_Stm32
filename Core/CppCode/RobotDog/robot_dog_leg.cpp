@@ -2,13 +2,33 @@
 #include <zygo/core/assert.h>
 
 
+RobotDog_Leg::FreeJogParams::FreeJogParams()
+  : report_threshold_deg   ( 3.0f )
+  , min_report_interval_ms (  250 )
+  , settle_ms              (  400 )
+  , duration_ms            (    0 )   // forever
+{
+}
+
+RobotDog_Leg::HipZeroCalibParams::HipZeroCalibParams()
+  : q1_at_mid_deg       ( NAN )    // measuring run by default
+  , expected_span_deg   ( 153.88f )   // measure it once, then hard-code it here
+  , span_tolerance_deg  (  10.0f )
+  , stop_repeat_tol_deg (   2.0f )
+  , max_zero_shift_deg  (   0.0f )  // disabled until the first honest zero exists
+  , max_knee_drift_deg  (   5.0f )
+  , margin_deg          (   3.0f )
+  , release_motors_on_abort ( true )
+{
+}
+
 RobotDog_Leg::ShinZeroCalibParams::ShinZeroCalibParams()
-  : expected_span_deg   ( 250.0f )
+  : expected_span_deg   ( 283.40f )
   , span_tolerance_deg  (  15.0f )
-  , stop_repeat_tol_deg ( 2.0f )
-  , max_zero_shift_deg  ( 30.0f )
-  , max_hip_drift_deg   ( 2.0f )
-  , margin_deg          ( 3.0f )   // indent from the stops for the new software limits
+  , stop_repeat_tol_deg (   2.0f )
+  , max_zero_shift_deg  (  30.0f )
+  , max_hip_drift_deg   (   2.0f )
+  , margin_deg          (   3.0f )   // indent from the stops for the new software limits
   , release_motors_on_abort ( true )
 {
 }

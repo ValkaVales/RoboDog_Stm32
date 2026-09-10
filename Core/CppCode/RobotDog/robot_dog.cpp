@@ -44,11 +44,35 @@ bool RobotDog::init()
   }
 
 #if 0
+  RobotDog_Leg::HipZeroCalibParams hp;
+  //hp.q1_at_mid_deg     = 15.0f;   // <- insert after the measuring pass
+  //hp.expected_span_deg = 150.0f;  // <- and this too
+
+  if ( !leg_fl.calibrateHipZero( hp ) )
+  {
+    DOG_LOG_ERR( "RobotDog::init(): hip zero calibration FAILED -- not moving anywhere" );
+    disarmAllLegs();
+    is_faulted = true;
+    return false;
+  }
+
   // One-time, on a stand, to remove expected_span_deg and the new addon:
   RobotDog_Leg::ShinZeroCalibParams p;
   p.expected_span_deg  = 0.0f;   // first, measuring run
   p.max_zero_shift_deg = 0.0f;
-  leg_fl.calibrateShinZero( p );
+
+  if ( !leg_fl.calibrateShinZero( p ) )
+  {
+    DOG_LOG_ERR( "RobotDog::init(): shin zero calibration FAILED -- not moving anywhere" );
+    disarmAllLegs();
+    is_faulted = true;
+    return false;
+  }
+
+  // Free moving leg
+  RobotDog_Leg::FreeJogParams jog;
+  leg_fl.jogFree( jog );
+  return true;
 #endif
 
   // Standard start: slowly to the zero position, already in the tested coordinate system.
@@ -198,7 +222,7 @@ bool RobotDog::initSimpleJump()
 
   // Stronger motion: 110 mm from crouch to full extension.
   jump.crouch_dz_m  =  0.075f;
-  jump.push_dz_m    = -0.030f;
+  jump.push_dz_m    = -0.040f;
   jump.tuck_dz_m    =  0.065f;
   jump.land_dz_m    = -0.020f;
 

@@ -31,6 +31,35 @@ public:
     {}
   };
 
+  struct FreeJogParams
+  {
+    Real report_threshold_deg;    // report once the leg has moved this far since the last report
+    u32  min_report_interval_ms;  // rate limit: never print more often than this
+    u32  settle_ms;              // after motion stops, print the settled pose once; 0 disables
+    u32  duration_ms;            // 0 = run forever (power-cycle to leave)
+
+    FreeJogParams();
+  };
+
+  struct HipZeroCalibParams
+  {
+    // KNOWN hip angle q1 at the MIDDLE of the mechanical travel, measured once by hand (or taken from CAD).
+    // Leave it NAN for the first, MEASURING run: the zero is then not touched, the leg is only parked at the mid so you can put a protractor on it.
+    Real q1_at_mid_deg;
+
+    // Nominal mechanical travel of the hip between its stops. <= 0 disables the check.
+    Real expected_span_deg;
+    Real span_tolerance_deg;
+
+    Real stop_repeat_tol_deg;   // each stop is probed twice
+    Real max_zero_shift_deg;    // how far the new zero may sit from the current one; <= 0 disables
+    Real max_knee_drift_deg;    // q2 must stay constant while the hip sweeps
+    Real margin_deg;            // indent from the stops for the new software limits
+    bool release_motors_on_abort;
+
+    HipZeroCalibParams();
+  };
+
   struct ShinZeroCalibParams
   {
     // Nominal mechanical travel of the shin between its stops.
@@ -120,6 +149,11 @@ public:
   bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move
   bool waitForAllMotorsTargetAngle();
 
+  // Releases all three motors so the leg can be moved BY HAND and prints the joint angles whenever they change.
+  // The leg goes LIMP and will drop - keep it on a stand.
+  // Blocking. Stm32 build only.
+  bool jogFree( FreeJogParams const& params = FreeJogParams() );
+
   // Gently moves each joint to both mechanical stops, measures the achievable range in the CURRENT reference frame (zero remains unchanged),
   // indents by margin_deg and stores the result in lim0/lim1/lim2 and in the kinematics.
   // Returns false if at least one joint is not calibrated (in this case, the limits remain unchanged).
@@ -127,6 +161,12 @@ public:
   // Start with the FREE leg.
   // Implemented ONLY in the stm32 build (robot_dog_leg_calibration.cpp); do not call it on PC.
   bool calibrateJointLimits( Real margin_deg = 3.0f );
+
+  // Soft zero calibration of the HIP only. Finds both hip stops while the knee tracks the hip so that q2 stays constant,
+  // declares q1_at_mid_deg as the angle of the measured midpoint, logs the new addon and parks the leg at the middle of the hip travel.
+  // MUST be run BEFORE calibrateShinZero(): the shin zero is measured as q2 = a2 - q1 and therefore rides on the hip zero.
+  // Requires a closed loop (after init()) and a leg that can swing freely.
+  bool calibrateHipZero( HipZeroCalibParams const& params = HipZeroCalibParams() );
 
   // Soft zero calibration of the shin ONLY.
   // Finds both mechanical shin stops, converts them to a relative knee angle q2 based on the current femur angle,
@@ -144,4 +184,9 @@ private:
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );
+
+  // calibration helper methods
+  static bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason );
+  static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason );
 };
+

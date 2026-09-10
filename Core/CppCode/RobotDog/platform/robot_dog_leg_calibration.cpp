@@ -1,7 +1,6 @@
 #include "../robot_dog_leg.h"
 #include <zygo/math/common/scalar.h>
 #include <cmath>
-
 // ----------------------------------------------------------------- Auto-calibration of joint limits
 
 // Gently moves one joint to both stops and returns the limits with some reserve.
@@ -193,13 +192,14 @@ static bool probeStopTwice(
   return true;
 }
 
+
 // Single exit on abort: the zero is NOT touched, the leg is left in a state a human can fix.
-static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+bool RobotDog_Leg::abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
 {
   DOG_LOG_ERR( "=============================================================" );
-  DOG_LOG_ERR( "calibrateShinZero: ABORTED -- %s", reason );
+  DOG_LOG_ERR( "%s: ABORTED -- %s", what, reason );
   DOG_LOG_ERR( "Zero NOT changed, limits NOT changed." );
-  DOG_LOG_ERR( "Clear whatever is around the shin, put the leg into a sane pose by hand, then run the calibration again." );
+  DOG_LOG_ERR( "Clear whatever is around the leg, put it into a sane pose by hand, then run the calibration again." );
   DOG_LOG_ERR( "=============================================================" );
 
   if ( release_motors )
@@ -216,6 +216,11 @@ static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, cha
   }
 
   return false;
+}
+
+bool RobotDog_Leg::abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+{
+  return abortCalib( "calibrateShinZero", hip, knee, release_motors, reason );
 }
 
 
@@ -383,81 +388,28 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   lim2 = phys::JointLimits( -half_deg, half_deg );
   DOG_LOG( "calibrateShinZero: knee limits -> [%0.2f .. %0.2f] deg", -half_deg, half_deg );
 
-  // ------------------------------- 9. Park at q1 = 0, q2 = 0.
-  if ( !hip .setLimitsDeg( 60.0f, cfg.run_current_A )
-    || !knee.setLimitsDeg( 60.0f, cfg.run_current_A )
-    )
+  // ---------------- 9. Park the KNEE at the fresh zero. The hip is NOT moved:
+  //    this function calibrates the knee only, and the hip's own zero is not trusted here.
+  const Real PARK_CURRENT_A = 3.0f;
+
+  if ( !hip .setLimitsDeg( 40.0f, PARK_CURRENT_A ) || !hip .setModePosition()
+    || !knee.setLimitsDeg( 40.0f, PARK_CURRENT_A ) || !knee.setModePosition() )
   {
-    DOG_LOG_ERR( "calibrateShinZero: setLimitsDeg FAILED" );
-    return abortShinZero( hip, knee, params.release_motors_on_abort, "could not configure final positioning" );
-  }
-    
-  if ( !hip .setModePosition()
-    || !knee.setModePosition()
-    )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: setModePosition FAILED" );
     return abortShinZero( hip, knee, params.release_motors_on_abort, "could not configure final positioning" );
   }
 
-  // 9a. Knee to the fresh zero with the hip still: a2 = q1  =>  q2 = 0. Middle of travel.
   const Real hip_now_deg = hip.curPosDeg( true );
   if ( !std::isfinite( hip_now_deg ) )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: bad hip_now_deg" );
-    return abortShinZero( hip, knee, params.release_motors_on_abort, "knee could not reach the fresh zero" );
-  }
-  
-  if ( !knee.setAngleDeg( hip_now_deg ) )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: setAngleDeg FAILED" );
-    return abortShinZero( hip, knee, params.release_motors_on_abort, "knee could not reach the fresh zero" );
-  }
-  
-  if ( !knee.waitForTargetAngle( 1.0f, 5.0f, 12000 ) )
-  {
-    DOG_LOG_ERR( "calibrateShinZero: waitForTargetAngle FAILED" );
-    return abortShinZero( hip, knee, params.release_motors_on_abort, "knee could not reach the fresh zero" );
-  }
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "bad hip angle before parking" );
 
-  // 9b. Then both motors to the same angle: while a1 == a2, q2 = a2 - a1 stays
-  //     identically zero and the shin cannot reach its stop on the way.
-  const Real RAMP_RATE_DEG_S = 20.0f;
-  const u32  RAMP_STEP_MS    = 25;
-  const Real step_deg        = RAMP_RATE_DEG_S * 0.001f * Real(RAMP_STEP_MS);
-  const int  steps           = 1 + (int)( fabsf( hip_now_deg ) / step_deg );
+  // a2 = q1  =>  q2 = 0, середина хода голени
+  if ( !hip .setAngleDeg( hip_now_deg )        // держим бедро на месте
+    || !knee.setAngleDeg( hip_now_deg ) )
+    return abortShinZero( hip, knee, params.release_motors_on_abort, "could not command the park pose" );
 
-  for ( int i = 1; i <= steps; ++i )
-  {
-    const Real a = hip_now_deg * ( Real(steps - i) / Real(steps) );
-    if ( !hip .setAngleDeg( a )
-      || !knee.setAngleDeg( a ) )
-    {
-      return abortShinZero( hip, knee, params.release_motors_on_abort, "CAN command failed during final ramp" );
-    }
+  const bool ok = knee.waitForTargetAngle( 1.0f, 5.0f, 12000 );
 
-    dogDelayMs( RAMP_STEP_MS );
-  }
-
-  if ( !hip .setAngleDeg( 0.0f )
-    || !knee.setAngleDeg( 0.0f ) )
-  {
-    return abortShinZero( hip, knee, params.release_motors_on_abort, "could not command final zero" );
-  }
-
-  bool ok = true;
-  if ( !hip .waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
-  if ( !knee.waitForTargetAngle( 1.0f, 5.0f, 6000 ) ) ok = false;
-
-  // ----------------------------------------- 10. Returning max limits
-  if ( !setMaxLimits( cfg.run_current_A ) )
-    ok = false;
-
-  DOG_LOG( "calibrateShinZero: %s   hip %0.2f deg   knee a2 %0.2f deg",
-           ok ? "OK" : "done, but the final move TIMED OUT",
-           hip .curPosDeg( true ),
-           knee.curPosDeg( true ) );
-
+  DOG_LOG( "calibrateShinZero: %s   hip %0.2f   knee a2 %0.2f deg   (hip NOT moved)", ok ? "OK" : "park TIMED OUT", hip.curPosDeg( true ), knee.curPosDeg( true ) );
   return ok;
 }
 

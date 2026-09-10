@@ -3,37 +3,6 @@
 #include <zygo/math/common/scalar.h>
 
 
-OneMotorTest::OneMotorTest(
-      MyCan& can_motors
-    , int motor_node_id
-    , RobotDogConfig const& config
-  )
-  : can_motors ( can_motors )
-  , motor( can_motors, motor_node_id, config.actuators.hip.max_velocity_deg_s, config.actuators.hip.max_torque_nm, 8.0f, 0.0f )
-{
-}
-
-void OneMotorTest::runTests0_zeroPosition()
-{
-  logg( "OneMotorTest::runTests0_zeroPosition()" );
-
-  motor.reset();
-  motor.setLimitsDeg( 300.0f, 10.0f );
-  motor.setModePosition();
-  motor.setStateClosedLoop();
-
-  motor.setAngleDeg( 119 );
-  motor.waitForTargetAngle();
-
-  can_motors.delayWithCANlogs( 2000 );
-
-  motor.setStateIdle();
-
-  while ( true ) {}
-}
-
-
-
 ThreeMotorsTest::ThreeMotorsTest(
       MyCan& can_motors
     , int motor1_node_id
@@ -61,30 +30,52 @@ void ThreeMotorsTest::runTests0_zeroPosition()
   logg( "ThreeMotorsTest::runTests0_zeroPosition()" );
 
   motor0.reset();
-  motor0.setLimitsDeg( 60.0f, 6.0f );
+  motor0.setLimitsDeg( 30.0f, 15.0f );
   motor0.calibrateEncoderIndex();
   motor0.setModePosition();
   motor0.setStateClosedLoop();
 
   motor1.reset();
-  motor1.setLimitsDeg( 60.0f, 10.0f );
+  motor1.setLimitsDeg( 10.0f, 2.0f );
   motor1.setModePosition();
   motor1.setStateClosedLoop();
 
   motor2.reset();
-  motor2.setLimitsDeg( 60.0f, 10.0f );
+  motor2.setLimitsDeg( 10.0f, 2.0f );
   motor2.setModePosition();
   motor2.setStateClosedLoop();
 
+  motor0.setAngleDeg( 30 );
+  HAL_Delay( 2000 );
+  motor0.setAngleDeg( -30 );
+  HAL_Delay( 2000 );
   motor0.setAngleDeg( 0 );
+  HAL_Delay( 2000 );
+
+  motor1.setAngleDeg( 30 );
+  HAL_Delay( 2000 );
+  motor1.setAngleDeg( -30 );
+  HAL_Delay( 2000 );
   motor1.setAngleDeg( 0 );
+  HAL_Delay( 2000 );
+
+  motor2.setAngleDeg( 30 );
+  HAL_Delay( 2000 );
+  motor2.setAngleDeg( -30 );
+  HAL_Delay( 2000 );
   motor2.setAngleDeg( 0 );
+  HAL_Delay( 2000 );
+
+
+
+  //motor1.setAngleDeg( 0 );
+  //motor2.setAngleDeg( 0 );
 
   motor0.waitForTargetAngle();
   motor1.waitForTargetAngle();
   motor2.waitForTargetAngle();
 
-  can_motors.delayWithCANlogs( 2000 );
+  can_motors.delayWithCANlogs( 5000, 2 );
 
   motor0.setStateIdle();
   motor1.setStateIdle();

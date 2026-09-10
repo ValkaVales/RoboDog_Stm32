@@ -4,6 +4,7 @@
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
 #include "TestMotors/three_motors_test.h"
+#include "TestMotors/one_motor_test.h"
 
 
 class App

@@ -96,14 +96,14 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   ++can_statistics.rx_irq_count;
 
 #ifdef LOGS_IN_RX_CALLBACK
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
+  //HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
 #endif
 
   if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
     return;
 
 #ifdef LOGS_IN_RX_CALLBACK
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"22\r\n", 4, 1000 );
+  //HAL_UART_Transmit( &huart4, (const uint8_t *)"22\r\n", 4, 1000 );
 #endif
 
   // Чтение сообщения
@@ -120,8 +120,8 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     //HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
 #ifdef LOGS_IN_RX_CALLBACK
-    sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
-    HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+    //sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
+    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 #endif
 
     if ( header.IdType      != FDCAN_STANDARD_ID
@@ -142,8 +142,8 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     uint8_t motor_id = node_id - 1;
 
 #ifdef LOGS_IN_RX_CALLBACK
-    sprintf( buf, "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
-    HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+    //sprintf( buf, "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
+    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 #endif
 
     if ( motor_id >= MOTORS_COUNT )
