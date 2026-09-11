@@ -184,9 +184,5 @@ private:
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );
-
-  // calibration helper methods
-  static bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason );
-  static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason );
 };
 

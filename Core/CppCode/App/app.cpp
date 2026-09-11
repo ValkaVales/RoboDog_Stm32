@@ -75,8 +75,8 @@ void App::makeRobotDog()
       setup,
       robot_dog_config,
       //RobotMovingMode::PHASE_BASED_PARAMETRIC
-      RobotMovingMode::GOAL_POINTS
-      //RobotMovingMode::SIMPLE_JUMPING
+      //RobotMovingMode::GOAL_POINTS
+      RobotMovingMode::SIMPLE_JUMPING
       );
 
   three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );

@@ -194,7 +194,7 @@ static bool probeStopTwice(
 
 
 // Single exit on abort: the zero is NOT touched, the leg is left in a state a human can fix.
-bool RobotDog_Leg::abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
 {
   DOG_LOG_ERR( "=============================================================" );
   DOG_LOG_ERR( "%s: ABORTED -- %s", what, reason );
@@ -218,7 +218,7 @@ bool RobotDog_Leg::abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bo
   return false;
 }
 
-bool RobotDog_Leg::abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
 {
   return abortCalib( "calibrateShinZero", hip, knee, release_motors, reason );
 }

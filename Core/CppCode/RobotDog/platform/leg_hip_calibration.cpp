@@ -9,6 +9,8 @@ static const Real KNEE_FOLLOW_VELOCITY_DEG_S = 120.0f;
 static const Real KNEE_FOLLOW_CURRENT_A      =   3.0f;
 
 
+bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason );
+
 // -------------------------------------------------------------------------------------------
 static bool kneeFollowHip( Gim6010& hip, Gim6010& knee, Real q2_hold_deg )
 {

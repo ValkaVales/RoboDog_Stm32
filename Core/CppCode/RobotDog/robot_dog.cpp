@@ -215,6 +215,14 @@ void RobotDog::updateController( Real dt )
   leg_rr.update( dt );
 }
 
+enum class JumpProfile
+{
+  SMALL_JUMP,
+  AVERAGE_JUMP,
+  AVERAGE2_JUMP,
+  BIG_JUMP
+};
+
 bool RobotDog::initSimpleJump()
 {
   DOG_LOG( "RobotDog::initSimpleJump()" );
@@ -222,21 +230,52 @@ bool RobotDog::initSimpleJump()
   SimpleJumpParams jump;
   jump.stand_pos = Vector3( 0.0f, 0.0f, -0.3f );
 
-  // Stronger motion: 110 mm from crouch to full extension.
-  jump.crouch_dz_m  =  0.075f;
-  jump.push_dz_m    = -0.040f;
-  jump.tuck_dz_m    =  0.065f;
-  jump.land_dz_m    = -0.020f;
+  JumpProfile jump_profile = JumpProfile::SMALL_JUMP;
+  //JumpProfile jump_profile = JumpProfile::AVERAGE_JUMP;
+  //JumpProfile jump_profile = JumpProfile::AVERAGE2_JUMP;
+  //JumpProfile jump_profile = JumpProfile::BIG_JUMP;
 
-  jump.crouch_duration_ms   = 500;//450;
-  jump.push_duration_ms     = 405;
-  jump.tuck_duration_ms     = 220;//220;
-  jump.land_duration_ms     = 280;//280;
-  jump.recover_duration_ms  = 700;// 450;
+  switch ( jump_profile )
+  {
+  case JumpProfile::SMALL_JUMP:
+    jump.crouch     .set(  0.095f, 500 );
+    jump.push       .set( -0.050f, 405 );
+    jump.tuck       .set(  0.070f, 220 );
+    jump.before_land.set(  0.020f, 300 );
+    jump.land       .set(  0.000f, 100 );
+    jump.recover    .set(  0.000f, 100 );
+    break;
+
+  case JumpProfile::AVERAGE_JUMP:
+    jump.crouch     .set(  0.095f, 500 );
+    jump.push       .set( -0.050f, 300 );
+    jump.tuck       .set(  0.080f,  80 );
+    jump.before_land.set( -0.020f,  80 );
+    jump.land       .set(  0.070f, 150 );
+    jump.recover    .set(  0.000f, 700 );
+    break;
+
+  case JumpProfile::AVERAGE2_JUMP:
+    jump.crouch     .set(  0.095f, 500 );
+    jump.push       .set( -0.050f, 200 );
+    jump.tuck       .set(  0.080f,  80 );
+    jump.before_land.set( -0.020f, 110 );
+    jump.land       .set(  0.070f, 200 );
+    jump.recover    .set(  0.000f, 700 );
+    break;
+
+  case JumpProfile::BIG_JUMP:
+    jump.crouch     .set(  0.095f, 500 );
+    jump.push       .set( -0.050f, 150 );
+    jump.tuck       .set(  0.096f, 100 );
+    jump.before_land.set( -0.020f, 140 );
+    jump.land       .set(  0.070f, 300 );
+    jump.recover    .set(  0.000f, 700 );
+    break;
+  }
 
   jump.prepare_timeout_ms = 4000;
   jump.arrival_timeout_ms = 1600;
-  jump.repeat_pause_ms    = 300;
   jump.target_tolerance_m = 0.006f;
 
   double time = myGlobalTime();
