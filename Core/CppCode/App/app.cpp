@@ -63,8 +63,8 @@ void App::makeRobotDog()
   setup.leg_fl.motor1_node_id = 2;
   setup.leg_fl.motor2_node_id = 3;
   setup.leg_fl.motor0_angle_addon_deg =   4.0f;
-  setup.leg_fl.motor1_angle_addon_deg = -34.0f;//104.0f;
-  setup.leg_fl.motor2_angle_addon_deg = -15.0f;//-134.877f;
+  setup.leg_fl.motor1_angle_addon_deg = -34.0f;
+  setup.leg_fl.motor2_angle_addon_deg =  -2.0f;
 
   // no hardware yet: the legs exist in code but stay silent
   setup.leg_fr.can = &can_motors_forward;   setup.leg_fr.enabled = false;
@@ -75,13 +75,20 @@ void App::makeRobotDog()
       setup,
       robot_dog_config,
       //RobotMovingMode::PHASE_BASED_PARAMETRIC
-      //RobotMovingMode::GOAL_POINTS
-      RobotMovingMode::SIMPLE_JUMPING
+      RobotMovingMode::GOAL_POINTS
+      //RobotMovingMode::SIMPLE_JUMPING
       );
 
   three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );
   one_motor_test    = new OneMotorTest   ( can_motors_forward, 2, robot_dog_config );
 }
+
+#define FLUSH_FULL_SCREEN_BUFFER \
+  do \
+  { \
+    gr.flushBufferUsingDMA(); \
+    gr.waitForPreviousDMA(); \
+  } while ( !gr.isEntireScreen_transmittedToDMA() );
 
 #define USE_MY_TIM3
 
@@ -96,10 +103,41 @@ void App::run()
 
 #ifdef USE_SCREEN_BUFFERING
   gr.fillScreen( COLOR_BLUE, true );
-  gr.flushBufferUsingDMA();
+  TextAttr attr;
+  attr.bk_color = COLOR_BLUE;
+  attr.color = COLOR_WHITE;
+  attr.origin_x = 10;
+  attr.origin_y = 10;
+  attr.font = &font_16x26;
+
+  gr.drawString( attr, "ZygoBot 0.0.1", true, 1 );
+
+  attr.origin_y = 50;
+  char const *s = nullptr;
+  switch ( robot->movingMode() )
+  {
+  case RobotMovingMode::GOAL_POINTS           : s = "GOAL POINTS"           ; break;
+  case RobotMovingMode::PHASE_BASED_PARAMETRIC: s = "Phase-based Parametric"; break;
+  case RobotMovingMode::SIMPLE_JUMPING        : s = "Jumping test"          ; break;
+  default:
+    logErr( "Unknown moving mode %d", robot->movingMode() );
+    break;
+  }
+  gr.drawString( attr, s, true, 1 );
+  FLUSH_FULL_SCREEN_BUFFER
+  //gr.flushBufferUsingDMA();
 #else
+  u32 t01 = HAL_GetTick();
+  gr.fillScreen( COLOR_RED, false );
+  u32 t02 = HAL_GetTick();
+  u32 dt0 = t02 - t01;
+  logg( "fillScreeen without buffering:             dt %lu ms", dt0 );
+  HAL_Delay( 1000 );
+
   gr.fillScreen( COLOR_BLUE, false );
 #endif
+
+  //while ( true ) {}
 
   if ( !can_motors_forward.start_acceptAll() )
   {
@@ -139,7 +177,7 @@ void App::run()
   // Main cycle
 
 #ifdef USE_MY_TIM3
-  constexpr u32 MIN_DT_US =  1'000;   //  1 ms
+  constexpr u32 MIN_DT_US =  1'000;  //  1 ms
   constexpr u32 MAX_DT_US = 20'000;  // 20 ms
   constexpr Real US_TO_SEC = Real(1.0e-6);
 

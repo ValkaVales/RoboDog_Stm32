@@ -14,7 +14,7 @@ ThreeMotorsTest::ThreeMotorsTest(
 
   , motor0( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   0.0f )        // abduction
   , motor1( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -34.0f, true )        // hip
-  , motor2( can_motors, motor3_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f, -15.0f )  // knee
+  , motor2( can_motors, motor3_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  -2.0f )  // knee
 {
 }
 
@@ -79,7 +79,7 @@ void ThreeMotorsTest::runTests0_zeroPosition()
   motor1.waitForTargetAngle();
   motor2.waitForTargetAngle();
 
-  can_motors.delayWithCANlogs( 5000, 2 );
+  can_motors.delayWithCANlogs( 2000 );
 
   motor0.setStateIdle();
   motor1.setStateIdle();
@@ -169,18 +169,12 @@ void ThreeMotorsTest::runTests()
   can_motors.delayWithCANlogs( 1000 );
 
   //
-  //motor2.setAngleDeg( 80, 0.5f, 0.0f );
-  //can_motors.delayWithCANlogs( 1000 );
-
-  //motor1.setAngleDeg( -80, 0.5f, 0.0f );
-  //can_motors.delayWithCANlogs( 1000 );
+  motor1.setAngleDeg( 80, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
 
   //
-  //motor2.setAngleDeg( 90, 0.5f, 0.0f );
-  //can_motors.delayWithCANlogs( 1000 );
-
-  //motor1.setAngleDeg( -100, 0.5f, 0.0f );
-  //can_motors.delayWithCANlogs( 1000 );
+  motor1.setAngleDeg( 90, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
 
   //
   motor1.setAngleDeg( 0, 0.5f, 0.0f );
@@ -219,16 +213,23 @@ void ThreeMotorsTest::runTests()
   motor2.setAngleDeg( 100, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
-  motor2.setAngleDeg( -90, 0.5f, 0.0f );
+  motor2.setAngleDeg( -100, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
-/*
+
   //
   motor2.setAngleDeg( 120, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
 
   motor2.setAngleDeg( -120, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
-*/
+
+  //
+  motor2.setAngleDeg( 130, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor2.setAngleDeg( -130, 0.5f, 0.0f );
+  can_motors.delayWithCANlogs( 1000 );
+
   //
   motor2.setAngleDeg( 0, 0.5f, 0.0f );
   can_motors.delayWithCANlogs( 1000 );
