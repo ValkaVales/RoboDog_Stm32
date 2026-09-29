@@ -310,6 +310,7 @@ int main(void)
   MX_UART4_Init();
   MX_FDCAN2_Init();
   MX_SPI3_Init();
+  MX_FDCAN1_Init();
   /* USER CODE BEGIN 2 */
 
   HAL_UART_Transmit( &huart4, (const uint8_t *)"-------------------- APP START --------------------\r\n", 53, 1000 );
