@@ -26,7 +26,7 @@ static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_i
     return disabled_fallback;
 
   MyAssert( configured_node_id >= 1 );
-  MyAssert( configured_node_id <= MOTORS_COUNT );
+  MyAssert( configured_node_id <= CAN_NODES_PER_BUS );
   return static_cast<u8>(configured_node_id);
 }
 

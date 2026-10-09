@@ -141,7 +141,13 @@ void App::run()
 
   if ( !can_motors_forward.start_acceptAll() )
   {
-    logErr( "FDCAN start failed" );
+    logErr( "FDCAN (forward motors) start failed" );
+    while ( true ) {}
+  }
+
+  if ( !can_motors_backward.start_acceptAll() )
+  {
+    logErr( "FDCAN (backward motors) start failed" );
     while ( true ) {}
   }
 
@@ -177,7 +183,7 @@ void App::run()
   // Main cycle
 
 #ifdef USE_MY_TIM3
-  constexpr u32 MIN_DT_US =  1'000;  //  1 ms
+  constexpr u32 MIN_DT_US =  2'000;  //  2 ms
   constexpr u32 MAX_DT_US = 20'000;  // 20 ms
   constexpr Real US_TO_SEC = Real(1.0e-6);
 

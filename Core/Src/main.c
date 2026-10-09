@@ -30,7 +30,6 @@
 
 #include "App/app_c_wrapper.h"
 #include "Timer/cur_time_c.h"
-#include "MotorState/motor_state.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -319,9 +318,20 @@ int main(void)
   //initCycleCounter();
 
   HAL_TIM_Base_Start_IT( &htim3 );
-
-  //HAL_FDCAN_ActivateNotification( &hfdcan2, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0 );
-
+/*
+  HAL_FDCAN_ActivateNotification(
+    &hfdcan1,
+    FDCAN_IT_RX_FIFO0_NEW_MESSAGE |
+    FDCAN_IT_RX_FIFO0_FULL |
+    FDCAN_IT_RX_FIFO0_MESSAGE_LOST |
+    FDCAN_IT_ERROR_WARNING |
+    FDCAN_IT_ERROR_PASSIVE |
+    FDCAN_IT_BUS_OFF |
+    FDCAN_IT_ARB_PROTOCOL_ERROR |
+    FDCAN_IT_DATA_PROTOCOL_ERROR,
+    0
+  );
+*/
   HAL_FDCAN_ActivateNotification(
     &hfdcan2,
     FDCAN_IT_RX_FIFO0_NEW_MESSAGE |
@@ -335,137 +345,11 @@ int main(void)
     0
   );
 
-  //unitTests01();
-
-#if 0
-  fdcan_init_minimal();
-
-  uint8_t buf[8];
-
-  // 1) Set controller mode: VELOCITY_CONTROL + PASSTHROUGH
-  pack_u32_le(&buf[0], CONTROL_MODE_VELOCITY_CONTROL);
-  pack_u32_le(&buf[4], INPUT_MODE_PASSTHROUGH);
-  can_send(can_id(NODE_ID, CMD_SET_CTRL_MODE), buf, 8);
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"03\r\n", 4, 1000 );
-  HAL_Delay(50);
-
-  // 2) Axis state -> CLOSED_LOOP_CONTROL
-  pack_u32_le(&buf[0], AXIS_STATE_CLOSED_LOOP_CONTROL);
-  can_send(can_id(NODE_ID, CMD_SET_AXIS_STATE), buf, 4);
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"04\r\n", 4, 1000 );
-  HAL_Delay(200);
-
-  // 3) Крутим: периодически обновляем vel (как ты делал в Python 50 Гц)
-  const float vel = 1.0f;      // turns/s (начни с 0.5..1.0)
-  const float torque_ff = 0.0f;
-
-  uint32_t t0 = HAL_GetTick();
-  while (HAL_GetTick() - t0 < 3000)  // 3 секунды
-  {
-   pack_f32_le(&buf[0], vel);
-   pack_f32_le(&buf[4], torque_ff);
-   can_send(can_id(NODE_ID, CMD_SET_INPUT_VEL), buf, 8);
-   HAL_Delay(20); // 50 Hz
-  }
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"05\r\n", 4, 1000 );
-
-  // stop
-  pack_f32_le(&buf[0], 0.0f);
-  pack_f32_le(&buf[4], 0.0f);
-  for (int i = 0; i < 5; i++)
-  {
-     can_send(can_id(NODE_ID, CMD_SET_INPUT_VEL), buf, 8);
-     HAL_Delay(20);
-  }
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"06\r\n", 4, 1000 );
-
-  // idle
-  pack_u32_le(&buf[0], AXIS_STATE_IDLE);
-  can_send(can_id(NODE_ID, CMD_SET_AXIS_STATE), buf, 4);
-
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"07\r\n", 4, 1000 );
-
-#endif
-
-#if 0
-  //hfdcan2 = &hfdcan2;
-  CAN_Init_Custom();
-
-  // Даем время на инициализацию
-  HAL_Delay(1000);
-
-  // Очистка ошибок
-  Motor_ClearErrors();
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"06\r\n", 4, 1000 );
-  HAL_Delay(100);
-
-  // Калибровка двигателя (раскомментировать при первом запуске)
-  //Motor_Calibrate();
-  //HAL_Delay(100);
-
-  // Включение двигателя
-  Motor_Enable();
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"09\r\n", 4, 1000 );
-  HAL_Delay(100);
-
-  // Пример: вращение на 1 оборот
-  Motor_SetPosition(1.0f, 0.0f, 0.0f); // 1 оборот
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"10\r\n", 4, 1000 );
-  HAL_Delay(3000);
-
-  // Вращение в обратную сторону
-  Motor_SetPosition(-1.0f, 0.0f, 0.0f); // -1 оборот
-  HAL_UART_Transmit( &huart4, (const uint8_t *)"11\r\n", 4, 1000 );
-  HAL_Delay(3000);
-
-  // Пример управления скоростью
-  Motor_SetVelocity(2.0f, 0.0f); // 2 об/с = 120 об/мин
-  HAL_Delay(2000);
-
-  // Остановка
-  Motor_SetVelocity(0.0f, 0.0f);
-  HAL_Delay(500);
-
-  // Выключение двигателя
-  Motor_Disable();
-
-  while (1)
-  {
-    Motor_Enable();
-    HAL_Delay(100);
-
-    for(int i = 0; i < 3; i++)
-    {
-      Motor_SetPosition(2.0f, 0.0f, 0.0f); // 2 оборота
-      HAL_Delay(2000);
-
-      Motor_SetPosition(-2.0f, 0.0f, 0.0f); // -2 оборота
-      HAL_Delay(2000);
-    }
-
-    Motor_Disable();
-    HAL_Delay(5000); // Пауза 5 секунд
-  }
-#endif
-
-
-#if 0
-  ST7789_Init();
-  ST7789_Test();
-
-  while(1)
-    ;
-#endif
-
   initApp(
       &hspi2,
       &hspi3,
       &hfdcan2,
-      &hfdcan2, // TODO: use another CAN for back legs
+      &hfdcan1,
       &huart4
       );
   logString( "initApp finished" );

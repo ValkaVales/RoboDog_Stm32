@@ -3,7 +3,10 @@
 //#include <types.h>
 
 
-#define MOTORS_COUNT 3
+#define CAN_BUS_COUNT      2
+#define CAN_NODES_PER_BUS  6   // node_id 0..5
+#define MOTORS_COUNT       (CAN_BUS_COUNT * CAN_NODES_PER_BUS)
+
 #define HAL_ERROR_CODES_TO_SAVE_COUNT 3
 
 #ifdef __cplusplus
@@ -78,6 +81,13 @@ extern MotorState motors_snapshot[MOTORS_COUNT];
 
 extern CanStatistics can_statistics;
 extern CanStatistics can_statistics_snapshot;
+
+
+static inline int motorSlot( uint8_t bus, uint8_t node_id )
+{
+  return (bus < CAN_BUS_COUNT && node_id < CAN_NODES_PER_BUS)
+       ? bus * CAN_NODES_PER_BUS + node_id : -1;
+}
 
 
 void unitTests01();

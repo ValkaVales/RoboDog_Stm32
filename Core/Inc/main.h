@@ -31,7 +31,7 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "MotorState/motor_state.h"
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
@@ -69,6 +69,10 @@ void Error_Handler(void);
 #define LCD_DC_GPIO_Port GPIOB
 #define LCD_CS_Pin GPIO_PIN_12
 #define LCD_CS_GPIO_Port GPIOB
+#define Can1RX_Pin GPIO_PIN_11
+#define Can1RX_GPIO_Port GPIOA
+#define Can1TX_Pin GPIO_PIN_12
+#define Can1TX_GPIO_Port GPIOA
 #define Mt6701_CS_Pin GPIO_PIN_12
 #define Mt6701_CS_GPIO_Port GPIOC
 #define Can2RX_Pin GPIO_PIN_5
