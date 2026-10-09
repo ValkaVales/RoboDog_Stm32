@@ -23,9 +23,9 @@ public:
     , RobotDogConfig const& config
     );
 
-  void runTests0_zeroPosition();
-  void runTests();
-  void runTests2();
+  void runTests0_zeroPosition ( bool use_motor0 = true );
+  void runTests               ( bool use_motor0 = true );
+  void runTests2              ( bool use_motor0 = true );
 
 private:
   void setTwoMotorsAnglesDeg( Real q1, Real q2 );

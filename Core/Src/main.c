@@ -136,9 +136,11 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
       continue;
     }
 
+    uint8_t bus = (hfdcan->Instance == FDCAN1) ? 0 : 1;
+
     uint8_t cmd_id  = (uint8_t)(header.Identifier & 0x1F);
     uint8_t node_id = (uint8_t)(header.Identifier >> 5);
-    uint8_t motor_id = node_id - 1;
+    uint8_t motor_id = motorSlot( bus, node_id );
 
 #ifdef LOGS_IN_RX_CALLBACK
     //sprintf( buf, "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
@@ -171,7 +173,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
         //motor->heartbeat.is_valid = true;
 
 #ifdef LOGS_IN_RX_CALLBACK
-        sprintf( buf, "cmd_id %d  node_id %d  err %ld  state %d\r\n", cmd_id, node_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
+        sprintf( buf, "bus %d  cmd_id %d  node_id %d  motor_id %d  err %ld  state %d\r\n", bus, cmd_id, node_id, motor_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
         HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
 #endif
       }

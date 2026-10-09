@@ -36,8 +36,8 @@ App::App(
       )
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
-  , can_motors_forward  ( *hfdcan_motors_forward  )
-  , can_motors_backward ( *hfdcan_motors_backward )
+  , can_motors_forward  ( *hfdcan_motors_forward , 1 )
+  , can_motors_backward ( *hfdcan_motors_backward, 0 )
 
   , one_motor_test    ( nullptr )
   , three_motors_test ( nullptr )
