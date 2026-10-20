@@ -39,9 +39,19 @@ App::App(
   , can_motors_forward  ( *hfdcan_motors_forward , 1 )
   , can_motors_backward ( *hfdcan_motors_backward, 0 )
 
-  , one_motor_test    ( nullptr )
+#ifdef ONE_MOTOR_TEST
+  , one_motor_test ( nullptr )
+#endif
+
+#ifdef THREE_MOTORS_TEST
   , three_motors_test ( nullptr )
-  , robot             ( nullptr )
+#endif
+
+#ifdef TWO_LEGS_TEST
+  , two_legs_test ( nullptr )
+#endif
+
+  , robot ( nullptr )
 {
   makeRobotDog();
 }
@@ -49,25 +59,43 @@ App::App(
 App::~App()
 {
   delete robot;
+
+#ifdef TWO_LEGS_TEST
+  delete two_legs_test;
+#endif
+
+#ifdef THREE_MOTORS_TEST
   delete three_motors_test;
+#endif
+
+#ifdef ONE_MOTOR_TEST
   delete one_motor_test;
+#endif
 }
 
 void App::makeRobotDog()
 {
   RobotDogSetup setup;
 
-  // front-left: the only leg with real hardware for now
+  // front-left
   setup.leg_fl.can            = &can_motors_forward;
-  setup.leg_fl.motor0_node_id = 1;
+  setup.leg_fl.motor0_node_id = 0;
   setup.leg_fl.motor1_node_id = 2;
   setup.leg_fl.motor2_node_id = 3;
   setup.leg_fl.motor0_angle_addon_deg =   4.0f;
   setup.leg_fl.motor1_angle_addon_deg = -34.0f;
   setup.leg_fl.motor2_angle_addon_deg =  14.0f;
 
+  // front-right
+  setup.leg_fr.can            = &can_motors_forward;
+  setup.leg_fr.motor0_node_id = 1;
+  setup.leg_fr.motor1_node_id = 4;
+  setup.leg_fr.motor2_node_id = 5;
+  setup.leg_fr.motor0_angle_addon_deg =   4.0f;
+  setup.leg_fr.motor1_angle_addon_deg = -34.0f;
+  setup.leg_fr.motor2_angle_addon_deg =  14.0f;
+
   // no hardware yet: the legs exist in code but stay silent
-  setup.leg_fr.can = &can_motors_forward;   setup.leg_fr.enabled = false;
   setup.leg_rl.can = &can_motors_backward;  setup.leg_rl.enabled = false;
   setup.leg_rr.can = &can_motors_backward;  setup.leg_rr.enabled = false;
 
@@ -79,8 +107,17 @@ void App::makeRobotDog()
       RobotMovingMode::SIMPLE_JUMPING
       );
 
-  three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );
+#ifdef ONE_MOTOR_TEST
   one_motor_test    = new OneMotorTest   ( can_motors_forward, 2, robot_dog_config );
+#endif
+
+#ifdef THREE_MOTORS_TEST
+  three_motors_test = new ThreeMotorsTest( can_motors_forward, 1, 2, 3, robot_dog_config );
+#endif
+
+#ifdef TWO_LEGS_TEST
+  two_legs_test = new TwoLegsTest( can_motors_forward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+#endif
 }
 
 #define FLUSH_FULL_SCREEN_BUFFER \
@@ -151,11 +188,20 @@ void App::run()
     while ( true ) {}
   }
 
-  //one_motor_test->runTests0_zeroPosition();
+#ifdef ONE_MOTOR_TEST
+  one_motor_test->runTests0_zeroPosition();
+#endif
 
-  //three_motors_test->runTests0_zeroPosition();
+#ifdef THREE_MOTORS_TEST
+  three_motors_test->runTests0_zeroPosition();
   //three_motors_test->runTests();
   //three_motors_test->runTests2();
+#endif
+
+#ifdef TWO_LEGS_TEST
+  //two_legs_test->runTests0_zeroPosition( true );
+  two_legs_test->runTests( true );
+#endif
 
   if ( !robot->init() )
   {

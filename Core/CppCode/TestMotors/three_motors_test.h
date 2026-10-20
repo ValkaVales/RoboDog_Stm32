@@ -2,7 +2,10 @@
 
 #include "Motor/Gim6010/gim6010.h"
 #include "RobotDog/robot_dog_config.h"
+#include "test_motors_config.h"
 
+
+#ifdef THREE_MOTORS_TEST
 
 class ThreeMotorsTest
 {
@@ -32,3 +35,4 @@ private:
 
 };
 
+#endif // THREE_MOTORS_TEST

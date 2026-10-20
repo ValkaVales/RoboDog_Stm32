@@ -5,6 +5,7 @@
 #include "RobotDog/robot_dog.h"
 #include "TestMotors/three_motors_test.h"
 #include "TestMotors/one_motor_test.h"
+#include "TestMotors/two_legs_test.h"
 
 
 class App
@@ -24,8 +25,16 @@ private:
 
   RobotDogConfig robot_dog_config;
 
+#ifdef ONE_MOTOR_TEST
   OneMotorTest* one_motor_test;
+#endif
+#ifdef THREE_MOTORS_TEST
   ThreeMotorsTest* three_motors_test;
+#endif
+#ifdef TWO_LEGS_TEST
+  TwoLegsTest* two_legs_test;
+#endif
+
   RobotDog* robot;
 
 public:

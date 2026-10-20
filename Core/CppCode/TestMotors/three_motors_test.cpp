@@ -3,6 +3,8 @@
 #include <zygo/math/common/scalar.h>
 
 
+#ifdef THREE_MOTORS_TEST
+
 ThreeMotorsTest::ThreeMotorsTest(
       MyCan& can_motors
     , int motor1_node_id
@@ -424,3 +426,4 @@ void ThreeMotorsTest::runTests2( bool use_motor0 )
   while ( true ) {}
 }
 
+#endif // THREE_MOTORS_TEST
