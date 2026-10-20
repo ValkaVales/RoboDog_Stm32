@@ -95,10 +95,25 @@ void App::makeRobotDog()
   setup.leg_fr.motor1_angle_addon_deg = -34.0f;
   setup.leg_fr.motor2_angle_addon_deg =  14.0f;
 
-  // no hardware yet: the legs exist in code but stay silent
-  setup.leg_rl.can = &can_motors_backward;  setup.leg_rl.enabled = false;
-  setup.leg_rr.can = &can_motors_backward;  setup.leg_rr.enabled = false;
+  // rear-left
+  setup.leg_rl.can            = &can_motors_backward;
+  setup.leg_rl.motor0_node_id = 0;
+  setup.leg_rl.motor1_node_id = 2;
+  setup.leg_rl.motor2_node_id = 3;
+  setup.leg_rl.motor0_angle_addon_deg =   4.0f;
+  setup.leg_rl.motor1_angle_addon_deg = -34.0f;
+  setup.leg_rl.motor2_angle_addon_deg =  14.0f;
 
+  // rear-right
+  setup.leg_rr.can            = &can_motors_backward;
+  setup.leg_rr.motor0_node_id = 1;
+  setup.leg_rr.motor1_node_id = 4;
+  setup.leg_rr.motor2_node_id = 5;
+  setup.leg_rr.motor0_angle_addon_deg =   4.0f;
+  setup.leg_rr.motor1_angle_addon_deg = -34.0f;
+  setup.leg_rr.motor2_angle_addon_deg =  14.0f;
+
+  //
   robot = new RobotDog(
       setup,
       robot_dog_config,
@@ -116,7 +131,8 @@ void App::makeRobotDog()
 #endif
 
 #ifdef TWO_LEGS_TEST
-  two_legs_test = new TwoLegsTest( can_motors_forward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+  //two_legs_test = new TwoLegsTest( can_motors_forward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+  two_legs_test = new TwoLegsTest( can_motors_backward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
 #endif
 }
 

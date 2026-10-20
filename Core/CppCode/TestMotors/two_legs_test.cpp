@@ -263,70 +263,70 @@ void TwoLegsTest::runTests( bool use_abduction )
 
   // ---------------------------------------------- knee test
   motor3.setAngleDeg( 20 );
-  motor4.setAngleDeg( 20 );
+  motor5.setAngleDeg( 20 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -20 );
-  motor4.setAngleDeg( -20 );
+  motor5.setAngleDeg( -20 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 40 );
-  motor4.setAngleDeg( 40 );
+  motor5.setAngleDeg( 40 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -40 );
-  motor4.setAngleDeg( -40 );
+  motor5.setAngleDeg( -40 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 60 );
-  motor4.setAngleDeg( 60 );
+  motor5.setAngleDeg( 60 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -60 );
-  motor4.setAngleDeg( -60 );
+  motor5.setAngleDeg( -60 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 80 );
-  motor4.setAngleDeg( 80 );
+  motor5.setAngleDeg( 80 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -80 );
-  motor4.setAngleDeg( -80 );
+  motor5.setAngleDeg( -80 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 100 );
-  motor4.setAngleDeg( 100 );
+  motor5.setAngleDeg( 100 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -100 );
-  motor4.setAngleDeg( -100 );
+  motor5.setAngleDeg( -100 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 120 );
-  motor4.setAngleDeg( 120 );
+  motor5.setAngleDeg( 120 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -120 );
-  motor4.setAngleDeg( -120 );
+  motor5.setAngleDeg( -120 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 130 );
-  motor4.setAngleDeg( 130 );
+  motor5.setAngleDeg( 130 );
   can_motors.delayWithCANlogs( 1000 );
 
   motor3.setAngleDeg( -130 );
-  motor4.setAngleDeg( -130 );
+  motor5.setAngleDeg( -130 );
   can_motors.delayWithCANlogs( 1000 );
 
   //
   motor3.setAngleDeg( 0 );
-  motor4.setAngleDeg( 0 );
+  motor5.setAngleDeg( 0 );
   can_motors.delayWithCANlogs( 1000 );
 #endif
 
@@ -371,7 +371,7 @@ void TwoLegsTest::runTests( bool use_abduction )
 
       for ( int k = -3; k < 5; ++k )
       {
-        Real pos = k * 20.0f;
+        Real pos = k * 15.0f;
 
         motor0.setAngleDeg( pos );
         motor1.setAngleDeg( pos );
@@ -389,27 +389,27 @@ void TwoLegsTest::runTests( bool use_abduction )
       Real pos = k * 20.0f;
 
       motor2.setAngleDeg( pos );
-      motor3.setAngleDeg( pos );
+      motor4.setAngleDeg( pos );
       motor2.waitForTargetAngle();
-      motor3.waitForTargetAngle();
+      motor4.waitForTargetAngle();
     }
 
     motor2.setAngleDeg( 0.0f );
-    motor3.setAngleDeg( 0.0f );
+    motor4.setAngleDeg( 0.0f );
     can_motors.delayWithCANlogs( 2000 );
 
     for ( int k = -4; k <= 4; ++k )
     {
       Real pos = k * 20.0f;
 
-      motor4.setAngleDeg( pos );
+      motor3.setAngleDeg( pos );
       motor5.setAngleDeg( pos );
-      motor4.waitForTargetAngle();
+      motor3.waitForTargetAngle();
       motor5.waitForTargetAngle();
     }
 
     motor3.setAngleDeg( 0.0f );
-    motor4.setAngleDeg( 0.0f );
+    motor5.setAngleDeg( 0.0f );
     can_motors.delayWithCANlogs( 2000 );
   }
 
