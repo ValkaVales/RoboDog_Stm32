@@ -7,6 +7,9 @@
 #include <stdio.h>
 
 
+extern "C" volatile uint32_t rx_frames_by_bus[2];
+
+
 App::App(
     SPI_HandleTypeDef * hspi_lcd,
     SPI_HandleTypeDef * hspi_mt6701,
@@ -73,6 +76,7 @@ App::~App()
 #endif
 }
 
+
 void App::makeRobotDog()
 {
   RobotDogSetup setup;
@@ -131,8 +135,8 @@ void App::makeRobotDog()
 #endif
 
 #ifdef TWO_LEGS_TEST
-  //two_legs_test = new TwoLegsTest( can_motors_forward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
-  two_legs_test = new TwoLegsTest( can_motors_backward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+  two_legs_test = new TwoLegsTest( can_motors_forward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+  //two_legs_test = new TwoLegsTest( can_motors_backward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
 #endif
 }
 
@@ -144,6 +148,47 @@ void App::makeRobotDog()
   } while ( !gr.isEntireScreen_transmittedToDMA() );
 
 #define USE_MY_TIM3
+
+
+
+extern "C" volatile uint32_t rx_frames_by_bus[2];
+
+// Reading PSR resets LEC to 7, so it is read exactly once.
+static void dumpFdcan( char const* name, FDCAN_HandleTypeDef& h, GPIO_TypeDef* rx_port, u16 rx_pin )
+{
+  FDCAN_GlobalTypeDef* f = h.Instance;
+  const u32 cccr = f->CCCR, psr = f->PSR, ecr = f->ECR, rxf0s = f->RXF0S, ir = f->IR;
+
+  // Does the transceiver ever pull RX low (dominant)?
+  u32 low = 0, total = 0;
+  const u32 t0 = HAL_GetTick();
+  while ( HAL_GetTick() - t0 < 100 )
+  {
+    if ( (rx_port->IDR & rx_pin) == 0 )
+      ++low;
+    ++total;
+  }
+
+  logg( "%s  INIT %lu  ACT %lu  LEC %lu  EP %lu  BO %lu  TEC %lu  REC %lu  fifo0 %lu  RF0N %lu  IE %08lX  ILE %lu  rx_low %lu/%lu",
+        name, cccr & 1u,
+        (psr >> 3) & 3u,   // 0 sync, 1 idle, 2 receiving, 3 transmitting
+        psr & 7u,          // 0 ok, 1 stuff, 2 form, 3 ACK, 4 bit1, 5 bit0, 6 CRC, 7 no change
+        (psr >> 5) & 1u, (psr >> 7) & 1u,
+        ecr & 0xFFu, (ecr >> 8) & 0x7Fu,
+        rxf0s & 0x7Fu, ir & 1u, f->IE, f->ILE, low, total );
+}
+
+// Reading ECR resets CEL, so 'errors' = protocol errors since the previous call.
+void logBusErrors( MyCan& can )
+{
+  FDCAN_GlobalTypeDef* f = can.getHandle()->Instance;
+  const int bus = (f == FDCAN1) ? 0 : 1;
+  const u32 ecr = f->ECR;
+  const u32 psr = f->PSR;
+  logg( "FDCAN%d  frames %lu  errors %lu  TEC %lu  REC %lu  LEC %lu  EP %lu",
+        bus + 1, rx_frames_by_bus[bus],
+        (ecr >> 16) & 0xFFu, ecr & 0xFFu, (ecr >> 8) & 0x7Fu, psr & 7u, (psr >> 5) & 1u );
+}
 
 void App::run()
 {
@@ -204,6 +249,21 @@ void App::run()
     while ( true ) {}
   }
 
+#if 0 // CAN diagnostics, motors untouched
+  for ( int i = 0; i < 10; ++i )
+  {
+    // TX probe: RTR "get bus voltage/current" to node 2 on each bus (read-only request)
+    can_motors_backward.sendStd( 2, 0x17, nullptr, 0, true );
+    can_motors_forward .sendStd( 2, 0x17, nullptr, 0, true );
+    HAL_Delay( 500 );
+
+    logg( "rx frames: FDCAN1 %lu   FDCAN2 %lu", rx_frames_by_bus[0], rx_frames_by_bus[1] );
+    dumpFdcan( "FDCAN1 rear ", *can_motors_backward.getHandle(), GPIOA, GPIO_PIN_11 );
+    dumpFdcan( "FDCAN2 front", *can_motors_forward .getHandle(), GPIOB, GPIO_PIN_5  );
+  }
+  while ( true ) {}
+#endif
+
 #ifdef ONE_MOTOR_TEST
   one_motor_test->runTests0_zeroPosition();
 #endif
@@ -215,8 +275,8 @@ void App::run()
 #endif
 
 #ifdef TWO_LEGS_TEST
-  //two_legs_test->runTests0_zeroPosition( true );
-  two_legs_test->runTests( true );
+  two_legs_test->runTests0_zeroPosition( true );
+  //two_legs_test->runTests( true );
 #endif
 
   if ( !robot->init() )
@@ -251,11 +311,13 @@ void App::run()
 
   u32 prev_time_us = curMicrosecond();
 #else
-  constexpr Real MIN_DT = Real(0.001);
+  constexpr Real MIN_DT = Real(0.002);
   constexpr Real MAX_DT = Real(0.020);
 
   DeltaTimer loop_timer;
 #endif
+
+  u32 last_bus_log_ms = 0;
 
   while ( true )
   {
@@ -294,6 +356,14 @@ void App::run()
       dt = MAX_DT;
     }
 #endif
+
+    const u32 now_ms = HAL_GetTick();
+    if ( now_ms - last_bus_log_ms >= 1000 )
+    {
+      last_bus_log_ms = now_ms;
+      logBusErrors( can_motors_forward );
+      logBusErrors( can_motors_backward );
+    }
 
     robot->updateController( dt );
 

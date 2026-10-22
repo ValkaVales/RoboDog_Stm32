@@ -66,6 +66,9 @@ static void MPU_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+volatile uint32_t rx_frames_by_bus[2] = { 0, 0 };
+
+
 void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
 {
   if ( htim->Instance == TIM3 )
@@ -113,8 +116,11 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   char buf[100];
 #endif
 
+  uint8_t bus = (hfdcan->Instance == FDCAN1) ? 0 : 1;
+
   while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
+    ++rx_frames_by_bus[bus];
     ++can_statistics.rx_frame_count;
 
     //HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
@@ -135,8 +141,6 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
       ++can_statistics.rx_bad_len_count;
       continue;
     }
-
-    uint8_t bus = (hfdcan->Instance == FDCAN1) ? 0 : 1;
 
     uint8_t cmd_id  = (uint8_t)(header.Identifier & 0x1F);
     uint8_t node_id = (uint8_t)(header.Identifier >> 5);
@@ -173,8 +177,11 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
         //motor->heartbeat.is_valid = true;
 
 #ifdef LOGS_IN_RX_CALLBACK
-        sprintf( buf, "bus %d  cmd_id %d  node_id %d  motor_id %d  err %ld  state %d\r\n", bus, cmd_id, node_id, motor_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
-        HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+        if ( bus == 1 )
+        {
+          sprintf( buf, "bus %d  cmd_id %d  node_id %d  motor_id %d  err %ld  state %d\r\n", bus, cmd_id, node_id, motor_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
+          HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+        }
 #endif
       }
       break;
@@ -333,7 +340,7 @@ int main(void)
     FDCAN_IT_DATA_PROTOCOL_ERROR,
     0
   );
-*/
+
   HAL_FDCAN_ActivateNotification(
     &hfdcan2,
     FDCAN_IT_RX_FIFO0_NEW_MESSAGE |
@@ -346,7 +353,7 @@ int main(void)
     FDCAN_IT_DATA_PROTOCOL_ERROR,
     0
   );
-
+*/
   initApp(
       &hspi2,
       &hspi3,

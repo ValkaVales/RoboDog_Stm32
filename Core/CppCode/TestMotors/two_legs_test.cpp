@@ -5,6 +5,8 @@
 
 #ifdef TWO_LEGS_TEST
 
+void logBusErrors( MyCan& can );
+
 
 TwoLegsTest::TwoLegsTest(
     MyCan& can_motors
@@ -20,6 +22,19 @@ TwoLegsTest::TwoLegsTest(
   )
   : can_motors ( can_motors )
 
+/*
+  // forward motors
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   0.0f )        // abduction
+  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -22.0f )        // abduction
+
+  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -34.0f, true )  // hip
+  , motor3( can_motors, motor3_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  14.0f )        // knee
+
+  , motor4( can_motors, motor4_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  14.0f, true )  // hip
+  , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   4.0f )        // knee
+*/
+
+  // rear motors
   , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   0.0f )        // abduction
   , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -22.0f )        // abduction
 
@@ -150,7 +165,7 @@ void TwoLegsTest::runTests( bool use_abduction )
 
     motor0.setStateClosedLoop();
     motor1.setStateClosedLoop();
-
+/*
     motor0.setModeVelocity();
     motor1.setModeVelocity();
 
@@ -164,7 +179,12 @@ void TwoLegsTest::runTests( bool use_abduction )
 
     motor0.setModePosition();
     motor1.setModePosition();
+*/
+    motor0.setAngleDeg( 0.0f );
+    motor1.setAngleDeg( 0.0f );
   }
+
+  //while ( true ) {}
 
   motor2.reset();
   motor2.setLimitsDegSimple( 420.0f, 10.0f );
@@ -216,6 +236,8 @@ void TwoLegsTest::runTests( bool use_abduction )
     motor1.setAngleDeg( 0 );
     can_motors.delayWithCANlogs( 1000 );
   }
+
+  //while ( true ) {}
 
 #if 1
   // ---------------------------------------------- hip test
@@ -347,6 +369,7 @@ void TwoLegsTest::runTests( bool use_abduction )
   while ( true )
   {
     can_motors.checkCanHealth();
+    logBusErrors( can_motors );
 
     ++iter;
     Real max_speed = 40.0f + (iter % 8) * 30.0f;
