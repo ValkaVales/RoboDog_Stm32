@@ -266,6 +266,8 @@ void App::run()
     while ( true ) {}
   }
 
+  //while ( true ) {}
+
 #if 0 // CAN diagnostics, motors untouched
   for ( int i = 0; i < 10; ++i )
   {
