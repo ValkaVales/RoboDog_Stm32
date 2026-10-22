@@ -39,8 +39,8 @@ App::App(
       )
   , mt6701( hspi_mt6701, spi_ports_mt6701 )
 
-  , can_motors_forward  ( *hfdcan_motors_forward , 1 )
-  , can_motors_backward ( *hfdcan_motors_backward, 0 )
+  , can_motors_forward  ( *hfdcan_motors_forward , 0 )
+  , can_motors_backward ( *hfdcan_motors_backward, 1 )
 
 #ifdef ONE_MOTOR_TEST
   , one_motor_test ( nullptr )
@@ -135,8 +135,11 @@ void App::makeRobotDog()
 #endif
 
 #ifdef TWO_LEGS_TEST
+#ifdef TEST_FORWARD_MOTORS
   two_legs_test = new TwoLegsTest( can_motors_forward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
-  //two_legs_test = new TwoLegsTest( can_motors_backward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+#else
+  two_legs_test = new TwoLegsTest( can_motors_backward,  0, 2, 3,  1, 4, 5,  robot_dog_config );
+#endif
 #endif
 }
 
@@ -275,8 +278,8 @@ void App::run()
 #endif
 
 #ifdef TWO_LEGS_TEST
-  two_legs_test->runTests0_zeroPosition( true );
-  //two_legs_test->runTests( true );
+  //two_legs_test->runTests0_zeroPosition( true );
+  two_legs_test->runTests( true );
 #endif
 
   if ( !robot->init() )

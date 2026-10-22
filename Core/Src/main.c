@@ -357,8 +357,8 @@ int main(void)
   initApp(
       &hspi2,
       &hspi3,
-      &hfdcan2,
       &hfdcan1,
+      &hfdcan2,
       &huart4
       );
   logString( "initApp finished" );

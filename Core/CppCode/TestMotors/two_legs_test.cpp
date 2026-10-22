@@ -22,27 +22,31 @@ TwoLegsTest::TwoLegsTest(
   )
   : can_motors ( can_motors )
 
-/*
+#ifdef TEST_FORWARD_MOTORS
   // forward motors
-  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   0.0f )        // abduction
-  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -22.0f )        // abduction
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   3.0f )        // abduction left
+  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -22.0f )        // abduction right
 
-  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -34.0f, true )  // hip
+  // left
+  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  34.0f, true )  // hip
   , motor3( can_motors, motor3_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  14.0f )        // knee
 
-  , motor4( can_motors, motor4_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  14.0f, true )  // hip
+  // right
+  , motor4( can_motors, motor4_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f, -14.0f, true )  // hip
   , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   4.0f )        // knee
-*/
-
+#else
   // rear motors
-  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   0.0f )        // abduction
-  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -22.0f )        // abduction
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   5.0f, true )        // abduction RIGHT
+  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,   3.0f, true )        // abduction LEFT
 
-  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -34.0f, true )  // hip
-  , motor3( can_motors, motor3_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  14.0f )        // knee
+  // left
+  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -20.0f )        // hip
+  , motor3( can_motors, motor3_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,   6.0f, true )  // knee
 
-  , motor4( can_motors, motor4_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  14.0f, true )  // hip
-  , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   4.0f )        // knee
+  // right
+  , motor4( can_motors, motor4_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  15.0f )        // hip
+  , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  14.0f, true )  // knee
+#endif
 {
 }
 
@@ -128,7 +132,7 @@ void TwoLegsTest::runTests0_zeroPosition( bool use_abduction )
   motor5.waitForTargetAngle();
 
   can_motors.delayWithCANlogs( 2000 );
-
+/*
   if ( use_abduction )
   {
     motor0.setStateIdle();
@@ -139,7 +143,7 @@ void TwoLegsTest::runTests0_zeroPosition( bool use_abduction )
   motor3.setStateIdle();
   motor4.setStateIdle();
   motor5.setStateIdle();
-
+*/
   while ( true ) {}
 }
 
@@ -147,12 +151,28 @@ void TwoLegsTest::runTests( bool use_abduction )
 {
   logg( "TwoLegsTest::runTests()" );
 
+  motor2.reset();
+  motor2.setLimitsDegSimple( 420.0f, 10.0f );
+  motor2.setStateIdle();
+
+  motor3.reset();
+  motor3.setLimitsDegSimple( 420.0f, 10.0f );
+  motor3.setStateIdle();
+
+  motor4.reset();
+  motor4.setLimitsDegSimple( 420.0f, 10.0f );
+  motor4.setStateIdle();
+
+  motor5.reset();
+  motor5.setLimitsDegSimple( 420.0f, 10.0f );
+  motor5.setStateIdle();
+
   if ( use_abduction )
   {
     motor0.reset();
     motor1.reset();
-    motor0.setLimitsDegSimple( 320.0f, 10.0f );
-    motor1.setLimitsDegSimple( 320.0f, 10.0f );
+    motor0.setLimitsDegSimple( 120.0f, 15.0f );
+    motor1.setLimitsDegSimple( 120.0f, 15.0f );
 
     motor0.calibrateEncoderIndex( false );
     motor1.calibrateEncoderIndex( false );
@@ -186,55 +206,64 @@ void TwoLegsTest::runTests( bool use_abduction )
 
   //while ( true ) {}
 
-  motor2.reset();
-  motor2.setLimitsDegSimple( 420.0f, 10.0f );
+  //motor2.reset();
+  //motor2.setLimitsDegSimple( 420.0f, 10.0f );
   motor2.setModePosition();
   motor2.setStateClosedLoop();
 
-  motor3.reset();
-  motor3.setLimitsDegSimple( 420.0f, 10.0f );
+  //motor3.reset();
+  //motor3.setLimitsDegSimple( 420.0f, 10.0f );
   motor3.setModePosition();
   motor3.setStateClosedLoop();
 
-  motor4.reset();
-  motor4.setLimitsDegSimple( 420.0f, 10.0f );
+  //motor4.reset();
+  //motor4.setLimitsDegSimple( 420.0f, 10.0f );
   motor4.setModePosition();
   motor4.setStateClosedLoop();
 
-  motor5.reset();
-  motor5.setLimitsDegSimple( 420.0f, 10.0f );
+  //motor5.reset();
+  //motor5.setLimitsDegSimple( 420.0f, 10.0f );
   motor5.setModePosition();
   motor5.setStateClosedLoop();
 
+  motor2.setAngleDeg( 0 );
+  motor3.setAngleDeg( 0 );
+  motor4.setAngleDeg( 0 );
+  motor5.setAngleDeg( 0 );
+
   if ( use_abduction )
   {
+    motor0.setLimitsDegSimple( 220.0f, 15.0f );
+    motor1.setLimitsDegSimple( 220.0f, 15.0f );
+
     motor0.setAngleDeg( 0 );
     motor1.setAngleDeg( 0 );
-    motor2.setAngleDeg( 0 );
-    motor3.setAngleDeg( 0 );
-    motor4.setAngleDeg( 0 );
-    motor5.setAngleDeg( 0 );
     can_motors.delayWithCANlogs( 2000 );
 
     motor0.setAngleDeg( 15 );
     motor1.setAngleDeg( 15 );
-    can_motors.delayWithCANlogs( 1000 );
+    motor0.waitForTargetAngle();
+    motor1.waitForTargetAngle();
 
     motor0.setAngleDeg( -15 );
     motor1.setAngleDeg( -15 );
-    can_motors.delayWithCANlogs( 1000 );
+    motor0.waitForTargetAngle();
+    motor1.waitForTargetAngle();
 
     motor0.setAngleDeg( 30 );
     motor1.setAngleDeg( 30 );
-    can_motors.delayWithCANlogs( 1000 );
+    motor0.waitForTargetAngle();
+    motor1.waitForTargetAngle();
 
     motor0.setAngleDeg( -30 );
     motor1.setAngleDeg( -30 );
-    can_motors.delayWithCANlogs( 1000 );
+    motor0.waitForTargetAngle();
+    motor1.waitForTargetAngle();
 
     motor0.setAngleDeg( 0 );
     motor1.setAngleDeg( 0 );
-    can_motors.delayWithCANlogs( 1000 );
+    motor0.waitForTargetAngle();
+    motor1.waitForTargetAngle();
   }
 
   //while ( true ) {}
@@ -258,7 +287,7 @@ void TwoLegsTest::runTests( bool use_abduction )
   motor4.setAngleDeg( -40 );
   can_motors.delayWithCANlogs( 1000 );
 
-  //
+#ifdef TEST_FORWARD_MOTORS
   motor2.setAngleDeg( 60 );
   motor4.setAngleDeg( 60 );
   can_motors.delayWithCANlogs( 1000 );
@@ -268,14 +297,18 @@ void TwoLegsTest::runTests( bool use_abduction )
   can_motors.delayWithCANlogs( 1000 );
 
   //
-  motor2.setAngleDeg( 80 );
-  motor4.setAngleDeg( 80 );
-  can_motors.delayWithCANlogs( 1000 );
-
-  //
   motor2.setAngleDeg( 90 );
   motor4.setAngleDeg( 90 );
   can_motors.delayWithCANlogs( 1000 );
+#else
+  motor2.setAngleDeg( 50 );
+  motor4.setAngleDeg( 50 );
+  can_motors.delayWithCANlogs( 1000 );
+
+  motor2.setAngleDeg( -90 );
+  motor4.setAngleDeg( -90 );
+  can_motors.delayWithCANlogs( 1000 );
+#endif
 
   //
   motor2.setAngleDeg( 0 );
@@ -409,7 +442,7 @@ void TwoLegsTest::runTests( bool use_abduction )
 
     for ( int k = -3; k < 4; ++k )
     {
-      Real pos = k * 20.0f;
+      Real pos = k * 16.0f;
 
       motor2.setAngleDeg( pos );
       motor4.setAngleDeg( pos );
