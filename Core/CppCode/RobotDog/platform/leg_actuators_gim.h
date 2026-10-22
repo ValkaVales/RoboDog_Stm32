@@ -33,6 +33,10 @@ public:
     Real motor1_angle_addon_deg = 0.0f;
     Real motor2_angle_addon_deg = 0.0f;
 
+    bool motor0_inverted = false;
+    bool motor1_inverted = false;
+    bool motor2_inverted = false;
+
     // false = the leg exists in code but has no hardware yet:
     // commands are swallowed, readJointAnglesRad() returns the last commanded pose.
     bool enabled = true;

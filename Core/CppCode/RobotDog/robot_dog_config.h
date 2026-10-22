@@ -46,7 +46,6 @@ struct ActuatorConfig
   Real stall_torque_nm;     // curve: the voltage-limited line extrapolated down to zero speed
   Real cont_torque_nm;      // thermally sustainable torque; not enforced yet, kept for budgeting
   Real gear_ratio;         // motor rotations / actuator-output rotation
-  bool inverted;           // hardware sign correction inside Gim6010
 
   ActuatorConfig(
       Real max_velocity_deg_s
@@ -55,7 +54,6 @@ struct ActuatorConfig
     , Real stall_torque_nm
     , Real cont_torque_nm
     , Real gear_ratio
-    , bool inverted = false
   );
 
   // Speed below which the driver current limit binds and the full max_torque_nm is available.

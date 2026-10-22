@@ -17,7 +17,6 @@ ActuatorConfig::ActuatorConfig(
   , Real stall_torque_nm
   , Real cont_torque_nm
   , Real gear_ratio
-  , bool inverted
 )
   : max_velocity_deg_s  ( max_velocity_deg_s )
   , no_load_speed_deg_s ( no_load_speed_deg_s )
@@ -25,7 +24,6 @@ ActuatorConfig::ActuatorConfig(
   , stall_torque_nm     ( stall_torque_nm )
   , cont_torque_nm      ( cont_torque_nm )
   , gear_ratio          ( gear_ratio )
-  , inverted            ( inverted )
 {
   // A command ceiling at or above the no-load speed means zero torque at the ceiling.
   ZgAssert( no_load_speed_deg_s > max_velocity_deg_s );
@@ -90,10 +88,10 @@ LegJointConfigs::LegJointConfigs()
 // The joint itself needs about 3.6 N*m worst case (a foot 50 mm off the abduction axis under a
 // 3 g landing), so there is margin, but not much.
 LegActuatorConfigs::LegActuatorConfigs()
-  //             v_cmd   v_no_load  tau_peak  tau_stall  tau_cont  gear   inverted
-  : abduction (  600.0f,  1800.0f,     5.0f,    120.0f,     3.0f,   9.0f, false )
-  , hip       ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f, true  ) // 120 rpm = 720 deg/s nominal,  250 rpm = 1500 deg/s,  300 rpm = 1800 deg/s,  420 rpm = 2520 deg/s max
-  , knee      ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f, false )
+  //             v_cmd   v_no_load  tau_peak  tau_stall  tau_cont  gear
+  : abduction (  600.0f,  1800.0f,     5.0f,    120.0f,     3.0f,   9.0f )
+  , hip       ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f ) // 120 rpm = 720 deg/s nominal,  250 rpm = 1500 deg/s,  300 rpm = 1800 deg/s,  420 rpm = 2520 deg/s max
+  , knee      ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f )
 {
 }
 

@@ -86,36 +86,48 @@ void App::makeRobotDog()
   setup.leg_fl.motor0_node_id = 0;
   setup.leg_fl.motor1_node_id = 2;
   setup.leg_fl.motor2_node_id = 3;
-  setup.leg_fl.motor0_angle_addon_deg =   4.0f;
-  setup.leg_fl.motor1_angle_addon_deg = -34.0f;
+  setup.leg_fl.motor0_angle_addon_deg =   3.0f;
+  setup.leg_fl.motor1_angle_addon_deg =  34.0f;
   setup.leg_fl.motor2_angle_addon_deg =  14.0f;
+  setup.leg_fl.motor0_inverted = false;
+  setup.leg_fl.motor1_inverted = true;
+  setup.leg_fl.motor2_inverted = false;
 
   // front-right
   setup.leg_fr.can            = &can_motors_forward;
   setup.leg_fr.motor0_node_id = 1;
   setup.leg_fr.motor1_node_id = 4;
   setup.leg_fr.motor2_node_id = 5;
-  setup.leg_fr.motor0_angle_addon_deg =   4.0f;
-  setup.leg_fr.motor1_angle_addon_deg = -34.0f;
-  setup.leg_fr.motor2_angle_addon_deg =  14.0f;
+  setup.leg_fr.motor0_angle_addon_deg = -22.0f;
+  setup.leg_fr.motor1_angle_addon_deg = -14.0f;
+  setup.leg_fr.motor2_angle_addon_deg =   4.0f;
+  setup.leg_fr.motor0_inverted = false;
+  setup.leg_fr.motor1_inverted = true;
+  setup.leg_fr.motor2_inverted = false;
 
   // rear-left
   setup.leg_rl.can            = &can_motors_backward;
-  setup.leg_rl.motor0_node_id = 0;
+  setup.leg_rl.motor0_node_id = 1;
   setup.leg_rl.motor1_node_id = 2;
   setup.leg_rl.motor2_node_id = 3;
-  setup.leg_rl.motor0_angle_addon_deg =   4.0f;
-  setup.leg_rl.motor1_angle_addon_deg = -34.0f;
-  setup.leg_rl.motor2_angle_addon_deg =  14.0f;
+  setup.leg_rl.motor0_angle_addon_deg =   3.0f;
+  setup.leg_rl.motor1_angle_addon_deg = -20.0f;
+  setup.leg_rl.motor2_angle_addon_deg =   6.0f;
+  setup.leg_rl.motor0_inverted = true;
+  setup.leg_rl.motor1_inverted = false;
+  setup.leg_rl.motor2_inverted = true;
 
   // rear-right
   setup.leg_rr.can            = &can_motors_backward;
-  setup.leg_rr.motor0_node_id = 1;
+  setup.leg_rr.motor0_node_id = 0;
   setup.leg_rr.motor1_node_id = 4;
   setup.leg_rr.motor2_node_id = 5;
-  setup.leg_rr.motor0_angle_addon_deg =   4.0f;
-  setup.leg_rr.motor1_angle_addon_deg = -34.0f;
+  setup.leg_rr.motor0_angle_addon_deg =   5.0f;
+  setup.leg_rr.motor1_angle_addon_deg =  15.0f;
   setup.leg_rr.motor2_angle_addon_deg =  14.0f;
+  setup.leg_rr.motor0_inverted = true;
+  setup.leg_rr.motor1_inverted = false;
+  setup.leg_rr.motor2_inverted = true;
 
   //
   robot = new RobotDog(
@@ -156,6 +168,7 @@ void App::makeRobotDog()
 
 extern "C" volatile uint32_t rx_frames_by_bus[2];
 
+/*
 // Reading PSR resets LEC to 7, so it is read exactly once.
 static void dumpFdcan( char const* name, FDCAN_HandleTypeDef& h, GPIO_TypeDef* rx_port, u16 rx_pin )
 {
@@ -180,6 +193,7 @@ static void dumpFdcan( char const* name, FDCAN_HandleTypeDef& h, GPIO_TypeDef* r
         ecr & 0xFFu, (ecr >> 8) & 0x7Fu,
         rxf0s & 0x7Fu, ir & 1u, f->IE, f->ILE, low, total );
 }
+*/
 
 // Reading ECR resets CEL, so 'errors' = protocol errors since the previous call.
 void logBusErrors( MyCan& can )
@@ -217,7 +231,7 @@ void App::run()
   char const *s = nullptr;
   switch ( robot->movingMode() )
   {
-  case RobotMovingMode::GOAL_POINTS           : s = "GOAL POINTS"           ; break;
+  case RobotMovingMode::GOAL_POINTS           : s = "Goal Points"           ; break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC: s = "Phase-based Parametric"; break;
   case RobotMovingMode::SIMPLE_JUMPING        : s = "Jumping test"          ; break;
   default:
