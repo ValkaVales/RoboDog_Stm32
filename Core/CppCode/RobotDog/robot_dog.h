@@ -4,6 +4,7 @@
 #include "robot_dog_leg.h"
 #include "gait_generator.h"
 #include "simple_jump.h"
+#include <array>
 
 using namespace zygo;
 
@@ -44,6 +45,8 @@ private:
   RobotDog_Leg leg_rl; // rear-left
   RobotDog_Leg leg_rr; // rear-right
 
+  std::array<RobotDog_Leg*, LEGS_COUNT> legs; // fl, fr, rl, rr - for the startup phases, which run across all legs
+
   SimpleJumpController simple_jump_controller;
 
   bool is_faulted;
@@ -75,14 +78,19 @@ public:
   void setGaitParams( GaitParams const& params ); // smooth transition to arbitrary params
 
   // dt is used only by the simulated motors; on stm32 you may pass 0.
-  void updateController( Real dt );
+  bool updateController( Real dt );
 
   void disarmAllLegs();
 
 private:
 #if defined(DOG_PLATFORM_STM32)
+  // Ramps every active leg from its current pose to config.startup_stand_foot_m, all legs together, then waits for every motor.
   bool moveAllLegsToStand();
 #endif
+
+  // Logs which phase failed on which leg (leg_index -1 = not leg-specific), disarms everything, latches the fault.
+  bool failInit( char const* phase, char const* leg_name );
+
   bool initSimpleJump();
 
   static double myGlobalTime(); // real global time in seconds

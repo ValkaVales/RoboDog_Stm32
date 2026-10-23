@@ -23,14 +23,6 @@ enum class DogGaitType
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
 
-enum class DogLegId
-{
-  FrontLeft   = 0,
-  FrontRight  = 1,
-  RearLeft    = 2,
-  RearRight   = 3
-};
-
 struct GaitCommand
 {
   Real vx       = 0.0f; // m/s, forward

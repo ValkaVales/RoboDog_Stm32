@@ -41,14 +41,22 @@ LegKinematicsConfig RobotDog_Leg::makeKinematicsConfig( RobotDogConfig const& co
   return c;
 }
 
-RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDogConfig const& config, Vector3 const& leg_origin_body_mm, KneeBend knee_bend )
-  : leg_origin_body_mm  ( leg_origin_body_mm )
+RobotDog_Leg::RobotDog_Leg(
+      char const* leg_name
+    , Vector3             const& leg_origin_body_mm
+    , LegActuators::Setup const& actuators_setup
+    , RobotDogConfig      const& config
+    , LegJointConfigs     const& joints
+    , KneeBend knee_bend
+  )
+  : leg_name            ( leg_name )
+  , leg_origin_body_mm  ( leg_origin_body_mm )
 
-  , actuators ( actuators_setup, config )
+  , actuators ( actuators_setup, config, joints )
 
-  , lim0 ( config.joints.abduction.min_angle_deg, config.joints.abduction.max_angle_deg )
-  , lim1 ( config.joints.hip      .min_angle_deg, config.joints.hip      .max_angle_deg )
-  , lim2 ( config.joints.knee     .min_angle_deg, config.joints.knee     .max_angle_deg )
+  , lim0 ( joints.abduction.min_angle_deg, joints.abduction.max_angle_deg )
+  , lim1 ( joints.hip      .min_angle_deg, joints.hip      .max_angle_deg )
+  , lim2 ( joints.knee     .min_angle_deg, joints.knee     .max_angle_deg )
 
   , leg_kinematics( makeKinematicsConfig( config, knee_bend ), lim0, lim1, lim2 )
 

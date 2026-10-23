@@ -1,6 +1,7 @@
 #pragma once
 
 #include "leg_kinematics.h"
+#include "dog_consts.h"
 #include <zygo/math/vector/vec3.h>
 
 using namespace zygo;
@@ -67,7 +68,7 @@ struct LegJointConfigs
   JointConfig hip;       // q1
   JointConfig knee;      // q2, relative to the thigh
 
-  LegJointConfigs();
+  LegJointConfigs( JointConfig const& abduction, JointConfig const& hip, JointConfig const& knee );
 };
 
 
@@ -89,9 +90,19 @@ struct RobotDogConfig
   // (preferred_knee here is a fallback; per-leg values below win)
   LegKinematicsConfig leg_kinematics;
 
-  // --- per-front/rear logical joint limits; actuator models are shared ---
-  LegJointConfigs    joints;  // FRONT joint limits (TODO: rename to front_joints)
-  LegJointConfigs    rear_joints;   // REAR joint limits
+  // --- logical joint limits ---
+  // A joint's range depends on where its leg sits on the body:
+  //   abduction - left / right: a leg cannot swing far INWARD, under the body;
+  //   hip       - front / rear;
+  //   knee      - the same on every leg.
+  // legJoints() assembles the set for one leg.
+  JointConfig abduction_left;
+  JointConfig abduction_right;
+  JointConfig hip_front;
+  JointConfig hip_rear;
+  JointConfig knee;
+
+  // --- physical actuators (same set on every leg) ---
   LegActuatorConfigs actuators;
 
   // --- which way the knees bend ---
@@ -113,6 +124,6 @@ struct RobotDogConfig
 
   RobotDogConfig();
 
-  // An independent config copy for constructing a rear leg. Both its IK and its physical actuator encoder unwrapping use the rear hip limits.
-  RobotDogConfig forRearLeg() const;
+  // Joint limits of one leg. Returned by value: the leg and its actuators copy what they need in their constructors.
+  LegJointConfigs legJoints( DogLegId leg ) const;
 };

@@ -10,3 +10,12 @@ constexpr int LEGS_COUNT = 4;
 constexpr u32 MAX_ENCODER_AGE_MS   = 100;
 constexpr u32 MAX_HEARTBEAT_AGE_MS = 350;
 
+
+enum class DogLegId
+{
+  FrontLeft   = 0,
+  FrontRight  = 1,
+  RearLeft    = 2,
+  RearRight   = 3
+};
+

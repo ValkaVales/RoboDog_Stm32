@@ -24,7 +24,7 @@ static MyCan& checkedCan( LegActuatorsGim::Setup const& setup )
 static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_id, u8 disabled_fallback )
 {
   if ( !setup.enabled )
-    return disabled_fallback; // valid fake ID: no CAN requests are made for a disabled leg.
+    return disabled_fallback;
 
   MyAssert( configured_node_id >= 0 );
   MyAssert( configured_node_id < CAN_NODES_PER_BUS );
@@ -40,16 +40,16 @@ static bool prepareMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
 }
 
 
-LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& config )
+LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints )
   : enabled ( setup.enabled )
 
   , cfg0 ( config.actuators.abduction )
   , cfg1 ( config.actuators.hip )
   , cfg2 ( config.actuators.knee )
 
-  , q0_min_deg ( config.joints.abduction.min_angle_deg ),   q0_max_deg ( config.joints.abduction.max_angle_deg )
-  , q1_min_deg ( config.joints.hip      .min_angle_deg ),   q1_max_deg ( config.joints.hip      .max_angle_deg )
-  , q2_min_deg ( config.joints.knee     .min_angle_deg ),   q2_max_deg ( config.joints.knee     .max_angle_deg )
+  , q0_min_deg ( joints.abduction.min_angle_deg ),   q0_max_deg ( joints.abduction.max_angle_deg )
+  , q1_min_deg ( joints.hip      .min_angle_deg ),   q1_max_deg ( joints.hip      .max_angle_deg )
+  , q2_min_deg ( joints.knee     .min_angle_deg ),   q2_max_deg ( joints.knee     .max_angle_deg )
 
   , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, 255), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, setup.motor0_inverted ) // abduction
   , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, 255), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, setup.motor1_inverted ) // hip

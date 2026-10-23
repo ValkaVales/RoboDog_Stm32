@@ -1,7 +1,7 @@
 #include "robot_dog.h"
+#include "leg_transmission.h"
 #include <cmath>
 #include <algorithm>
-#include "leg_transmission.h"
 
 #if defined(DOG_PLATFORM_STM32)
 #include <MotorState/motor_state.h>
@@ -16,10 +16,12 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
 
   , moving_mode ( moving_mode )
 
-  , leg_fl ( setup.leg_fl, this->config, this->config.leg_origin_fl_mm, this->config.front_knee )
-  , leg_fr ( setup.leg_fr, this->config, this->config.leg_origin_fr_mm, this->config.front_knee )
-  , leg_rl ( setup.leg_rl, this->config.forRearLeg(), this->config.leg_origin_rl_mm, this->config.rear_knee )
-  , leg_rr ( setup.leg_rr, this->config.forRearLeg(), this->config.leg_origin_rr_mm, this->config.rear_knee )
+  , leg_fl ( "Front Left" , this->config.leg_origin_fl_mm, setup.leg_fl, this->config, this->config.legJoints( DogLegId::FrontLeft  ), this->config.front_knee )
+  , leg_fr ( "Front Right", this->config.leg_origin_fr_mm, setup.leg_fr, this->config, this->config.legJoints( DogLegId::FrontRight ), this->config.front_knee )
+  , leg_rl ( "Rear Left"  , this->config.leg_origin_rl_mm, setup.leg_rl, this->config, this->config.legJoints( DogLegId::RearLeft   ), this->config.rear_knee  )
+  , leg_rr ( "Rear Right" , this->config.leg_origin_rr_mm, setup.leg_rr, this->config, this->config.legJoints( DogLegId::RearRight  ), this->config.rear_knee  )
+
+  , legs { &leg_fl, &leg_fr, &leg_rl, &leg_rr }
 
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
 
@@ -32,12 +34,20 @@ RobotDog::~RobotDog()
 {
 }
 
+
+bool RobotDog::failInit( char const* phase, char const* leg_name )
+{
+  DOG_LOG_ERR( "RobotDog::init(): %s FAILED (leg %s) - disarming everything", phase, leg_name );
+  disarmAllLegs();
+  is_faulted = true;
+  return false;
+}
+
 // Four-leg startup is a staged *robot* operation, not four blocking leg.init() calls.
 // The loops below do NOT require an RTOS: IRQs keep updating the 12 motor states.
 bool RobotDog::init()
 {
   DOG_LOG( "\nRobotDog::init() -------------" );
-  RobotDog_Leg* legs[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
 
 #if 0
   RobotDog_Leg::HipZeroCalibParams hp;
@@ -45,12 +55,7 @@ bool RobotDog::init()
   //hp.expected_span_deg = 150.0f;  // <- and this too
 
   if ( !leg_fl.calibrateHipZero( hp ) )
-  {
-    DOG_LOG_ERR( "RobotDog::init(): hip zero calibration FAILED -- not moving anywhere" );
-    disarmAllLegs();
-    is_faulted = true;
-    return false;
-  }
+    return failInit( "hip zero calibration", "-" );
 
   // One-time, on a stand, to remove expected_span_deg and the new addon:
   RobotDog_Leg::ShinZeroCalibParams p;
@@ -58,12 +63,7 @@ bool RobotDog::init()
   p.max_zero_shift_deg = 0.0f;
 
   if ( !leg_fl.calibrateShinZero( p ) )
-  {
-    DOG_LOG_ERR( "RobotDog::init(): shin zero calibration FAILED -- not moving anywhere" );
-    disarmAllLegs();
-    is_faulted = true;
-    return false;
-  }
+    return failInit( "shin zero calibration", "-" );
 #endif
 
 #if 0
@@ -74,27 +74,17 @@ bool RobotDog::init()
 #endif
 
 #if defined(DOG_PLATFORM_STM32)
-  const char* names[LEGS_COUNT] = { "FL", "FR", "RL", "RR" };
-
-  auto fail = [&]( const char* stage ) -> bool {
-    DOG_LOG_ERR( "RobotDog: startup stage %s FAILED - disarming all legs", stage );
-    disarmAllLegs();
-    is_faulted = true;
-    return false;
-  };
-
-
   // Phase 1: reset and confirm IDLE on all 8 hip/knee motors.
   DOG_LOG( "---- Startup 1/6: reset hip/knee on every leg" );
   for ( RobotDog_Leg* leg : legs )
     if ( !leg->motors().resetHipKnee() )
-      return fail( "reset hip/knee" );
+      return failInit( "reset hip/knee", leg->name() );
 
   // Abduction controllers also need to be reset before starting calibration.
   DOG_LOG( "---- Startup 2/6: reset all abduction motors" );
   for ( RobotDog_Leg* leg : legs )
     if ( !leg->motors().resetAbduction() )
-      return fail( "reset abduction" );
+      return failInit( "reset abduction", leg->name() );
 
   // Phase 2: *issue* all index commands, without waiting after each request.
   // We require the heartbeat transition INDEX_SEARCH -> IDLE after the command.
@@ -104,13 +94,18 @@ bool RobotDog::init()
   takeAllMotorsSnapshot();
 
   for ( int i = 0; i < LEGS_COUNT; ++i )
-    if ( legs[i]->isActive() )
-      previous_hb_time[i] = motors_snapshot[legs[i]->abduction().motorId()].heartbeat.last_t;
+  {
+    RobotDog_Leg* leg = legs[i];
+    if ( leg->isActive() )
+      previous_hb_time[i] = motors_snapshot[leg->abduction().motorId()].heartbeat.last_t;
+  }
 
   DOG_LOG( "---- Startup 3/6: launching four abduction index searches" );
   for ( RobotDog_Leg* leg : legs )
+  {
     if ( !leg->motors().startAbductionIndexSearch() )
-      return fail( "start index search" );
+      return failInit( "start index search", leg->name() );
+  }
 
   // Phase 3: a SINGLE deadline for all four axes. No serial 10s waits.
   const u32 index_t0 = HAL_GetTick();
@@ -122,17 +117,18 @@ bool RobotDog::init()
 
     for ( int i = 0; i < LEGS_COUNT; ++i )
     {
-      if ( !legs[i]->isActive() )
+      RobotDog_Leg* leg = legs[i];
+      if ( !leg->isActive() )
         continue;
 
-      const MotorState& m = motors_snapshot[legs[i]->abduction().motorId()];
+      const MotorState& m = motors_snapshot[leg->abduction().motorId()];
 
       if ( m.heartbeat.last_t != 0 && now - m.heartbeat.last_t <= MAX_HEARTBEAT_AGE_MS )
       {
         if ( m.heartbeat.axis_error != 0 )
         {
-          DOG_LOG_ERR( "Index search %s: axis error 0x%08lX", names[i], m.heartbeat.axis_error );
-          return fail( "index search fault" );
+          DOG_LOG_ERR( "Index search %s: axis error 0x%08lX", leg->name(), m.heartbeat.axis_error );
+          return failInit( "index search fault", leg->name() );
         }
 
         if ( m.heartbeat.last_t != previous_hb_time[i] )
@@ -153,18 +149,21 @@ bool RobotDog::init()
   }
 
   for ( int i = 0; i < LEGS_COUNT; ++i )
-    if ( legs[i]->isActive() && !index_search_finished[i] )
+  {
+    RobotDog_Leg* leg = legs[i];
+    if ( leg->isActive() && !index_search_finished[i] )
     {
-      DOG_LOG_ERR( "Index timeout %s (index_search_finished: %u)", names[i], (unsigned)index_search_finished[i] );
-      return fail( "wait for all index searches" );
+      DOG_LOG_ERR( "Index timeout %s (index_search_finished: %u)", leg->name(), (unsigned)index_search_finished[i] );
+      return failInit( "wait for all index searches", leg->name() );
     }
+  }
 
   // Phase 4: no axis is armed yet. Set low current/speed limits, unwrap
   // absolute GIM encoders with the appropriate FRONT/REAR limits, hold pos.
   DOG_LOG( "---- Startup 4/6: configure 12 motors while IDLE" );
   for ( RobotDog_Leg* leg : legs )
     if ( !leg->motors().prepareForClosedLoop() )
-      return fail( "prepare closed loop" );
+      return failInit( "prepare closed loop", leg->name() );
 
   // Phase 5: issue all 12 CLOSED_LOOP requests and wait for all collectively.
   takeAllMotorsSnapshot();
@@ -180,7 +179,7 @@ bool RobotDog::init()
   DOG_LOG( "---- Startup 5/6: enabling 12 motors" );
   for ( RobotDog_Leg* leg : legs )
     if ( !leg->motors().requestClosedLoop() )
-      return fail( "request closed loop" );
+      return failInit( "request closed loop", leg->name() );
 
   bool all_armed = false;
   const u32 arm_t0 = HAL_GetTick();
@@ -209,7 +208,7 @@ bool RobotDog::init()
           )
         {
           DOG_LOG_ERR( "Arm fault: motor slot %u error 0x%08lX", (unsigned)id, hb.axis_error );
-          return fail( "arm fault" );
+          return failInit( "arm fault", leg->name() );
         }
 
         if ( hb.last_t == previous_closed_hb[id]
@@ -230,12 +229,12 @@ bool RobotDog::init()
   }
 
   if ( !all_armed )
-    return fail( "wait for 12 motors closed loop" );
+    return failInit( "wait for 12 motors closed loop", "-" );
 
   // setStateClosedLoop invalidates command caches. Refresh hold targets before moving.
   for ( RobotDog_Leg* leg : legs )
     if ( !leg->motors().confirmHold() )
-      return fail( "confirm hold" );
+      return failInit( "confirm hold", leg->name() );
 
   for ( RobotDog_Leg* leg : legs )
     leg->initControllerData();
@@ -244,48 +243,39 @@ bool RobotDog::init()
   // wait with a single deadline for the whole dog.
   DOG_LOG( "---- Startup 6/6: synchronous move to stand" );
   if ( !moveAllLegsToStand() )
-    return fail( "stand pose / arrival" );
+    return failInit( "stand pose / arrival", "-" );
 
   for ( RobotDog_Leg* leg : legs )
     if ( leg->isActive() && !leg->setMaxLimits( 10.0f ) )
-      return fail( "restore run limits" );
+      return failInit( "restore run limits", leg->name() );
 
 #else
   // Desktop/simulation backend keeps its original initialization semantics.
   for ( RobotDog_Leg* leg : legs )
     if ( !leg->init() )
-    {
-      disarmAllLegs();
-      is_faulted = true;
-      return false;
-    }
+      return failInit( "leg->init()", leg->name() );
+
   const phys::JointAngles zero_q = phys::JointAngles::fromDeg( 0.0, 0.0, 0.0 );
   for ( RobotDog_Leg* leg : legs )
     if ( leg->isActive() )
     {
-      if ( !leg->motors().moveToJointAnglesSlowly( zero_q, 100.0f )
-        || !leg->setMaxLimits( 10.0f ) )
-      {
-        disarmAllLegs();
-        is_faulted = true;
-        return false;
-      }
+      if ( !leg->motors().moveToJointAnglesSlowly( zero_q, 100.0f ) )
+        return failInit( "moveToJointAnglesSlowly( zero_q )", leg->name() );
+
+      if ( !leg->setMaxLimits( 10.0f ) )
+        return failInit( "setMaxLimits(10.0f)", leg->name() );
   }
 #endif
 
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING && !initSimpleJump() )
-  {
-    disarmAllLegs();
-    is_faulted = true;
-    return false;
-  }
+    return failInit( "initSimpleJump()", "-" );
+
   return true;
 }
 
 #if defined(DOG_PLATFORM_STM32)
 bool RobotDog::moveAllLegsToStand()
 {
-  RobotDog_Leg* legs[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
   struct StandTarget
   {
     phys::JointAngles start;
@@ -302,22 +292,23 @@ bool RobotDog::moveAllLegsToStand()
 
   for ( int i = 0; i < LEGS_COUNT; ++i )
   {
-    if ( !legs[i]->isActive() )
+    RobotDog_Leg* leg = legs[i];
+    if ( !leg->isActive() )
       continue;
 
     targets[i].enabled = true;
 
-    if ( !legs[i]->motors().readJointAnglesRad( targets[i].start ) )
+    if ( !leg->motors().readJointAnglesRad( targets[i].start ) )
       return false;
 
-    if ( !legs[i]->kinematics().isInsideLimits( targets[i].start ) )
+    if ( !leg->kinematics().isInsideLimits( targets[i].start ) )
     {
       DOG_LOG_ERR( "Stand leg %d: START outside limits (q0=%0.1f q1=%0.1f q2=%0.1f)", i, RAD2DEG(targets[i].start.q0), RAD2DEG(targets[i].start.q1), RAD2DEG(targets[i].start.q2) );
       return false;
     }
 
-    if ( !legs[i]->calcJointAnglesForFootTarget( stand_foot, targets[i].end )
-      || !legs[i]->kinematics().isInsideLimits( targets[i].end ) )
+    if ( !leg->calcJointAnglesForFootTarget( stand_foot, targets[i].end )
+      || !leg->kinematics().isInsideLimits( targets[i].end ) )
       return false;
 
     const auto a = LegTransmission::jointToActuatorRad( targets[i].start );
@@ -350,7 +341,8 @@ bool RobotDog::moveAllLegsToStand()
       q.q1 = targets[i].start.q1 + (targets[i].end.q1 - targets[i].start.q1) * k;
       q.q2 = targets[i].start.q2 + (targets[i].end.q2 - targets[i].start.q2) * k;
 
-      if ( !legs[i]->setJointAnglesRad( q ) )
+      RobotDog_Leg* leg = legs[i];
+      if ( !leg->setJointAnglesRad( q ) )
         return false;
     }
 
@@ -375,6 +367,18 @@ bool RobotDog::moveAllLegsToStand()
     HAL_Delay( step_ms );
   }
 
+#if 0
+  // The motors moved in parallel, so waiting for them one after another costs no more than the slowest one.
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    RobotDog_Leg* leg = legs[i];
+    if ( leg->isActive() && !leg->motors().waitForTargetAngles() )
+    {
+      DOG_LOG_ERR( "moveAllLegsToStand: leg %s did not reach the stand pose", LEG_NAMES[i] );
+      return false;
+    }
+  }
+#else
   // Simultaneous post-move arrival check (not 12 consecutive blocking waits).
   const float MAX_ANGLE_DIFF_DEG      = 1.5f;
   const float MAX_VELOCITY_ON_FINISH  = 5.0f;
@@ -390,8 +394,10 @@ bool RobotDog::moveAllLegsToStand()
       if ( !targets[i].enabled )
         continue;
 
+      RobotDog_Leg* leg = legs[i];
+
       phys::JointAngles actual;
-      if ( !legs[i]->motors().readJointAnglesRad( actual ) )
+      if ( !leg->motors().readJointAnglesRad( actual ) )
         return false;
 
       const phys::JointAngles& ref = targets[i].end;
@@ -404,7 +410,7 @@ bool RobotDog::moveAllLegsToStand()
         reached_all = false;
       }
 
-      Gim6010* motors3[3] = { &legs[i]->abduction(), &legs[i]->hip(), &legs[i]->knee() };
+      Gim6010* motors3[3] = { &leg->abduction(), &leg->hip(), &leg->knee() };
 
       for ( Gim6010* motor : motors3 )
       {
@@ -426,6 +432,7 @@ bool RobotDog::moveAllLegsToStand()
   }
 
   DOG_LOG_ERR( "Stand: one or more legs did not settle within %u ms", MAX_WAIT_TIME_MS );
+#endif
   return false;
 }
 #endif
@@ -460,17 +467,15 @@ void RobotDog::setGaitParams( GaitParams const& params )
   gait.setParamsSmooth( params, time );
 }
 
-void RobotDog::updateController( Real dt )
+bool RobotDog::updateController( Real dt )
 {
   if ( is_faulted )
-    return;
+    return false;
 
   if ( !std::isfinite( dt ) || dt <= 0.0f )
   {
     DOG_LOG_ERR( "RobotDog::updateController(): invalid dt %0.7f", dt );
-    disarmAllLegs();
-    is_faulted = true;
-    return;
+    return failInit( "-", "-" );
   }
 
   dt_sum_s += static_cast<double>(dt);
@@ -490,12 +495,8 @@ void RobotDog::updateController( Real dt )
     break;
   case RobotMovingMode::SIMPLE_JUMPING:
     if ( !simple_jump_controller.updateSimpleJump( time ) )
-    {
-      DOG_LOG_ERR( "RobotDog: jump controller failed -- disarming" );
-      disarmAllLegs();
-      is_faulted = true;
-      return;
-    }
+      return failInit( "initSimpleJump()  jump controller failed", "-" );
+
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
@@ -511,12 +512,7 @@ void RobotDog::updateController( Real dt )
     if ( !leg_rr.moveFootTo( p_rr ) ) commands_ok = false;
 
     if ( !commands_ok )
-    {
-      DOG_LOG_ERR( "RobotDog: gait command failed -- disarming" );
-      disarmAllLegs();
-      is_faulted = true;
-      return;
-    }
+      return failInit( "gait command failed", "-" );
     }
     break;
   }
@@ -529,10 +525,7 @@ void RobotDog::updateController( Real dt )
     || !leg_rl.motors().keepTargetsAlive()
     || !leg_rr.motors().keepTargetsAlive() )
   {
-    DOG_LOG_ERR( "RobotDog: keepalive failed - disarming" );
-    disarmAllLegs();
-    is_faulted = true;
-    return;
+    return failInit( "keepalive failed", "-" );
   }
 #endif
 
@@ -541,6 +534,8 @@ void RobotDog::updateController( Real dt )
   leg_fr.update( dt );
   leg_rl.update( dt );
   leg_rr.update( dt );
+
+  return true;
 }
 
 enum class JumpProfile

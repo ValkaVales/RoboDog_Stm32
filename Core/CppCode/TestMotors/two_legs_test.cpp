@@ -425,7 +425,7 @@ void TwoLegsTest::runTests( bool use_abduction )
       motor1.setAngleDeg( 0.0f );
       can_motors.delayWithCANlogs( 2500 );
 
-      for ( int k = -3; k < 5; ++k )
+      for ( int k = -4; k < 5; ++k )
       {
         Real pos = k * 15.0f;
 

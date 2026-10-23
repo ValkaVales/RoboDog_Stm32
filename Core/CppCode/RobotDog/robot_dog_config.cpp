@@ -41,10 +41,10 @@ Real ActuatorConfig::cornerSpeedDegS() const
 }
 
 
-LegJointConfigs::LegJointConfigs()
-  : abduction ( -105.0f, 105.0f )
-  , hip       (  -60.0f,  90.0f )
-  , knee      ( -135.0f, 135.0f )
+LegJointConfigs::LegJointConfigs( JointConfig const& abduction, JointConfig const& hip, JointConfig const& knee )
+  : abduction ( abduction )
+  , hip       ( hip )
+  , knee      ( knee )
 {
 }
 
@@ -96,8 +96,31 @@ LegActuatorConfigs::LegActuatorConfigs()
 }
 
 
+// Startup pose: the foot straight under the hip, at stand_foot_mm.z below the leg origin.
+// With equal links L = 151 mm and the 60 mm hip offset, the planar hip-to-foot distance is d = |z| - 60, the knee bend is 2*acos(d / 2L),
+// and BOTH the hip and the knee motor carry F * L * sin(bend / 2) - the knee motor sits in the hip and drives the absolute shin angle a2 = q1 + q2,
+// so with the foot under the hip the thigh and the shin lean by the same angle and each motor holds one lever arm.
+// At roughly 50 N per leg (22 kg robot):
+//
+//   z, mm    knee bend    q1 / q2, deg       torque per motor    to full extension
+//   -300       75 deg     +37.4 / -74.7      4.6 N*m             62 mm   (the jump's stand_pos)
+//   -320       61 deg     +30.6 / -61.2      3.8 N*m             42 mm
+//   -330       53 deg     +26.6 / -53.2      3.4 N*m             32 mm   <- default
+//   -340       44 deg     +22.0 / -44.0      2.8 N*m             22 mm
+//
+// The GIM6010-8 continuous rating is ~5 N*m, so -330 keeps the motors well inside it while the legs stay clearly bent:
+// there is room to straighten for a push and the IK stays away from the straight-leg singularity.
 RobotDogConfig::RobotDogConfig()
-  : front_knee ( KneeBend::BACKWARD )
+  // q0 > 0 swings the foot toward +y. The leg origins below put the right legs at +y, so +q0 is INWARD for a left leg
+  // and OUTWARD for a right one. Inward the body stops the leg at ~60 deg; 5 deg are kept as margin.
+  //                       min       max
+  : abduction_left  ( -105.0f,   60.0f )
+  , abduction_right (  -60.0f,  105.0f )
+  , hip_front       (  -60.0f,   90.0f )
+  , hip_rear        (  -90.0f,   60.0f )
+  , knee            ( -135.0f,  135.0f )
+
+  , front_knee ( KneeBend::BACKWARD )
   , rear_knee  ( KneeBend::BACKWARD )
 
   , foot_radius_mm ( 28.0f )
@@ -111,14 +134,16 @@ RobotDogConfig::RobotDogConfig()
   // leg_kinematics defaults already describe the current leg:
   // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 151 mm,
   // joint axis signs (+1, -1, -1), knee backward.
-  //
-  // front_joints = front: [-60, 90]. Rear mirror: [-90, 60].
-  rear_joints.hip = JointConfig( -90.0f, 60.0f );
 }
 
-RobotDogConfig RobotDogConfig::forRearLeg() const
+LegJointConfigs RobotDogConfig::legJoints( DogLegId leg ) const
 {
-  RobotDogConfig result = *this;
-  result.joints = rear_joints;
-  return result;
+  const bool front = (leg == DogLegId::FrontLeft) || (leg == DogLegId::FrontRight);
+  const bool left  = (leg == DogLegId::FrontLeft) || (leg == DogLegId::RearLeft);
+
+  return LegJointConfigs(
+      left  ? abduction_left : abduction_right
+    , front ? hip_front      : hip_rear
+    , knee
+  );
 }

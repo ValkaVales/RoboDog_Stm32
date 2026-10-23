@@ -371,7 +371,7 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
   // ------------------------------- 7. Second guard: the zero itself must not jump.
   const Real q2_mid_deg   = 0.5f * ( q2_min_deg + q2_max_deg );
   const Real addon_before = knee.angleAddonDeg();
-  const Real addon_after  = addon_before + q2_mid_deg;   // the knee is not inverted
+  const Real addon_after  = addon_before + q2_mid_deg;   // the addon is in joint degrees, so inversion does not enter (same as shiftZeroDeg)
 
   if ( params.max_zero_shift_deg > 0.0f && fabsf( q2_mid_deg ) > params.max_zero_shift_deg )
   {

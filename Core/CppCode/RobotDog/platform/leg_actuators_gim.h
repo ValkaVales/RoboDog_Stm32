@@ -52,7 +52,7 @@ private:
   ActuatorConfig cfg1; // hip
   ActuatorConfig cfg2; // knee
 
-  // Design joint limits (deg) -- the window used to unwrap the boot-time encoder reading.
+  // Design joint limits of THIS leg (deg, from RobotDogConfig::legJoints) -- the window used to unwrap the boot-time encoder reading.
   Real q0_min_deg, q0_max_deg;
   Real q1_min_deg, q1_max_deg;
   Real q2_min_deg, q2_max_deg;
@@ -64,7 +64,7 @@ private:
   phys::JointAngles last_commanded_q; // also serves as the "encoder" of a disabled leg
 
 public:
-  LegActuatorsGim( Setup const& setup, RobotDogConfig const& config );
+  LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints );
 
   bool isEnabled() const { return enabled; }
 
@@ -85,7 +85,8 @@ public:
   bool holdCurrentPosition();
   void disarm();
 
-  // Ramps from the CURRENT pose to target_q in joint space -- the transmission stays consistent all the way, so the knee cannot run into its stop en route.
+  // Ramps from the CURRENT pose to target_q in joint space - the transmission stays consistent all the way,
+  // so the knee cannot run into its stop en route.
   bool moveToJointAnglesSlowly( phys::JointAngles const& target_q, Real velocity_deg_s = 50.0f );
 
   // Current joint angles (model frame of LegKinematics).
