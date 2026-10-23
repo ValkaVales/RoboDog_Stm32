@@ -49,9 +49,10 @@ void dogDelayMs( unsigned ms );
 //   struct Setup;                                    // platform-specific wiring
 //   using Motor = ...;                               // MotorJointController / Gim6010
 //
-//   LegActuators*( Setup const& setup, RobotDogConfig const& config );
-//     - Setup carries only the WIRING (sim motor pointers / CAN ids, addons);
-//       joint limits and physical actuator parameters come from the config
+//   LegActuators*( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints );
+//     - Setup carries only the WIRING (sim motor pointers / CAN ids, addons, inversion);
+//       physical actuator parameters come from the config, joint limits from the leg's own
+//       LegJointConfigs (RobotDogConfig::legJoints), which is a temporary: copy it, do not keep a reference
 //
 //   bool isEnabled() const;                          // false for inactive/fake hardware legs
 //
