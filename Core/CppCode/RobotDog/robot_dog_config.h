@@ -89,8 +89,9 @@ struct RobotDogConfig
   // (preferred_knee here is a fallback; per-leg values below win)
   LegKinematicsConfig leg_kinematics;
 
-  // --- logical joints and physical actuators (same set on every leg) ---
-  LegJointConfigs    joints;
+  // --- per-front/rear logical joint limits; actuator models are shared ---
+  LegJointConfigs    joints;  // FRONT joint limits (TODO: rename to front_joints)
+  LegJointConfigs    rear_joints;   // REAR joint limits
   LegActuatorConfigs actuators;
 
   // --- which way the knees bend ---
@@ -102,6 +103,7 @@ struct RobotDogConfig
   // ONE value feeds both the drawn shape and the physics contact sphere, so they can no longer drift apart.
   // The IK foot target is the CENTER of this sphere, so this radius is also the offset between the commanded foot point and the ground.
   Real foot_radius_mm;
+  Vector3 startup_stand_foot_m; // neutral foot center in each leg's local frame (metres)
 
   // --- leg attachment points on the body, mm ---
   Vector3 leg_origin_fl_mm;
@@ -110,4 +112,7 @@ struct RobotDogConfig
   Vector3 leg_origin_rr_mm;
 
   RobotDogConfig();
+
+  // An independent config copy for constructing a rear leg. Both its IK and its physical actuator encoder unwrapping use the rear hip limits.
+  RobotDogConfig forRearLeg() const;
 };

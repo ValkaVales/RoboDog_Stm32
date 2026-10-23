@@ -2,6 +2,7 @@
 
 #include <zygo/math/vector/vec3.h>
 #include <array>
+#include "dog_consts.h"
 
 using namespace zygo;
 
@@ -75,12 +76,12 @@ class GaitGenerator
 private:
   GaitParams params;
 
-  std::array<Real, 4> phase_addon_on_switch;
+  std::array<Real, LEGS_COUNT> phase_addon_on_switch;
 
   GaitParams transition_from_params;
 
-  std::array<Vector3, 4> stance_hold_pos;
-  mutable std::array<bool, 4> stance_hold_active;
+  std::array<Vector3, LEGS_COUNT> stance_hold_pos;
+  mutable std::array<bool, LEGS_COUNT> stance_hold_active;
 
   double switch_start_time = 0.0;
   double switch_duration   = 0.35;

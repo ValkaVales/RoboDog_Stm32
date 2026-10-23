@@ -135,7 +135,8 @@ void App::makeRobotDog()
       robot_dog_config,
       //RobotMovingMode::PHASE_BASED_PARAMETRIC
       //RobotMovingMode::GOAL_POINTS
-      RobotMovingMode::SIMPLE_JUMPING
+      //RobotMovingMode::SIMPLE_JUMPING // only after verifying the stationary pose
+      RobotMovingMode::HOLD
       );
 
 #ifdef ONE_MOTOR_TEST
@@ -231,6 +232,7 @@ void App::run()
   char const *s = nullptr;
   switch ( robot->movingMode() )
   {
+  case RobotMovingMode::HOLD                  : s = "Hold"                  ; break;
   case RobotMovingMode::GOAL_POINTS           : s = "Goal Points"           ; break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC: s = "Phase-based Parametric"; break;
   case RobotMovingMode::SIMPLE_JUMPING        : s = "Jumping test"          ; break;

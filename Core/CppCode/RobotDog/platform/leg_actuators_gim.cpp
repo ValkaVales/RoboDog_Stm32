@@ -1,5 +1,6 @@
 #include "leg_actuators_gim.h"
 #include "../dog_platform.h"
+#include "../dog_consts.h"
 #include "main.h" // HAL_GetTick; TODO(check): adjust to your HAL include
 #include <cmath>
 
@@ -23,10 +24,10 @@ static MyCan& checkedCan( LegActuatorsGim::Setup const& setup )
 static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_id, u8 disabled_fallback )
 {
   if ( !setup.enabled )
-    return disabled_fallback;
+    return disabled_fallback; // valid fake ID: no CAN requests are made for a disabled leg.
 
-  MyAssert( configured_node_id >= 1 );
-  MyAssert( configured_node_id <= CAN_NODES_PER_BUS );
+  MyAssert( configured_node_id >= 0 );
+  MyAssert( configured_node_id < CAN_NODES_PER_BUS );
   return static_cast<u8>(configured_node_id);
 }
 
@@ -60,122 +61,125 @@ LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& conf
 }
 
 
-bool LegActuatorsGim::init()
+bool LegActuatorsGim::legacyInit() // legacy: single-leg initialization for manual calibration
 {
+  if ( !resetHipKnee() || !resetAbduction() )
+    return false;
+
   if ( !enabled )
-  {
-    DOG_LOG( "LegActuatorsGim::init()  leg disabled, skipping" );
     return true;
-  }
 
-  DOG_LOG( "LegActuatorsGim::init()" );
-
-  // Arming limits are slow and weak on purpose.
-  // Full limits go on only once we know the pose is right -- see moveToJointAnglesSlowly() / the caller.
-  const Real ARM_VELOCITY_DEG_S       = 40.0f;
-  const Real ABDUCTION_RUN_CURRENT_A  = 10.0f;
-  const Real ARM_CURRENT_A            = 10.0f;
-
-  // ---------------------------------------------------------------- abduction: LA8308 + ODESC
-  // Incremental encoder BEFORE the printed 9:1 gearbox, no index_offset reference to the output.
-  // ENCODER_INDEX_SEARCH must run BEFORE closed loop and needs up to one motor revolution (40 deg at the output) of free travel.
-  // calibration_lockin.current on the ODESC is set low enough that stalling against a stop cannot break the printed gears -- see the config notes.
-  if ( !motor0.reset() )
-  {
-    DOG_LOG_ERR( "abduction: reset failed" );
-    return false;
-  }
-
-  if ( !motor0.calibrateEncoderIndex() )
-  {
-    DOG_LOG_ERR( "abduction: ENCODER_INDEX_SEARCH did not complete" );
-    return false;
-  }
-
-  if ( motor0.checkHasFault() )
-  {
-    DOG_LOG_ERR( "abduction: axis_error 0x%lX after index search - most likely the joint was sitting against a stop and the lockin sweep could not turn it."
-                 " Move the leg to the middle of its travel and power-cycle.",
-                 motor0.getAxisError() );
-    return false;
-  }
-
-  // ---------------------------------------------------------------- hip & knee: GIM6010-8 DE
-  if ( !motor1.reset()
-    || !motor2.reset()
+  if ( !motor0.calibrateEncoderIndex()
+    || motor0.checkHasFault()
+    || !prepareForClosedLoop()
     )
   {
-    DOG_LOG_ERR( "hip/knee: reset failed" );
     disarm();
     return false;
   }
 
-  // Keep every axis IDLE while we read and unwrap its absolute position.
-  if ( !prepareMotor( motor0, ARM_VELOCITY_DEG_S, ABDUCTION_RUN_CURRENT_A )
-    || !prepareMotor( motor1, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
-    || !prepareMotor( motor2, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
-    )
-  {
-    DOG_LOG_ERR( "LegActuatorsGim::init(): failed to configure motors" );
-    disarm();
-    return false;
-  }
-
-  if ( !waitForFreshEncoders() )
-  {
-    disarm();
-    return false;
-  }
-
-  // 1. Unwrap ONLY the GIMs while all axes are still IDLE.
-  //    motor0 has no absolute reference at all: after index search its zero is defined modulo one motor revolution = 40 deg at the output,
-  //    while the joint range is 213 deg. Its zero comes from homeAbduction(), not from unwrapping.
-  if ( !motor1.alignZeroToJointRange( q1_min_deg, q1_max_deg ) )
-  {
-    disarm();
-    return false;
-  }
-
-  // 2. The knee window must be centered on the MEASURED hip angle: a2 = q1 + q2,
-  //    and the naive box [q1min+q2min .. q1max+q2max] is 420 deg -- wider than one output revolution, so it is not resolvable.
-  //    Relative to a1 it is just 270 deg.
-  const Real a1_deg = motor1.curPosDeg( true );   // hip already unwrapped -> trustworthy
-
-  if ( !motor2.alignZeroToJointRange( a1_deg + q2_min_deg, a1_deg + q2_max_deg ) )
-  {
-    disarm();
-    return false;
-  }
-
-  // 3. Queue the current position as the first controller target while IDLE.
-  if ( !holdCurrentPosition() )
-  {
-    DOG_LOG_ERR( "LegActuatorsGim::init(): could not queue current-position hold" );
-    disarm();
-    return false;
-  }
-
-  // 4. Only now energize the motors. No axis can jump toward a stale/default input_pos.
   if ( !motor0.setStateClosedLoop()
     || !motor1.setStateClosedLoop()
     || !motor2.setStateClosedLoop()
+    || !confirmHold()
     )
   {
-    DOG_LOG_ERR( "LegActuatorsGim::init(): failed to enter closed loop" );
     disarm();
     return false;
   }
 
-  // setStateClosedLoop() invalidates the local command cache, so re-send the same safe hold after the state transition.
-  if ( !holdCurrentPosition() )
-  {
-    DOG_LOG_ERR( "LegActuatorsGim::init(): could not confirm current-position hold" );
-    disarm();
-    return false;
-  }
-
-  DOG_LOG( "LegActuatorsGim::init() OK   q0 %0.2f   a1 %0.2f   a2 %0.2f deg", motor0.curPosDeg( true ), motor1.curPosDeg( true ), motor2.curPosDeg( true ) );
   return true;
+}
+
+bool LegActuatorsGim::resetHipKnee()
+{
+  if ( !enabled )
+    return true;
+
+  return motor1.reset() && motor2.reset();
+}
+
+bool LegActuatorsGim::resetAbduction()
+{
+  if ( !enabled )
+    return true;
+
+  return motor0.reset();
+}
+
+bool LegActuatorsGim::startAbductionIndexSearch()
+{
+  if ( !enabled )
+    return true;
+
+  return motor0.requestEncoderIndexSearch();
+}
+
+bool LegActuatorsGim::prepareForClosedLoop()
+{
+  if ( !enabled )
+    return true;
+
+  // The four abduction index searches MUST have finished before this phase.
+  // IMPORTANT: the motor-side index does NOT provide an absolute OUTPUT zero through the printed 9:1 reduction.
+  // Keep the mechanical output reference calibrated separately; do not confuse INDEX_SEARCH with output homing.
+  const Real ARM_VELOCITY_DEG_S = 40.0f;
+  const Real ARM_CURRENT_A      = 10.0f;
+
+  if ( motor0.checkHasFault() || motor1.checkHasFault() || motor2.checkHasFault() )
+    return false;
+
+  if ( !prepareMotor( motor0, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
+    || !prepareMotor( motor1, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
+    || !prepareMotor( motor2, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
+    )
+    return false;
+
+  if ( !waitForFreshEncoders() )
+    return false;
+
+  if ( !motor1.alignZeroToJointRange( q1_min_deg, q1_max_deg ) )
+    return false;
+
+  // a2 = q1 + q2: choose the knee unwrap window around actual q1, not around the union of both hip/knee limits (which could exceed 360 deg).
+  const Real a1_deg = motor1.curPosDeg( true );
+  if ( !motor2.alignZeroToJointRange( a1_deg + q2_min_deg, a1_deg + q2_max_deg ) )
+    return false;
+
+  return holdCurrentPosition(); // queue safe target while IDLE
+}
+
+bool LegActuatorsGim::requestClosedLoop()
+{
+  if ( !enabled )
+    return true;
+
+  bool ok = true;
+  if ( !motor0.requestStateClosedLoop() ) ok = false;
+  if ( !motor1.requestStateClosedLoop() ) ok = false;
+  if ( !motor2.requestStateClosedLoop() ) ok = false;
+  return ok;
+}
+
+bool LegActuatorsGim::confirmHold()
+{
+  if ( !enabled )
+    return true;
+
+  return holdCurrentPosition();
+}
+
+bool LegActuatorsGim::keepTargetsAlive()
+{
+  if ( !enabled )
+    return true;
+
+  // Targets are always set before CLOSED_LOOP, so cache should be non-empty.
+  bool ok = true;
+  if ( !motor0.refreshPositionTarget() ) ok = false;
+  if ( !motor1.refreshPositionTarget() ) ok = false;
+  if ( !motor2.refreshPositionTarget() ) ok = false;
+  return ok;
 }
 
 /*
@@ -240,16 +244,13 @@ bool LegActuatorsGim::init()
 // --------------------------------------------------------------------
 bool LegActuatorsGim::encoderIsFresh( u32 now, MotorState const& m )
 {
-  const u32 MAX_ENCODER_AGE_MS = 100;
-
   return m.encoder.last_t != 0
       && now - m.encoder.last_t <= MAX_ENCODER_AGE_MS
-      //&& m.heartbeat.last_t != 0
-      //&& now - m.heartbeat.last_t <= 300
-      //&& m.heartbeat.axis_error == 0
-      //&& std::isfinite( m.encoder.pos )
-      //&& std::isfinite( m.encoder.vel )
-      ;
+      && m.heartbeat.last_t != 0
+      && now - m.heartbeat.last_t <= MAX_HEARTBEAT_AGE_MS
+      && m.heartbeat.axis_error == 0
+      && std::isfinite( m.encoder.pos )
+      && std::isfinite( m.encoder.vel );
 };
 
 bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )

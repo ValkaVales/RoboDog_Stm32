@@ -3,6 +3,7 @@
 #include <array>
 #include <zygo/math/vector/vec3.h>
 #include "robot_dog_leg.h"
+#include "dog_consts.h"
 
 
 enum class SimpleJumpPhase : u8
@@ -71,8 +72,6 @@ struct SimpleJumpParams
 class SimpleJumpController
 {
 private:
-  static constexpr int LEGS_COUNT = 4;
-
   std::array<RobotDog_Leg*, LEGS_COUNT> legs;
 
   SimpleJumpParams simple_jump_params;

@@ -1,0 +1,12 @@
+#pragma once
+
+#include <zygo/core/types.h>
+
+using namespace zygo;
+
+
+constexpr int LEGS_COUNT = 4;
+
+constexpr u32 MAX_ENCODER_AGE_MS   = 100;
+constexpr u32 MAX_HEARTBEAT_AGE_MS = 350;
+

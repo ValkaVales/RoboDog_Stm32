@@ -1,6 +1,5 @@
 #include "../robot_dog_leg.h"
-//#include "main.h"                     // HAL_GetTick / HAL_Delay
-//#include <zygo/math/common/scalar.h>
+#include "../dog_consts.h"
 #include <MotorState/motor_state.h>
 #include <cmath>
 
@@ -56,8 +55,8 @@ bool RobotDog_Leg::jogFree( FreeJogParams const& params )
   DOG_LOG( "=============================================================" );
 
   // ------------------------------- 2. Watch and report.
-  const u32 TICK_MS          =  20;
-  const u32 MAX_ENCODER_AGE  = 100;
+  const u32 TICK_MS = 20;
+
   const Real STILL_TICK_DEG  = 0.2f;   // tick-to-tick motion below this counts as "not moving"
   const Real DIRTY_DEG       = 0.5f;   // below this the pose has not really changed since the report
 
@@ -83,9 +82,10 @@ bool RobotDog_Leg::jogFree( FreeJogParams const& params )
     takeAllMotorsSnapshot();
     const u32 now = HAL_GetTick();
 
-    if ( !encoderIsFreshFor( now, m0, MAX_ENCODER_AGE )
-      || !encoderIsFreshFor( now, m1, MAX_ENCODER_AGE )
-      || !encoderIsFreshFor( now, m2, MAX_ENCODER_AGE ) )
+    if ( !encoderIsFreshFor( now, m0, MAX_ENCODER_AGE_MS )
+      || !encoderIsFreshFor( now, m1, MAX_ENCODER_AGE_MS )
+      || !encoderIsFreshFor( now, m2, MAX_ENCODER_AGE_MS )
+      )
     {
       if ( now - last_stale_log > 1000 )   // do not flood the log
       {

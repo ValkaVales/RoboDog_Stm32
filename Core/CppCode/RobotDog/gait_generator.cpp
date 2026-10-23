@@ -283,7 +283,7 @@ void GaitGenerator::setParamsSmooth( GaitParams const& new_params, double global
   zero_cmd.vy       = REAL_ZERO;
   zero_cmd.yaw_rate = REAL_ZERO;
 
-  for ( int i = 0; i < 4; ++i )
+  for ( int i = 0; i < LEGS_COUNT; ++i )
   {
     DogLegId leg_id = static_cast<DogLegId>( i );
 
@@ -565,9 +565,9 @@ Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd 
     Real phase;
     Vector3 shift;
   };
-  Key keys[4];
+  Key keys[LEGS_COUNT];
 
-  for ( int i = 0; i < 4; ++i )
+  for ( int i = 0; i < LEGS_COUNT; ++i )
   {
     DogLegId leg = static_cast<DogLegId>( i );
 
@@ -609,9 +609,9 @@ Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd 
     );
   }
 
-  // Sorting 4 keys by phase (n=4, can be done naively).
-  for ( int a = 0; a < 4; ++a )
-    for ( int b = a + 1; b < 4; ++b )
+  // Sorting 4 keys by phase
+  for ( int a = 0; a < LEGS_COUNT; ++a )
+    for ( int b = a + 1; b < LEGS_COUNT; ++b )
       if ( keys[b].phase < keys[a].phase )
       {
         Key tmp = keys[a];
@@ -621,11 +621,11 @@ Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd 
 
   // Segment [keys[i0], keys[i0+1]] (in a circle) containing base_phase.
   int i0 = 3; // by default - a "wrapper" segment between the last and the first
-  for ( int i = 0; i < 4; ++i )
+  for ( int i = 0; i < LEGS_COUNT; ++i )
     if ( base_phase >= keys[i].phase )
       i0 = i;
 
-  int i1 = ( i0 + 1 ) % 4;
+  int i1 = ( i0 + 1 ) % LEGS_COUNT;
 
   Real seg = fractionalPart( keys[i1].phase - keys[i0].phase ); // segment length, > 0
   Real rel = fractionalPart( base_phase - keys[i0].phase );

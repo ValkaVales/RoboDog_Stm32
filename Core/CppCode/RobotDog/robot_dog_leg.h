@@ -113,7 +113,8 @@ public:
     , KneeBend knee_bend
     );
 
-  bool init();
+  bool legacyInit();
+  void initControllerData(); // prepares goal points without touching the physical motors
   bool setMaxLimits( float run_current_A );
 
   LegActuators      & motors()       { return actuators; }

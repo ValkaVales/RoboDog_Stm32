@@ -9,7 +9,7 @@
 using namespace zygo;
 
 
-// STM32 implementation of the leg actuator backend: three GIM6010 motors
+// STM32 implementation of a leg: one ODESC abduction + two GIM6010
 // on a CAN bus. Hides everything hardware-specific from the shared code:
 //   - encoder snapshot + freshness check;
 //   - actuator <-> logical joint conversion (the knee actuator is
@@ -68,7 +68,16 @@ public:
 
   bool isEnabled() const { return enabled; }
 
-  bool init();                          // reset -> limits -> encoder index -> position mode -> closed loop -> zero pose
+  // Staged 4-leg initialization; all methods are no-ops for disabled legs.
+  bool resetHipKnee();
+  bool resetAbduction();
+  bool startAbductionIndexSearch();
+  bool prepareForClosedLoop(); // position mode, limits, unwrap hip/knee, queue initial hold while IDLE
+  bool requestClosedLoop();    // send commands for all 3 motors without waiting
+  bool confirmHold();          // resend hold after CLOSED_LOOP has been confirmed globally
+  bool keepTargetsAlive();     // safe periodic keepalive, including stationary HOLD mode
+
+  bool legacyInit();           // legacy single-leg initializer, used by manual calibration
   void update( Real dt ) { (void)dt; }  // the real motors run by themselves
 
   //

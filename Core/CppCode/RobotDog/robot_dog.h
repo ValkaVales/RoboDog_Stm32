@@ -10,6 +10,7 @@ using namespace zygo;
 
 enum class RobotMovingMode
 {
+  HOLD, // stay in startup stand (commissioning-safe mode)
   GOAL_POINTS,
   PHASE_BASED_PARAMETRIC,
   SIMPLE_JUMPING,
@@ -79,6 +80,9 @@ public:
   void disarmAllLegs();
 
 private:
+#if defined(DOG_PLATFORM_STM32)
+  bool moveAllLegsToStand();
+#endif
   bool initSimpleJump();
 
   static double myGlobalTime(); // real global time in seconds

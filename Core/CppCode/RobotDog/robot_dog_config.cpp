@@ -101,6 +101,7 @@ RobotDogConfig::RobotDogConfig()
   , rear_knee  ( KneeBend::BACKWARD )
 
   , foot_radius_mm ( 28.0f )
+  , startup_stand_foot_m ( 0.0f, 0.0f, -0.30f )
 
   , leg_origin_fl_mm (  250.0f, -170.0f, 400.0f )
   , leg_origin_fr_mm (  250.0f,  170.0f, 400.0f )
@@ -110,4 +111,14 @@ RobotDogConfig::RobotDogConfig()
   // leg_kinematics defaults already describe the current leg:
   // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 151 mm,
   // joint axis signs (+1, -1, -1), knee backward.
+  //
+  // front_joints = front: [-60, 90]. Rear mirror: [-90, 60].
+  rear_joints.hip = JointConfig( -90.0f, 60.0f );
+}
+
+RobotDogConfig RobotDogConfig::forRearLeg() const
+{
+  RobotDogConfig result = *this;
+  result.joints = rear_joints;
+  return result;
 }

@@ -57,20 +57,25 @@ RobotDog_Leg::RobotDog_Leg( LegActuators::Setup const& actuators_setup, RobotDog
 {
 }
 
-bool RobotDog_Leg::init()
+bool RobotDog_Leg::legacyInit()
 {
-  DOG_LOG( "RobotDog_Leg::init()" );
+  DOG_LOG( "RobotDog_Leg::legacyInit()" );
 
-  if ( !actuators.init() )
+  if ( !actuators.legacyInit() )
   {
     DOG_LOG_ERR( "RobotDog_Leg::init(): actuators NOT armed! The leg stays disarmed" );
     return false;
   }
 
-  initGoalPoints();
+  initControllerData();
   return true;
 }
 
+void RobotDog_Leg::initControllerData()
+{
+  if ( goal_points.empty() )
+    initGoalPoints();
+}
 
 bool RobotDog_Leg::readFootPosition( Vector3& out_local_pos_m )
 {
