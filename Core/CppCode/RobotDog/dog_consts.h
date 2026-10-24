@@ -27,3 +27,6 @@ enum class RobotMovingMode
   SIMPLE_JUMPING,
 };
 
+
+char const* modeName( RobotMovingMode mode );
+

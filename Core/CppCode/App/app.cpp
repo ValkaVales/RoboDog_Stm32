@@ -46,6 +46,8 @@ App::App(
   , can_motors_forward  ( *hfdcan_motors_forward , 0 )
   , can_motors_backward ( *hfdcan_motors_backward, 1 )
 
+  , desired_mode ( RobotMovingMode::HOLD )
+
 #ifdef ONE_MOTOR_TEST
   , one_motor_test ( nullptr )
 #endif
@@ -160,12 +162,14 @@ void App::makeRobotDog()
 #endif
 }
 
+#ifdef USE_SCREEN_BUFFERING
 #define FLUSH_FULL_SCREEN_BUFFER \
   do \
   { \
     gr.flushBufferUsingDMA(); \
     gr.waitForPreviousDMA(); \
   } while ( !gr.isEntireScreen_transmittedToDMA() );
+#endif
 
 #define USE_MY_TIM3
 
@@ -222,6 +226,12 @@ void App::run()
 
   ui.redrawAllDirect( true );
   ui.redraw( true );
+  ui.redrawCurrentMode( robot->movingMode() );
+  ui.redrawDesiredMode( desired_mode );
+
+#ifdef USE_SCREEN_BUFFERING
+  FLUSH_FULL_SCREEN_BUFFER
+#endif
 
   if ( !can_motors_forward.start_acceptAll() )
   {
@@ -267,6 +277,7 @@ void App::run()
   two_legs_test->runTests( true );
 #endif
 
+
   if ( !robot->init() )
   {
     DOG_LOG_ERR( "App: robot NOT initialized - entering FAULT loop" );
@@ -291,6 +302,7 @@ void App::run()
     }
   }
 
+
   // Main cycle
 
 #ifdef USE_MY_TIM3
@@ -312,7 +324,7 @@ void App::run()
   while ( true )
   {
     ++k;
-    if ( (k % 1000) == 0 )
+    if ( (k % 10) == 0 )
       phys_ui.update(); // TODO: to interrupts
 
 #ifdef USE_MY_TIM3
@@ -380,14 +392,32 @@ void App::updateUi()
 void App::onLeft_ButtonPressed()
 {
   logg( "onLeft_ButtonPressed()" );
+  int k = (int)desired_mode - 1;
+
+  if ( k < 0 )
+    desired_mode = RobotMovingMode::SIMPLE_JUMPING;
+  else
+    desired_mode = (RobotMovingMode)k;
+
+  ui.redrawDesiredMode( desired_mode );
 }
 
 void App::onRight_ButtonPressed()
 {
   logg( "onRight_ButtonPressed()" );
+  int k = (int)desired_mode + 1;
+
+  if ( k > (int)RobotMovingMode::SIMPLE_JUMPING )
+    desired_mode = RobotMovingMode::HOLD;
+  else
+    desired_mode = (RobotMovingMode)k;
+
+  ui.redrawDesiredMode( desired_mode );
 }
 
 void App::onOk_ButtonPressed()
 {
   logg( "onOk_ButtonPressed()" );
+  robot->setMovingMode( desired_mode );
+  ui.redrawCurrentMode( robot->movingMode() );
 }

@@ -50,6 +50,7 @@ public:
   bool init();
 
   RobotMovingMode movingMode() const { return moving_mode; }
+  void setMovingMode( RobotMovingMode mode );
   RobotDogConfig const& cfg() const { return config; }
 
   GaitGenerator      & gaitGenerator()       { return gait; }

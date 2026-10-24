@@ -26,8 +26,5 @@ public:
 
   void redrawCurrentMode( RobotMovingMode current_mode );
   void redrawDesiredMode( RobotMovingMode desired_mode );
-
-private:
-  static char const* modeName( RobotMovingMode mode );
 };
 

@@ -1,5 +1,6 @@
 #include "physical_ui.h"
 #include "Config/pin_config.h"
+#include "zygo/debug/useful_macros.h"
 
 
 PhysicalUi::PhysicalUi( PhysUiCallback & callback )
@@ -17,6 +18,8 @@ PhysicalUi::~PhysicalUi()
 
 void PhysicalUi::update()
 {
+  //logg( "PhysicalUi::update()  %s", B2STR(but_right.read()) );
+
   if ( but_left.read() )
     callback.onLeft_ButtonPressed();
 

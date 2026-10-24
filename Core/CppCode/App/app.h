@@ -32,6 +32,8 @@ private:
 
   RobotDogConfig robot_dog_config;
 
+  RobotMovingMode desired_mode;
+
 #ifdef ONE_MOTOR_TEST
   OneMotorTest* one_motor_test;
 #endif

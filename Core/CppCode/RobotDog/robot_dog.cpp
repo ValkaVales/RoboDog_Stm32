@@ -35,6 +35,12 @@ RobotDog::~RobotDog()
 }
 
 
+void RobotDog::setMovingMode( RobotMovingMode mode )
+{
+  logg( "RobotDog::setMovingMode( %d : %s )", mode, modeName( mode ) );
+  moving_mode = mode;
+}
+
 bool RobotDog::fail( char const* what, char const* leg_name )
 {
   DOG_LOG_ERR( "RobotDog: %s FAILED (leg %s) - disarming everything", what, leg_name );
