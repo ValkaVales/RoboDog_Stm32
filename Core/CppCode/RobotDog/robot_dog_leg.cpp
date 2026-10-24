@@ -65,19 +65,21 @@ RobotDog_Leg::RobotDog_Leg(
 {
 }
 
+#if defined(DOG_PLATFORM_STM32) // calls LegActuatorsGim::legacyInit(), which the sim backend does not have
 bool RobotDog_Leg::legacyInit()
 {
   DOG_LOG( "RobotDog_Leg::legacyInit()" );
 
   if ( !actuators.legacyInit() )
   {
-    DOG_LOG_ERR( "RobotDog_Leg::init(): actuators NOT armed! The leg stays disarmed" );
+    DOG_LOG_ERR( "RobotDog_Leg::legacyInit(): actuators NOT armed! The leg stays disarmed" );
     return false;
   }
 
   initControllerData();
   return true;
 }
+#endif
 
 void RobotDog_Leg::initControllerData()
 {

@@ -88,8 +88,8 @@ private:
   bool moveAllLegsToStand();
 #endif
 
-  // Logs which phase failed on which leg (leg_index -1 = not leg-specific), disarms everything, latches the fault.
-  bool failInit( char const* phase, char const* leg_name );
+  // Logs what failed and on which leg ("-" = not leg-specific), disarms everything, latches the fault. Start-up and run time alike.
+  bool fail( char const* what, char const* leg_name );
 
   bool initSimpleJump();
 

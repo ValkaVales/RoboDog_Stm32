@@ -147,6 +147,12 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, doub
     return false;
   }
 
+  if ( !checkPhaseTargetsReachable( params ) )
+  {
+    simple_jump_phase = SimpleJumpPhase::FAILED;
+    return false;
+  }
+
   simple_jump_params = params;
 
   DOG_LOG(
@@ -167,6 +173,42 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, doub
   // command from updateSimpleJump(), which is important on stm32: directly
   // after init() the first fresh encoder snapshot may not have arrived yet.
   startPrepare( now_ms );
+  return true;
+}
+
+// Refuses a jump whose phase targets some active leg cannot reach on its own knee branch inside its joint limits -
+// BEFORE anything moves, instead of failing (and disarming) in the middle of a crouch.
+// With the foot under the hip every phase target lies on one vertical line, along which the joint angles change monotonically,
+// so the phase endpoints cover the whole trajectory between them.
+bool SimpleJumpController::checkPhaseTargetsReachable( SimpleJumpParams const& params ) const
+{
+  SimpleJumpPhaseParams const* const phases[] =
+  {
+    &params.crouch, &params.push, &params.tuck, &params.before_land, &params.land, &params.recover
+  };
+
+  const phys::JointAngles seed = phys::JointAngles::fromDeg( 0.0, 0.0, 0.0 ); // the knee branch is fixed by the kinematics config anyway
+
+  for ( RobotDog_Leg const* leg : legs )
+  {
+    if ( !leg->isActive() )
+      continue;
+
+    for ( SimpleJumpPhaseParams const* phase : phases )
+    {
+      Vector3 target = params.stand_pos;
+      target.z += phase->dz_m;
+
+      phys::JointAngles q;
+      if ( !leg->kinematics().inverse( target, seed, q ) )
+      {
+        DOG_LOG_ERR( "startSimpleJump()  leg %s: phase %d target (%0.1f, %0.1f, %0.1f) mm is out of reach on its knee branch within the joint limits",
+                     leg->name(), static_cast<int>( phase->phase_type ), target.x * 1000.0f, target.y * 1000.0f, target.z * 1000.0f );
+        return false;
+      }
+    }
+  }
+
   return true;
 }
 

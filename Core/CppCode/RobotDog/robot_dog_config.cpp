@@ -96,23 +96,24 @@ LegActuatorConfigs::LegActuatorConfigs()
 }
 
 
-// Startup pose: the foot straight under the hip, at stand_foot_mm.z below the leg origin.
+// Startup pose: the foot straight under the hip, at startup_stand_foot_m.z below the leg origin.
 // With equal links L = 151 mm and the 60 mm hip offset, the planar hip-to-foot distance is d = |z| - 60, the knee bend is 2*acos(d / 2L),
 // and BOTH the hip and the knee motor carry F * L * sin(bend / 2) - the knee motor sits in the hip and drives the absolute shin angle a2 = q1 + q2,
 // so with the foot under the hip the thigh and the shin lean by the same angle and each motor holds one lever arm.
-// At roughly 50 N per leg (22 kg robot):
+// At roughly 50 N per leg (22 kg robot), knees bent backward (q1 < 0: thigh leans back, q2 > 0):
 //
 //   z, mm    knee bend    q1 / q2, deg       torque per motor    to full extension
-//   -300       75 deg     +37.4 / -74.7      4.6 N*m             62 mm   (the jump's stand_pos)
-//   -320       61 deg     +30.6 / -61.2      3.8 N*m             42 mm
-//   -330       53 deg     +26.6 / -53.2      3.4 N*m             32 mm   <- default
-//   -340       44 deg     +22.0 / -44.0      2.8 N*m             22 mm
+//   -300       75 deg     -37.4 / +74.7      4.6 N*m             62 mm   <- current: the same point as the jump's stand_pos
+//   -320       61 deg     -30.6 / +61.2      3.8 N*m             42 mm
+//   -330       53 deg     -26.6 / +53.2      3.4 N*m             32 mm
+//   -340       44 deg     -22.0 / +44.0      2.8 N*m             22 mm
 //
-// The GIM6010-8 continuous rating is ~5 N*m, so -330 keeps the motors well inside it while the legs stay clearly bent:
-// there is room to straighten for a push and the IK stays away from the straight-leg singularity.
+// The GIM6010-8 continuous rating is ~5 N*m: -300 is fine for tests on the stand, but a long HOLD on the floor sits close to it;
+// -330 keeps the motors well inside it while the legs stay clearly bent.
 RobotDogConfig::RobotDogConfig()
-  // q0 > 0 swings the foot toward +y. The leg origins below put the right legs at +y, so +q0 is INWARD for a left leg
-  // and OUTWARD for a right one. Inward the body stops the leg at ~60 deg; 5 deg are kept as margin.
+  // q0 > 0 swings the foot toward +y = to the right (see LegAxisSigns), so +q0 is INWARD for a left leg and OUTWARD for a right one.
+  // Inward the body stops the leg at about 60 deg - the soft limit currently sits right at that stop.
+  // Hip: q1 > 0 is forward. A front thigh can lean back only 60 deg, a rear one only 60 deg forward.
   //                       min       max
   : abduction_left  ( -105.0f,   60.0f )
   , abduction_right (  -60.0f,  105.0f )
@@ -133,7 +134,7 @@ RobotDogConfig::RobotDogConfig()
 {
   // leg_kinematics defaults already describe the current leg:
   // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 151 mm,
-  // joint axis signs (+1, -1, -1), knee backward.
+  // joint axis signs (+1, +1, +1), knee backward.
 }
 
 LegJointConfigs RobotDogConfig::legJoints( DogLegId leg ) const

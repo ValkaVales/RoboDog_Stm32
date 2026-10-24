@@ -116,7 +116,9 @@ public:
     , KneeBend knee_bend
     );
 
-  bool legacyInit();
+#if defined(DOG_PLATFORM_STM32)
+  bool legacyInit();          // brings up THIS leg alone (no staged start) - for the manual calibrations in RobotDog::init()
+#endif
   void initControllerData(); // prepares goal points without touching the physical motors
   bool setMaxLimits( float run_current_A );
 

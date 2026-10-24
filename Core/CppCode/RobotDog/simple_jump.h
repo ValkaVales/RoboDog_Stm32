@@ -148,6 +148,8 @@ private:
     Vector3 const& next_target
   );
 
+  bool checkPhaseTargetsReachable( SimpleJumpParams const& params ) const;
+
   bool fail( char const* reason );
 
   static Real simpleJumpSmoothStep ( Real t );

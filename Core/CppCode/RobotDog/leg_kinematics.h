@@ -15,24 +15,22 @@ enum class KneeBend
 };
 
 
-// The leg uses two angle conventions:
+// The leg uses ONE angle convention everywhere - IK/FK, motor backends, joint limits, addons, logs:
 //
-//   MODEL frame — the frame of the analytical IK/FK math:
+//   q0 > 0 swings the foot toward +Y (to the right),
 //     q1 > 0 swings the foot toward +X (forward),
-//     q2 is the knee bend relative to the thigh,
-//     q0 rotates the leg plane around the X axis.
+//   q2 is the knee bend relative to the thigh; the knee actuator angle a2 = q1 + q2 > 0 also means "forward".
 //
-//   MOTOR frame — what HingeJoint / MotorJointController actually see.
-//     The hip and knee hinges rotate around the +Y axis, where a positive
-//     angle swings the foot toward -X (right-hand rule), so these two
-//     motors are inverted relative to the model.
+// The real robot is set up this way (LegActuatorsGim::Setup::motorN_inverted + addons: "plus is right or forward").
+// A platform whose hinges turn the other way flips them in ITS OWN backend (like motorN_inverted on stm32), not here.
 //
 //   joint_angle = sign * model_angle    (each sign is +1 or -1)
 //
-// These signs used to be hard-coded minuses inside inverse().
-// NOTE: flipping a sign does NOT change which way the knee bends
-// (that is KneeBend / the IK branch choice) — it mirrors the whole leg
-// front<->back relative to the physical joints, which breaks the gait.
+// The signs are kept as a hook, but they are all +1: the model frame IS the joint frame.
+// They used to be (+1, -1, -1) to match the PC hinges built around +Y, which mirrored the real robot front<->back:
+// a knee the model bent BACKWARD pointed forward on the hardware.
+// NOTE: flipping a sign does NOT change which way the knee bends (that is KneeBend / the IK branch choice) -
+// it mirrors the whole leg front<->back relative to the physical joints.
 struct LegAxisSigns
 {
   Real q0;
@@ -41,8 +39,8 @@ struct LegAxisSigns
 
   LegAxisSigns()
     : q0 ( +1.0f )
-    , q1 ( -1.0f )
-    , q2 ( -1.0f )
+    , q1 ( +1.0f )
+    , q2 ( +1.0f )
   {
   }
 };
@@ -58,10 +56,18 @@ struct LegKinematicsConfig
 
   KneeBend preferred_knee;
 
-  // The non-preferred branch is selected only if it saves at least this much total actuator travel
+  // false (default): inverse() uses ONLY the preferred_knee branch. A target that this branch cannot reach inside the joint limits
+  // is reported as unreachable instead of being solved on the other branch.
+  // Switching branches in the middle of a motion swings the knee through the straight-leg pose to the other side -
+  // on the real robot that is a violent jerk at best. Example: a jump crouch that needs 61 deg of hip against a 60 deg limit.
+  // true: the old behaviour, governed by the two thresholds below.
+  bool allow_knee_branch_switch;
+
+  // Only with allow_knee_branch_switch: the non-preferred branch is selected only if it saves at least this much total actuator travel
   Real branch_move_advantage_deg;
 
-  // For an unreachable point, the non-preferred branch can win if, after clamping to limits, it brings the foot at least this much closer
+  // Only with allow_knee_branch_switch: for an unreachable point, the non-preferred branch can win if, after clamping to limits,
+  // it brings the foot at least this much closer
   Real branch_position_advantage_mm;
 
   // Position differences below this are considered numerical noise

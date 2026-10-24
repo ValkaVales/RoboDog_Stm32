@@ -56,7 +56,10 @@ void dogDelayMs( unsigned ms );
 //
 //   bool isEnabled() const;                          // false for inactive/fake hardware legs
 //
-//   void init();                                     // bring motors to a working state; no-op in sim
+//   Start-up differs per platform - see RobotDog::init():
+//     stm32: staged across all legs - resetHipKnee / resetAbduction / startAbductionIndexSearch /
+//            prepareForClosedLoop / requestClosedLoop / confirmHold, and keepTargetsAlive() every tick;
+//     sim:   moveToJointAnglesSlowly() per leg.
 //   void update( Real dt );                          // per-tick motor simulation; no-op on hw
 //
 //   bool readJointAnglesRad( phys::JointAngles& q ); // false if encoder data is stale (never in sim)

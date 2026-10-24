@@ -133,10 +133,10 @@ void App::makeRobotDog()
   robot = new RobotDog(
       setup,
       robot_dog_config,
-      //RobotMovingMode::PHASE_BASED_PARAMETRIC
+      RobotMovingMode::PHASE_BASED_PARAMETRIC
       //RobotMovingMode::GOAL_POINTS
       //RobotMovingMode::SIMPLE_JUMPING // only after verifying the stationary pose
-      RobotMovingMode::HOLD
+      //RobotMovingMode::HOLD
       );
 
 #ifdef ONE_MOTOR_TEST
@@ -308,6 +308,7 @@ void App::run()
     u32 last_log_t = 0;
     while ( true )
     {
+      logg( "-------------" );
       can_motors_forward .checkCanHealth( 200 );
       can_motors_backward.checkCanHealth( 200 );
 
@@ -318,7 +319,7 @@ void App::run()
         DOG_LOG_ERR( "FAULT: robot disarmed. Fix the cause and power-cycle." );
       }
 
-      HAL_Delay( 10 );
+      HAL_Delay( 4000 );
       //HAL_IWDG_Refresh( &hiwdg );  // if the watchdog is on
     }
   }
