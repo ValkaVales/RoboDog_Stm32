@@ -3,12 +3,14 @@
 #include "Display/MyGraphics/my_graphics.h"
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
+#include "UI/ui_controller.h"
+#include "PhysicalUI/physical_ui.h"
 #include "TestMotors/three_motors_test.h"
 #include "TestMotors/one_motor_test.h"
 #include "TestMotors/two_legs_test.h"
 
 
-class App
+class App : public PhysUiCallback
 {
 private:
   u32 prev_t;
@@ -16,6 +18,11 @@ private:
   SpiPorts spi_ports_lcd;
   LcdAndTouch lcd;
   MyGraphics gr;
+
+  UiController ui;
+  PhysicalUi phys_ui;
+
+  bool should_be_redrawn;
 
   SpiPorts spi_ports_mt6701;
   Mt6701 mt6701;
@@ -48,6 +55,14 @@ public:
 
   void run();
 
+  // PhysUiCallback
+  virtual void onLeft_ButtonPressed ();
+  virtual void onRight_ButtonPressed();
+  virtual void onOk_ButtonPressed   ();
+
 private:
   void makeRobotDog();
+
+  //void redraw();
+  //void updateUi();
 };

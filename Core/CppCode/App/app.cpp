@@ -32,6 +32,10 @@ App::App(
       )
   , gr( lcd )
 
+  , ui ( gr, false )
+  , phys_ui ( *this )
+  , should_be_redrawn ( false )
+
   , spi_ports_mt6701 (
       NULL, 0,
       NULL, 0,
@@ -212,49 +216,12 @@ void App::run()
 {
   logg( "App::run()" );
 
-  //u32 was_t = curMicrosecond();
 #ifdef USE_GRAPHICS_TESTS
   gr.runAllSpeedTests();
 #endif
 
-#ifdef USE_SCREEN_BUFFERING
-  gr.fillScreen( COLOR_BLUE, true );
-  TextAttr attr;
-  attr.bk_color = COLOR_BLUE;
-  attr.color = COLOR_WHITE;
-  attr.origin_x = 10;
-  attr.origin_y = 10;
-  attr.font = &font_16x26;
-
-  gr.drawString( attr, "ZygoBot 0.0.1", true, 1 );
-
-  attr.origin_y = 50;
-  char const *s = nullptr;
-  switch ( robot->movingMode() )
-  {
-  case RobotMovingMode::HOLD                  : s = "Hold"                  ; break;
-  case RobotMovingMode::GOAL_POINTS           : s = "Goal Points"           ; break;
-  case RobotMovingMode::PHASE_BASED_PARAMETRIC: s = "Phase-based Parametric"; break;
-  case RobotMovingMode::SIMPLE_JUMPING        : s = "Jumping test"          ; break;
-  default:
-    logErr( "Unknown moving mode %d", robot->movingMode() );
-    break;
-  }
-  gr.drawString( attr, s, true, 1 );
-  FLUSH_FULL_SCREEN_BUFFER
-  //gr.flushBufferUsingDMA();
-#else
-  u32 t01 = HAL_GetTick();
-  gr.fillScreen( COLOR_RED, false );
-  u32 t02 = HAL_GetTick();
-  u32 dt0 = t02 - t01;
-  logg( "fillScreeen without buffering:             dt %lu ms", dt0 );
-  HAL_Delay( 1000 );
-
-  gr.fillScreen( COLOR_BLUE, false );
-#endif
-
-  //while ( true ) {}
+  ui.redrawAllDirect( true );
+  ui.redraw( true );
 
   if ( !can_motors_forward.start_acceptAll() )
   {
@@ -341,8 +308,13 @@ void App::run()
 
   u32 last_bus_log_ms = 0;
 
+  u32 k = 0;
   while ( true )
   {
+    ++k;
+    if ( (k % 1000) == 0 )
+      phys_ui.update(); // TODO: to interrupts
+
 #ifdef USE_MY_TIM3
     u32 current_time_us;
     u32 elapsed_us;
@@ -389,39 +361,33 @@ void App::run()
 
     robot->updateController( dt );
 
-
-    //!!gr.fillScreen( COLOR_BLUE, true );
-/*
-    float angle = mt6701.readAngle() * PI / 180.0f;
-
-    u16 x1 = x0 + arrow_len * sin( angle );
-    u16 y1 = y0 + arrow_len * cos( angle );
-
-    //gr.fillRect( x0, y0, x1, y1, COLOR_GREEN, true );
-    gr.drawLine( x0, y0, x1, y1, COLOR_YELLOW, true );
-
-    TextAttr attr;
-    attr.bk_color = COLOR_BLUE;
-    attr.color = COLOR_WHITE;
-    attr.origin_x = 10;
-    attr.origin_y = 10;
-    attr.font = &font_16x26;
-
-    snprintf( buf, 200, "Angle %5.2f", angle );
-    gr.drawString( attr, buf, true, 1 );
-*/
-#ifdef USE_SCREEN_BUFFERING
-    //!!gr.waitForPreviousDMA();
-    //!!gr.flushBufferUsingDMA();
-#endif
-
-    //gr.flushEntireScreenUsingDMA();
-
-    //u32 cur_t = curMicrosecond();
-    //u32 dti = cur_t - was_t;
-
-    //was_t = cur_t;
-    //float dt = dti / 1000000.0f;
+    //
+    //updateUi();
   }
 }
 
+/*
+void App::updateUi()
+{
+  if ( should_be_redrawn )
+  {
+    should_be_redrawn = false;
+    redraw();
+  }
+}
+*/
+
+void App::onLeft_ButtonPressed()
+{
+  logg( "onLeft_ButtonPressed()" );
+}
+
+void App::onRight_ButtonPressed()
+{
+  logg( "onRight_ButtonPressed()" );
+}
+
+void App::onOk_ButtonPressed()
+{
+  logg( "onOk_ButtonPressed()" );
+}

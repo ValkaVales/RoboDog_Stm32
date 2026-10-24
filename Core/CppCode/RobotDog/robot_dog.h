@@ -9,15 +9,6 @@
 using namespace zygo;
 
 
-enum class RobotMovingMode
-{
-  HOLD, // stay in startup stand (commissioning-safe mode)
-  GOAL_POINTS,
-  PHASE_BASED_PARAMETRIC,
-  SIMPLE_JUMPING,
-};
-
-
 // Per-leg actuator wiring. LegActuators::Setup is platform-specific:
 // ready-made sim motor controllers on PC, CAN bus / node ids / angle addons on stm32.
 struct RobotDogSetup

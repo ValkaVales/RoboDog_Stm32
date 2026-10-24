@@ -57,6 +57,12 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(Mt6701_CS_GPIO_Port, Mt6701_CS_Pin, GPIO_PIN_SET);
 
+  /*Configure GPIO pins : ButtonLeft_Pin ButtonRight_Pin ButtonOk_Pin */
+  GPIO_InitStruct.Pin = ButtonLeft_Pin|ButtonRight_Pin|ButtonOk_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+
   /*Configure GPIO pin : Button01_Pin */
   GPIO_InitStruct.Pin = Button01_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;

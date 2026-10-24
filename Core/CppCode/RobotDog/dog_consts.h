@@ -19,3 +19,11 @@ enum class DogLegId
   RearRight   = 3
 };
 
+enum class RobotMovingMode
+{
+  HOLD, // stay in startup stand (commissioning-safe mode)
+  GOAL_POINTS,
+  PHASE_BASED_PARAMETRIC,
+  SIMPLE_JUMPING,
+};
+
