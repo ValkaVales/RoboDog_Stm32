@@ -6,10 +6,10 @@ char const* modeName( RobotMovingMode mode )
 {
   switch ( mode )
   {
-  case RobotMovingMode::HOLD                  : return "Hold"                  ;
-  case RobotMovingMode::GOAL_POINTS           : return "Goal Points"           ;
-  case RobotMovingMode::PHASE_BASED_PARAMETRIC: return "Phase-based Parametric";
-  case RobotMovingMode::SIMPLE_JUMPING        : return "Jumping test"          ;
+  case RobotMovingMode::HOLD                  : return "Hold";
+  case RobotMovingMode::GOAL_POINTS           : return "Goal Points";
+  case RobotMovingMode::PHASE_BASED_PARAMETRIC: return "Phase-based Gait";
+  case RobotMovingMode::SIMPLE_JUMPING        : return "Jumping test";
   default:
     logErr( "Unknown moving mode %d", mode );
     break;

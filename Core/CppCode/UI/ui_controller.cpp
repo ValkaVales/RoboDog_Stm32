@@ -8,9 +8,15 @@ UiController::UiController( MyGraphics & gr, bool show )
   : gr          ( gr )
   , background  ( gr, BK_COLOR, show )
 
-  , txt_title       ( gr, 0,   0, 320, 30, TITLE_COLOR       , BK_COLOR, BK_COLOR, "Zygo Bot 0.0.1" , MyFont::FONT_16_26, 0, GrFlags::GRF_BUFFERED, show )
-  , txt_current_mode( gr, 0,  50, 320, 30, CURRENT_MODE_COLOR, BK_COLOR, BK_COLOR, "current mode"   , MyFont::FONT_16_26, 0, GrFlags::GRF_BUFFERED, show )
-  , txt_desired_mode( gr, 0, 100, 320, 30, DESIRED_MODE_COLOR, BK_COLOR, BK_COLOR, "desired mode"   , MyFont::FONT_11_18, 0, GrFlags::GRF_BUFFERED, show )
+#ifdef USE_SCREEN_BUFFERING
+  , txt_title       ( gr, 0,   0, 320, 30, TITLE_COLOR       , BK_COLOR, BK_COLOR, "Zygo Bot 0.0.1" , MyFont::FONT_16_26,  0, GrFlags::GRF_BUFFERED, show )
+  , txt_current_mode( gr, 0,  50, 320, 30, CURRENT_MODE_COLOR, BK_COLOR, BK_COLOR, "current mode"   , MyFont::FONT_16_26, 32, GrFlags::GRF_BUFFERED, show )
+  , txt_desired_mode( gr, 0, 100, 320, 30, DESIRED_MODE_COLOR, BK_COLOR, BK_COLOR, "desired mode"   , MyFont::FONT_11_18, 32, GrFlags::GRF_BUFFERED, show )
+#else
+  , txt_title       ( gr, 0,   0, 320, 30, TITLE_COLOR       , BK_COLOR, BK_COLOR, "Zygo Bot 0.0.1" , MyFont::FONT_16_26,  0, GrFlags::GRF_DIRECT, show )
+  , txt_current_mode( gr, 0,  50, 320, 30, CURRENT_MODE_COLOR, BK_COLOR, BK_COLOR, "current mode"   , MyFont::FONT_16_26, 32, GrFlags::GRF_DIRECT, show )
+  , txt_desired_mode( gr, 0, 100, 320, 30, DESIRED_MODE_COLOR, BK_COLOR, BK_COLOR, "desired mode"   , MyFont::FONT_11_18, 32, GrFlags::GRF_DIRECT, show )
+#endif
 {
   if ( show )
     redraw( true );

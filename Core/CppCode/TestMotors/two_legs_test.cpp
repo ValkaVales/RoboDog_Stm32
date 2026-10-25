@@ -76,8 +76,8 @@ void TwoLegsTest::runTests0_zeroPosition( bool use_abduction )
     motor0.setLimitsDegSimple( 30.0f, 15.0f );
     motor1.setLimitsDegSimple( 30.0f, 15.0f );
 
-    motor0.calibrateEncoderIndex( false );
-    motor1.calibrateEncoderIndex( false );
+    motor0.requestEncoderIndexSearch();
+    motor1.requestEncoderIndexSearch();
 
     motor0.waitForIdle();
     motor1.waitForIdle();
@@ -174,8 +174,8 @@ void TwoLegsTest::runTests( bool use_abduction )
     motor0.setLimitsDegSimple( 120.0f, 15.0f );
     motor1.setLimitsDegSimple( 120.0f, 15.0f );
 
-    motor0.calibrateEncoderIndex( false );
-    motor1.calibrateEncoderIndex( false );
+    motor0.requestEncoderIndexSearch();
+    motor1.requestEncoderIndexSearch();
 
     motor0.waitForIdle();
     motor1.waitForIdle();
@@ -502,8 +502,8 @@ void TwoLegsTest::runTests2( bool use_abduction )
     motor0.setLimitsDegSimple( 320.0f, 10.0f );
     motor1.setLimitsDegSimple( 320.0f, 10.0f );
 
-    motor0.calibrateEncoderIndex( false );
-    motor1.calibrateEncoderIndex( false );
+    motor0.requestEncoderIndexSearch();
+    motor1.requestEncoderIndexSearch();
 
     motor0.waitForIdle();
     motor1.waitForIdle();
