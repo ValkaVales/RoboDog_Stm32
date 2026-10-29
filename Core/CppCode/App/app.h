@@ -5,6 +5,7 @@
 #include "RobotDog/robot_dog.h"
 #include "UI/ui_controller.h"
 #include "PhysicalUI/physical_ui.h"
+#include "DbgScreenLogger/dbg_screen_logger.h"
 #include "TestMotors/three_motors_test.h"
 #include "TestMotors/one_motor_test.h"
 #include "TestMotors/two_legs_test.h"
@@ -21,6 +22,7 @@ private:
 
   UiController ui;
   PhysicalUi phys_ui;
+  DbgScreenLogger dbg_screen_logger;
 
   bool should_be_redrawn;
 

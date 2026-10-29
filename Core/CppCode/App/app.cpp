@@ -34,6 +34,7 @@ App::App(
 
   , ui ( gr, false )
   , phys_ui ( *this )
+  , dbg_screen_logger( gr )
   , should_be_redrawn ( false )
 
   , spi_ports_mt6701 (
@@ -62,6 +63,7 @@ App::App(
 
   , robot ( nullptr )
 {
+  g_dbg_screen_logger = &dbg_screen_logger;
   makeRobotDog();
 }
 
@@ -92,7 +94,7 @@ void App::makeRobotDog()
   setup.leg_fl.motor0_node_id = 0;
   setup.leg_fl.motor1_node_id = 2;
   setup.leg_fl.motor2_node_id = 3;
-  setup.leg_fl.motor0_angle_addon_deg =   3.0f;
+  setup.leg_fl.motor0_angle_addon_deg =  12.0f;
   setup.leg_fl.motor1_angle_addon_deg =  34.0f;
   setup.leg_fl.motor2_angle_addon_deg =  14.0f;
   setup.leg_fl.motor0_inverted = false;
@@ -104,7 +106,7 @@ void App::makeRobotDog()
   setup.leg_fr.motor0_node_id = 1;
   setup.leg_fr.motor1_node_id = 4;
   setup.leg_fr.motor2_node_id = 5;
-  setup.leg_fr.motor0_angle_addon_deg = -22.0f;
+  setup.leg_fr.motor0_angle_addon_deg = -12.0f;
   setup.leg_fr.motor1_angle_addon_deg = -14.0f;
   setup.leg_fr.motor2_angle_addon_deg =   4.0f;
   setup.leg_fr.motor0_inverted = false;
@@ -116,7 +118,7 @@ void App::makeRobotDog()
   setup.leg_rl.motor0_node_id = 1;
   setup.leg_rl.motor1_node_id = 2;
   setup.leg_rl.motor2_node_id = 3;
-  setup.leg_rl.motor0_angle_addon_deg =   3.0f;
+  setup.leg_rl.motor0_angle_addon_deg =  18.0f;
   setup.leg_rl.motor1_angle_addon_deg = -20.0f;
   setup.leg_rl.motor2_angle_addon_deg =   6.0f;
   setup.leg_rl.motor0_inverted = true;
@@ -128,7 +130,7 @@ void App::makeRobotDog()
   setup.leg_rr.motor0_node_id = 0;
   setup.leg_rr.motor1_node_id = 4;
   setup.leg_rr.motor2_node_id = 5;
-  setup.leg_rr.motor0_angle_addon_deg =   5.0f;
+  setup.leg_rr.motor0_angle_addon_deg =  14.0f;
   setup.leg_rr.motor1_angle_addon_deg =  15.0f;
   setup.leg_rr.motor2_angle_addon_deg =  14.0f;
   setup.leg_rr.motor0_inverted = true;
@@ -224,7 +226,54 @@ void App::run()
   gr.runAllSpeedTests();
 #endif
 
-  ui.redrawAllDirect( true );
+/*
+#ifdef USE_SCREEN_BUFFERING
+  gr.fillScreen( COLOR_BLUE, true );
+  FLUSH_FULL_SCREEN_BUFFER
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_RED, true );
+  FLUSH_FULL_SCREEN_BUFFER
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_GREEN, true );
+  FLUSH_FULL_SCREEN_BUFFER
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_BLACK, true );
+  FLUSH_FULL_SCREEN_BUFFER
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_BLUE, true );
+
+  TextAttr attr;
+  attr.bk_color = COLOR_BLUE;
+  attr.color = COLOR_WHITE;
+  attr.origin_x = 10;
+  attr.origin_y = 10;
+  attr.font = &font_16x26;
+
+  gr.drawString( attr, "ZygoBot 0.0.1", true, 1 );
+
+  attr.origin_y = 50;
+  gr.drawString( attr, modeName( robot->movingMode() ), true, 1 );
+  FLUSH_FULL_SCREEN_BUFFER
+  //gr.flushBufferUsingDMA();
+#else
+  u32 t01 = HAL_GetTick();
+  gr.fillScreen( COLOR_RED, false );
+  u32 t02 = HAL_GetTick();
+  u32 dt0 = t02 - t01;
+  logg( "fillScreeen without buffering:             dt %lu ms", dt0 );
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_BLUE, false );
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_GREEN, false );
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_BLACK, false );
+  HAL_Delay( 1000 );
+  gr.fillScreen( COLOR_BLUE, false );
+#endif
+*/
+  //while ( true ) {}
+
+  //ui.redrawAllDirect( true );
   ui.redraw( true );
   ui.redrawCurrentMode( robot->movingMode() );
   ui.redrawDesiredMode( desired_mode );
@@ -232,6 +281,8 @@ void App::run()
 #ifdef USE_SCREEN_BUFFERING
   FLUSH_FULL_SCREEN_BUFFER
 #endif
+
+  //while ( true ) {}
 
   if ( !can_motors_forward.start_acceptAll() )
   {
@@ -277,10 +328,13 @@ void App::run()
   two_legs_test->runTests( true );
 #endif
 
+  //robot->disarmAllLegs();
+  //while ( true ) {}
 
   if ( !robot->init() )
   {
     DOG_LOG_ERR( "App: robot NOT initialized - entering FAULT loop" );
+    g_dbg_screen_logger->log( "robot->init() FAILED" );
     robot->disarmAllLegs();
 
     u32 last_log_t = 0;
@@ -302,6 +356,8 @@ void App::run()
     }
   }
 
+  //robot->disarmAllLegs();
+  //while ( true ) {}
 
   // Main cycle
 
@@ -400,6 +456,12 @@ void App::onLeft_ButtonPressed()
     desired_mode = (RobotMovingMode)k;
 
   ui.redrawDesiredMode( desired_mode );
+
+#ifdef USE_SCREEN_BUFFERING
+  FLUSH_FULL_SCREEN_BUFFER
+  //gr.waitForPreviousDMA();
+  //gr.flushBufferUsingDMA();
+#endif
 }
 
 void App::onRight_ButtonPressed()
@@ -413,6 +475,12 @@ void App::onRight_ButtonPressed()
     desired_mode = (RobotMovingMode)k;
 
   ui.redrawDesiredMode( desired_mode );
+
+#ifdef USE_SCREEN_BUFFERING
+  FLUSH_FULL_SCREEN_BUFFER
+  //gr.waitForPreviousDMA();
+  //gr.flushBufferUsingDMA();
+#endif
 }
 
 void App::onOk_ButtonPressed()
@@ -420,4 +488,10 @@ void App::onOk_ButtonPressed()
   logg( "onOk_ButtonPressed()" );
   robot->setMovingMode( desired_mode );
   ui.redrawCurrentMode( robot->movingMode() );
+
+#ifdef USE_SCREEN_BUFFERING
+  FLUSH_FULL_SCREEN_BUFFER
+  //gr.waitForPreviousDMA();
+  //gr.flushBufferUsingDMA();
+#endif
 }
