@@ -120,7 +120,9 @@ public:
   bool legacyInit();          // brings up THIS leg alone (no staged start) - for the manual calibrations in RobotDog::init()
 #endif
   void initControllerData(); // prepares goal points without touching the physical motors
-  bool setMaxLimits( float run_current_A );
+#if defined(DOG_PLATFORM_PC)
+  bool setMaxLimits( float run_current_A ); // stm32: LegActuatorsGim::applyRunLimits() - per-drive limits from torque
+#endif
 
   char const* name() const { return leg_name; }
 
@@ -130,6 +132,10 @@ public:
   LegActuators::Motor& abduction () { return actuators.abduction(); }
   LegActuators::Motor& hip       () { return actuators.hip(); }
   LegActuators::Motor& knee      () { return actuators.knee(); }
+
+  LegActuators::Motor const& abduction () const { return actuators.abduction(); }
+  LegActuators::Motor const& hip       () const { return actuators.hip(); }
+  LegActuators::Motor const& knee      () const { return actuators.knee(); }
 
   Vector3 const& legOriginBodyMm() const { return leg_origin_body_mm; }
 

@@ -224,19 +224,6 @@ static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, cha
 }
 
 
-bool RobotDog_Leg::setMaxLimits( float run_current_A )
-{
-  Gim6010& abduction = actuators.abduction();
-  Gim6010& hip       = actuators.hip();
-  Gim6010& knee      = actuators.knee();
-
-  bool ok = true;
-  if ( !abduction.setLimitsDegSimple( actuators.abductionConfig().max_velocity_deg_s, run_current_A ) ) ok = false;
-  if ( !hip      .setLimitsDegSimple( actuators.hipConfig      ().max_velocity_deg_s, run_current_A ) ) ok = false;
-  if ( !knee     .setLimitsDegSimple( actuators.kneeConfig     ().max_velocity_deg_s, run_current_A ) ) ok = false;
-  return ok;
-}
-
 bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
 {
   DOG_LOG( "RobotDog_Leg::calibrateShinZero()  expected span %0.2f +-%0.2f deg", params.expected_span_deg, params.span_tolerance_deg );

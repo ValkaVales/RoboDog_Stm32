@@ -31,13 +31,16 @@ static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_i
   return static_cast<u8>(configured_node_id);
 }
 
-// Configures a motor while it is still IDLE. Enabling is deliberately done
-// only after a valid current-position target has been queued.
-static bool prepareMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
-{
-  return motor.setLimitsDegSimple( velocity_deg_s, current_A )
-      && motor.setModePosition();
-}
+// Arming: the stand-up ramp itself moves at ARM_TRAJ_VELOCITY_DEG_S, so the drive's velocity limit is only a safety ceiling.
+// It must not sit close to the ramp speed: in position mode an ODrive clamps the velocity its position loop asks for to vel_limit,
+// and with it the proportional torque. At 60 deg/s (the old 1.5 x 40) that cap was ~1.5 N*m at the joint with the default gains -
+// on the floor the legs would stand up on the integrator alone.
+static const Real ARM_TRAJ_VELOCITY_DEG_S   =  40.0f;
+static const Real ARM_SAFETY_VELOCITY_DEG_S = 300.0f;
+
+// A Kt outside this range is a missing or mistyped Setup value, not a real drive.
+static const Real MIN_PLAUSIBLE_KT_NM_PER_A = 0.2f;
+static const Real MAX_PLAUSIBLE_KT_NM_PER_A = 3.0f;
 
 
 LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints )
@@ -46,6 +49,10 @@ LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& conf
   , cfg0 ( config.actuators.abduction )
   , cfg1 ( config.actuators.hip )
   , cfg2 ( config.actuators.knee )
+
+  , kt0 ( setup.motor0_kt_nm_per_a )
+  , kt1 ( setup.motor1_kt_nm_per_a )
+  , kt2 ( setup.motor2_kt_nm_per_a )
 
   , q0_min_deg ( joints.abduction.min_angle_deg ),   q0_max_deg ( joints.abduction.max_angle_deg )
   , q1_min_deg ( joints.hip      .min_angle_deg ),   q1_max_deg ( joints.hip      .max_angle_deg )
@@ -123,15 +130,14 @@ bool LegActuatorsGim::prepareForClosedLoop()
   // The four abduction index searches MUST have finished before this phase.
   // IMPORTANT: the motor-side index does NOT provide an absolute OUTPUT zero through the printed 9:1 reduction.
   // Keep the mechanical output reference calibrated separately; do not confuse INDEX_SEARCH with output homing.
-  const Real ARM_VELOCITY_DEG_S = 40.0f;
-  const Real ARM_CURRENT_A      = 10.0f;
-
   if ( motor0.checkHasFault() || motor1.checkHasFault() || motor2.checkHasFault() )
     return false;
 
-  if ( !prepareMotor( motor0, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
-    || !prepareMotor( motor1, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
-    || !prepareMotor( motor2, ARM_VELOCITY_DEG_S, ARM_CURRENT_A )
+  // Configured while still IDLE. Enabling is deliberately done only after a valid current-position target has been queued.
+  if ( !applyArmingLimits()
+    || !motor0.setModePosition()
+    || !motor1.setModePosition()
+    || !motor2.setModePosition()
     )
     return false;
 
@@ -167,6 +173,56 @@ bool LegActuatorsGim::confirmHold()
     return true;
 
   return holdCurrentPosition();
+}
+
+bool LegActuatorsGim::applyArmingLimits()
+{
+  return applyLimits( true );
+}
+
+bool LegActuatorsGim::applyRunLimits()
+{
+  return applyLimits( false );
+}
+
+bool LegActuatorsGim::applyLimits( bool arming )
+{
+  if ( !enabled )
+    return true;
+
+  Gim6010*              const motors[3] = { &motor0, &motor1, &motor2 };
+  ActuatorConfig const* const cfgs  [3] = { &cfg0,   &cfg1,   &cfg2   };
+  Real                  const kts   [3] = { kt0,     kt1,     kt2     };
+  char const*           const names [3] = { "abduction", "hip", "knee" };
+
+  // All three Kt are checked before ANY drive gets new limits: no half-configured leg.
+  Real current_A[3];
+
+  for ( int i = 0; i < 3; ++i )
+  {
+    if ( !std::isfinite( kts[i] ) || kts[i] < MIN_PLAUSIBLE_KT_NM_PER_A || kts[i] > MAX_PLAUSIBLE_KT_NM_PER_A )
+    {
+      DOG_LOG_ERR( "LegActuatorsGim: %s Kt %0.3f N*m/A is not set or implausible - set Setup::motorN_kt_nm_per_a", names[i], kts[i] );
+      return false;
+    }
+
+    current_A[i] = cfgs[i]->max_torque_nm / kts[i];
+  }
+
+  for ( int i = 0; i < 3; ++i )
+  {
+    const bool ok = arming
+      ? motors[i]->setLimitsDeg      ( ARM_TRAJ_VELOCITY_DEG_S, ARM_SAFETY_VELOCITY_DEG_S, current_A[i] )
+      : motors[i]->setLimitsDegSimple( cfgs[i]->max_velocity_deg_s,                        current_A[i] );
+
+    if ( !ok )
+      return false;
+  }
+
+  DOG_LOG( "LegActuatorsGim: %s limits  abduction %0.1f A (%0.1f N*m)  hip %0.1f A (%0.1f N*m)  knee %0.1f A (%0.1f N*m)",
+           arming ? "arming" : "run",
+           current_A[0], cfgs[0]->max_torque_nm, current_A[1], cfgs[1]->max_torque_nm, current_A[2], cfgs[2]->max_torque_nm );
+  return true;
 }
 
 bool LegActuatorsGim::keepTargetsAlive()

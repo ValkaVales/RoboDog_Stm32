@@ -37,6 +37,17 @@ public:
     bool motor1_inverted = false;
     bool motor2_inverted = false;
 
+    // Joint torque per ampere of Iq for each drive: N*m at the OUTPUT (after the gearbox) per ampere.
+    // The torque limits from RobotDogConfig (ActuatorConfig::max_torque_nm) become current limits through THESE numbers:
+    //   GIM6010-8 standard          ~0.61   measured: 2 kg at 16 cm needs 5.15 A
+    //   GIM6010-8 high-torque       ~1.25   same lever, 2.51 A
+    //   LA8308 KV90 + printed 9:1   ~0.83   8.27/90 * 9 without gear losses - errs toward a LOWER current
+    // No usable default on purpose: with a wrong Kt a torque limit becomes a very different current limit,
+    // so a leg whose Kt is left at 0 refuses to arm.
+    Real motor0_kt_nm_per_a = 0.0f; // abduction
+    Real motor1_kt_nm_per_a = 0.0f; // hip
+    Real motor2_kt_nm_per_a = 0.0f; // knee
+
     // false = the leg exists in code but has no hardware yet:
     // commands are swallowed, readJointAnglesRad() returns the last commanded pose.
     bool enabled = true;
@@ -51,6 +62,9 @@ private:
   ActuatorConfig cfg0; // abduction
   ActuatorConfig cfg1; // hip
   ActuatorConfig cfg2; // knee
+
+  // Output torque per ampere of each drive (Setup::motorN_kt_nm_per_a).
+  Real kt0, kt1, kt2;
 
   // Design joint limits of THIS leg (deg, from RobotDogConfig::legJoints) -- the window used to unwrap the boot-time encoder reading.
   Real q0_min_deg, q0_max_deg;
@@ -77,6 +91,11 @@ public:
   bool confirmHold();          // resend hold after CLOSED_LOOP has been confirmed globally
   bool keepTargetsAlive();     // safe periodic keepalive, including stationary HOLD mode
 
+  // Velocity and current limits of all three drives. The current limit is each actuator's max_torque_nm from the config
+  // divided by THAT drive's Kt, so a standard and a high-torque GIM get the same torque ceiling.
+  bool applyArmingLimits();    // arming and the stand-up ramp: slow trajectory, full torque
+  bool applyRunLimits();       // normal operation: ActuatorConfig::max_velocity_deg_s, full torque
+
   bool legacyInit();           // legacy single-leg initializer, used by manual calibration
   void update( Real dt ) { (void)dt; }  // the real motors run by themselves
 
@@ -102,12 +121,17 @@ public:
   Motor& hip       () { return motor1; }
   Motor& knee      () { return motor2; }
 
+  Motor const& abduction () const { return motor0; }
+  Motor const& hip       () const { return motor1; }
+  Motor const& knee      () const { return motor2; }
+
   ActuatorConfig const& abductionConfig () const { return cfg0; }
   ActuatorConfig const& hipConfig       () const { return cfg1; }
   ActuatorConfig const& kneeConfig      () const { return cfg2; }
 
 private:
   bool homeAbduction();
+  bool applyLimits( bool arming );
 
   static bool encoderIsFresh( u32 now, MotorState const& m );
 };

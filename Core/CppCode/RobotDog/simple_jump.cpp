@@ -1,4 +1,5 @@
 #include "simple_jump.h"
+#include <stdio.h>
 #include "dog_platform.h"
 #include <zygo/math/common/scalar.h>
 
@@ -48,56 +49,6 @@ SimpleJumpController::SimpleJumpController(
 {
 }
 
-int SimpleJumpController::activeLegsCount() const
-{
-  int count = 0;
-
-  for ( RobotDog_Leg const* leg : legs )
-    if ( leg->isActive() )
-      ++count;
-
-  return count;
-}
-
-bool SimpleJumpController::moveAllActiveLegsTo( Vector3 const& target )
-{
-  std::array<phys::JointAngles, LEGS_COUNT> joint_targets;
-  std::array<bool, LEGS_COUNT> active = {};
-
-  bool has_active_legs = false;
-
-  // First calculate every target. If one active leg has stale feedback or
-  // no IK solution, do not send a new command to only part of the robot.
-  for ( int i = 0; i < LEGS_COUNT; ++i )
-  {
-    RobotDog_Leg* leg = legs[i];
-    if ( !leg->isActive() )
-      continue;
-
-    active[i] = true;
-    has_active_legs = true;
-
-    if ( !leg->calcJointAnglesForFootTarget( target, joint_targets[i] ) )
-      return false;
-  }
-
-  if ( !has_active_legs )
-    return false;
-
-  // Only after all calculations succeeded do we commit the commands.
-  for ( int i = 0; i < LEGS_COUNT; ++i )
-    if ( active[i] )
-    {
-      if ( !legs[i]->setJointAnglesRad( joint_targets[i] ) )
-      {
-      	DOG_LOG_ERR( "setJointAnglesRad() for leg %d FAILED", i );
-        return false;
-      }
-    }
-
-  return true;
-}
-
 bool SimpleJumpController::allActiveLegsReached( Vector3 const& target, Real& max_distance_m, int& feedback_errors )
 {
   bool has_active_legs = false;
@@ -140,7 +91,7 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, doub
     return false;
   }
 
-  if ( activeLegsCount() == 0 )
+  if ( activeLegsCount( legs ) == 0 )
   {
     DOG_LOG_ERR( "startSimpleJump()  there are no active legs" );
     simple_jump_phase = SimpleJumpPhase::FAILED;
@@ -157,7 +108,7 @@ bool SimpleJumpController::startSimpleJump( SimpleJumpParams const& params, doub
 
   DOG_LOG(
     "startSimpleJump()  active legs %d, stand_pos (%0.1f, %0.1f, %0.1f) mm",
-    activeLegsCount(),
+    activeLegsCount( legs ),
     params.stand_pos.x * 1000.0f,
     params.stand_pos.y * 1000.0f,
     params.stand_pos.z * 1000.0f
@@ -187,26 +138,16 @@ bool SimpleJumpController::checkPhaseTargetsReachable( SimpleJumpParams const& p
     &params.crouch, &params.push, &params.tuck, &params.before_land, &params.land, &params.recover
   };
 
-  const phys::JointAngles seed = phys::JointAngles::fromDeg( 0.0, 0.0, 0.0 ); // the knee branch is fixed by the kinematics config anyway
-
-  for ( RobotDog_Leg const* leg : legs )
+  for ( SimpleJumpPhaseParams const* phase : phases )
   {
-    if ( !leg->isActive() )
-      continue;
+    Vector3 target = params.stand_pos;
+    target.z += phase->dz_m;
 
-    for ( SimpleJumpPhaseParams const* phase : phases )
-    {
-      Vector3 target = params.stand_pos;
-      target.z += phase->dz_m;
+    char what[48];
+    snprintf( what, sizeof(what), "startSimpleJump() phase %d", static_cast<int>( phase->phase_type ) );
 
-      phys::JointAngles q;
-      if ( !leg->kinematics().inverse( target, seed, q ) )
-      {
-        DOG_LOG_ERR( "startSimpleJump()  leg %s: phase %d target (%0.1f, %0.1f, %0.1f) mm is out of reach on its knee branch within the joint limits",
-                     leg->name(), static_cast<int>( phase->phase_type ), target.x * 1000.0f, target.y * 1000.0f, target.z * 1000.0f );
+    if ( !allActiveLegsCanReach( legs, target, what ) )
         return false;
-      }
-    }
   }
 
   return true;
@@ -303,7 +244,7 @@ bool SimpleJumpController::updatePrepare(
 {
   if ( simple_jump_stage == SimpleJumpStage::MOVING )
   {
-    if ( moveAllActiveLegsTo( simple_jump_params.stand_pos ) )
+    if ( moveAllActiveLegsTo( legs, simple_jump_params.stand_pos ) )
     {
       startWaitingForLegs( now_ms );
       return true;
@@ -364,7 +305,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
     trajectory_t
   );
 
-  if ( !moveAllActiveLegsTo( simple_jump_current_pos ) )
+  if ( !moveAllActiveLegsTo( legs, simple_jump_current_pos ) )
     return fail( "could not command every active leg" );
 
   if ( ge( t, REAL_ONE ) )
@@ -373,7 +314,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
     // legs to catch up; dynamic phases such as PUSH continue immediately.
     simple_jump_current_pos = simple_jump_segment_target;
 
-    if ( !moveAllActiveLegsTo( simple_jump_segment_target ) )
+    if ( !moveAllActiveLegsTo( legs, simple_jump_segment_target ) )
       return fail( "could not command the exact phase endpoint" );
 
     if ( cur_phase.wait_legs_after_phase )

@@ -25,6 +25,7 @@ enum class RobotMovingMode
   GOAL_POINTS,
   PHASE_BASED_PARAMETRIC,
   SIMPLE_JUMPING,
+  SLOW_SQUAT, // slow squats on all legs: a load test of the joints on the real robot
 };
 
 

@@ -95,8 +95,8 @@ void App::makeRobotDog()
   setup.leg_fl.motor1_node_id = 2;
   setup.leg_fl.motor2_node_id = 3;
   setup.leg_fl.motor0_angle_addon_deg =  12.0f;
-  setup.leg_fl.motor1_angle_addon_deg =  34.0f;
-  setup.leg_fl.motor2_angle_addon_deg =  14.0f;
+  setup.leg_fl.motor1_angle_addon_deg =  35.0f;
+  setup.leg_fl.motor2_angle_addon_deg =  10.0f;
   setup.leg_fl.motor0_inverted = false;
   setup.leg_fl.motor1_inverted = true;
   setup.leg_fl.motor2_inverted = false;
@@ -107,8 +107,8 @@ void App::makeRobotDog()
   setup.leg_fr.motor1_node_id = 4;
   setup.leg_fr.motor2_node_id = 5;
   setup.leg_fr.motor0_angle_addon_deg = -12.0f;
-  setup.leg_fr.motor1_angle_addon_deg = -14.0f;
-  setup.leg_fr.motor2_angle_addon_deg =   4.0f;
+  setup.leg_fr.motor1_angle_addon_deg = -11.0f;
+  setup.leg_fr.motor2_angle_addon_deg =   1.0f;
   setup.leg_fr.motor0_inverted = false;
   setup.leg_fr.motor1_inverted = true;
   setup.leg_fr.motor2_inverted = false;
@@ -119,8 +119,8 @@ void App::makeRobotDog()
   setup.leg_rl.motor1_node_id = 2;
   setup.leg_rl.motor2_node_id = 3;
   setup.leg_rl.motor0_angle_addon_deg =  18.0f;
-  setup.leg_rl.motor1_angle_addon_deg = -20.0f;
-  setup.leg_rl.motor2_angle_addon_deg =   6.0f;
+  setup.leg_rl.motor1_angle_addon_deg = -22.0f;
+  setup.leg_rl.motor2_angle_addon_deg = -26.0f;
   setup.leg_rl.motor0_inverted = true;
   setup.leg_rl.motor1_inverted = false;
   setup.leg_rl.motor2_inverted = true;
@@ -131,8 +131,8 @@ void App::makeRobotDog()
   setup.leg_rr.motor1_node_id = 4;
   setup.leg_rr.motor2_node_id = 5;
   setup.leg_rr.motor0_angle_addon_deg =  14.0f;
-  setup.leg_rr.motor1_angle_addon_deg =  15.0f;
-  setup.leg_rr.motor2_angle_addon_deg =  14.0f;
+  setup.leg_rr.motor1_angle_addon_deg =  13.0f;
+  setup.leg_rr.motor2_angle_addon_deg =  -2.0f;
   setup.leg_rr.motor0_inverted = true;
   setup.leg_rr.motor1_inverted = false;
   setup.leg_rr.motor2_inverted = true;
@@ -141,10 +141,10 @@ void App::makeRobotDog()
   robot = new RobotDog(
       setup,
       robot_dog_config,
-      RobotMovingMode::PHASE_BASED_PARAMETRIC
+      //RobotMovingMode::PHASE_BASED_PARAMETRIC
       //RobotMovingMode::GOAL_POINTS
       //RobotMovingMode::SIMPLE_JUMPING // only after verifying the stationary pose
-      //RobotMovingMode::HOLD
+      RobotMovingMode::HOLD
       );
 
 #ifdef ONE_MOTOR_TEST
@@ -324,8 +324,8 @@ void App::run()
 #endif
 
 #ifdef TWO_LEGS_TEST
-  //two_legs_test->runTests0_zeroPosition( true );
-  two_legs_test->runTests( true );
+  two_legs_test->runTests0_zeroPosition( true );
+  //two_legs_test->runTests( true );
 #endif
 
   //robot->disarmAllLegs();
@@ -376,6 +376,9 @@ void App::run()
 
   u32 last_bus_log_ms = 0;
 
+  u32 last_iq_request_ms = 0;
+  u32 last_iq_log_ms = 0;
+
   u32 k = 0;
   while ( true )
   {
@@ -420,7 +423,7 @@ void App::run()
 #endif
 
     const u32 now_ms = HAL_GetTick();
-    if ( now_ms - last_bus_log_ms >= 1000 )
+    if ( now_ms - last_bus_log_ms >= 3000 )
     {
       last_bus_log_ms = now_ms;
       logBusErrors( can_motors_forward );
@@ -428,6 +431,86 @@ void App::run()
     }
 
     robot->updateController( dt );
+
+    // Request FL currents every 100...200 ms.
+    if ( now_ms - last_iq_request_ms >= 100 )
+    {
+      last_iq_request_ms = now_ms;
+
+      RobotDog_Leg& leg1 = robot->legFL();
+      RobotDog_Leg& leg2 = robot->legFR();
+      RobotDog_Leg& leg3 = robot->legRL();
+      RobotDog_Leg& leg4 = robot->legRR();
+
+      leg1.hip ().requestIq();
+      leg1.knee().requestIq();
+
+      leg2.hip ().requestIq();
+      leg2.knee().requestIq();
+
+      leg3.hip ().requestIq();
+      leg3.knee().requestIq();
+
+      leg4.hip ().requestIq();
+      leg4.knee().requestIq();
+    }
+
+    // Output the results once per second
+    if ( now_ms - last_iq_log_ms >= 1000 )
+    {
+      last_iq_log_ms = now_ms;
+
+      takeAllMotorsSnapshot();
+
+      RobotDog_Leg const& leg1 = robot->legFL();
+      RobotDog_Leg const& leg2 = robot->legFR();
+      RobotDog_Leg const& leg3 = robot->legRL();
+      RobotDog_Leg const& leg4 = robot->legRR();
+
+      const auto& hip1  = motors_snapshot[leg1.hip ().motorId()];
+      const auto& knee1 = motors_snapshot[leg1.knee().motorId()];
+
+      const auto& hip2  = motors_snapshot[leg2.hip ().motorId()];
+      const auto& knee2 = motors_snapshot[leg2.knee().motorId()];
+
+      const auto& hip3  = motors_snapshot[leg3.hip ().motorId()];
+      const auto& knee3 = motors_snapshot[leg3.knee().motorId()];
+
+      const auto& hip4  = motors_snapshot[leg4.hip ().motorId()];
+      const auto& knee4 = motors_snapshot[leg4.knee().motorId()];
+
+      logg( "-------------" );
+      const float target_knee3 = leg3.knee().targetAngleDeg();
+      const float actual_knee3 = leg3.knee().curPosDeg(false);
+      const float error_knee3  = target_knee3 - actual_knee3;
+
+      const float target_knee4 = leg4.knee().targetAngleDeg();
+      const float actual_knee4 = leg4.knee().curPosDeg(false);
+      const float error_knee4  = target_knee4 - actual_knee4;
+
+      logg( "FL HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms",
+        hip1 .iq.setpoint, hip1 .iq.measured, now_ms - hip1 .iq.last_t,
+        knee1.iq.setpoint, knee1.iq.measured, now_ms - knee1.iq.last_t
+      );
+
+      logg( "FR HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms",
+        hip2 .iq.setpoint, hip2 .iq.measured, now_ms - hip2 .iq.last_t,
+        knee2.iq.setpoint, knee2.iq.measured, now_ms - knee2.iq.last_t
+      );
+
+      logg( "RL HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms   target %.2f  actual %.2f  error %.2f",
+        hip3 .iq.setpoint, hip3 .iq.measured, now_ms - hip3 .iq.last_t,
+        knee3.iq.setpoint, knee3.iq.measured, now_ms - knee3.iq.last_t,
+        target_knee3, actual_knee3, error_knee3
+      );
+
+      logg( "RR HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms   target %.2f  actual %.2f  error %.2f",
+        hip4 .iq.setpoint, hip4 .iq.measured, now_ms - hip4 .iq.last_t,
+        knee4.iq.setpoint, knee4.iq.measured, now_ms - knee4.iq.last_t,
+        target_knee4, actual_knee4, error_knee4
+      );
+      logg( "" );
+    }
 
     //
     //updateUi();

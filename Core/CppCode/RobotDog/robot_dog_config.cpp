@@ -89,7 +89,7 @@ LegJointConfigs::LegJointConfigs( JointConfig const& abduction, JointConfig cons
 // 3 g landing), so there is margin, but not much.
 LegActuatorConfigs::LegActuatorConfigs()
   //             v_cmd   v_no_load  tau_peak  tau_stall  tau_cont  gear
-  : abduction (  600.0f,  1800.0f,     5.0f,     20.0f,     3.0f,   9.0f )
+  : abduction (  600.0f,  1800.0f,    12.0f,    120.0f,     6.0f,   9.0f )
   , hip       ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f ) // 120 rpm = 720 deg/s nominal,  250 rpm = 1500 deg/s,  300 rpm = 1800 deg/s,  420 rpm = 2520 deg/s max
   , knee      ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f )
 {
@@ -125,7 +125,7 @@ RobotDogConfig::RobotDogConfig()
   , rear_knee  ( KneeBend::BACKWARD )
 
   , foot_radius_mm ( 28.0f )
-  , startup_stand_foot_m ( 0.0f, 0.0f, -0.30f )
+  , startup_stand_foot_m ( 0.0f, 0.0f, -0.33f )
 
   , leg_origin_fl_mm (  250.0f, -170.0f, 400.0f )
   , leg_origin_fr_mm (  250.0f,  170.0f, 400.0f )

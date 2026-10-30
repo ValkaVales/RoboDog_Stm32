@@ -24,6 +24,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , legs { &leg_fl, &leg_fr, &leg_rl, &leg_rr }
 
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
+  , slow_squat_controller  ( leg_fl, leg_fr, leg_rl, leg_rr )
 
   , is_faulted ( false )
   , dt_sum_s ( 0.0 )
@@ -260,8 +261,8 @@ bool RobotDog::init()
     return fail( "stand pose / arrival", "-" );
 
   for ( RobotDog_Leg* leg : legs )
-    if ( leg->isActive() && !leg->setMaxLimits( 10.0f ) )
-      return fail( "restore run limits", leg->name() );
+    if ( !leg->motors().applyRunLimits() )
+      return fail( "apply run limits", leg->name() );
 
 #else
   // Desktop/simulation backend keeps its original initialization semantics.
@@ -284,6 +285,9 @@ bool RobotDog::init()
 
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING && !initSimpleJump() )
     return fail( "initSimpleJump()", "-" );
+
+  if ( moving_mode == RobotMovingMode::SLOW_SQUAT && !initSlowSquat() )
+    return fail( "initSlowSquat()", "-" );
 
   return true;
 }
@@ -521,7 +525,10 @@ bool RobotDog::updateController( Real dt )
   case RobotMovingMode::SIMPLE_JUMPING:
     if ( !simple_jump_controller.updateSimpleJump( time ) )
       return fail( "jump controller", "-" );
-
+    break;
+  case RobotMovingMode::SLOW_SQUAT:
+    if ( !slow_squat_controller.update( time ) )
+      return fail( "slow squat", "-" );
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
@@ -543,6 +550,9 @@ bool RobotDog::updateController( Real dt )
   }
 
 #if defined(DOG_PLATFORM_STM32)
+  if ( moving_mode == RobotMovingMode::SLOW_SQUAT )
+    sampleSquatCurrents();
+
   // A hold still needs fresh setpoints when axis watchdogs are enabled.
   // Gim6010::setAngleDeg() rate-limits identical frames to 150 ms.
   if ( !leg_fl.motors().keepTargetsAlive()
@@ -639,3 +649,81 @@ bool RobotDog::initSimpleJump()
 
   return true;
 }
+
+// Depth sets the load. With the foot under the hip BOTH the hip and the knee motor carry about F * 151 mm * sin(thigh lean),
+// and the lean grows as the feet come up. At ~50 N per leg, starting from the -300 mm stand (4.6 N*m per motor already):
+//
+//   depth    feet at    thigh lean    torque per motor at the bottom
+//   40 mm    -260 mm    48.5 deg      ~5.7 N*m
+//   60 mm    -240 mm    53.4 deg      ~6.1 N*m
+//   80 mm    -220 mm    58.0 deg      ~6.4 N*m   (the front hips allow 60 deg back)
+//
+// At the 10 A run limit a standard GIM6010-8 (~0.61 N*m/A at the output) tops out at ~6 N*m, so from about 60 mm on
+// those joints are expected to sag - the high-torque drives (~1.25 N*m/A) have twice that. Start shallow, then go deeper.
+bool RobotDog::initSlowSquat()
+{
+  SlowSquatParams squat;
+  squat.stand_pos = config.startup_stand_foot_m; // init() left the robot standing exactly here: the first command does not jump
+  squat.depth_m   = 0.040f;
+  squat.period_s  = 4.0f;
+  squat.cycles    = 20;
+
+  return slow_squat_controller.start( squat, myGlobalTime() );
+}
+
+#if defined(DOG_PLATFORM_STM32)
+// At the deepest point of every squat the joints carry the most. Ask every drive for its measured Iq there
+// (remote frames: 3 per leg, 6 per bus, once per cycle) and log the answers a few milliseconds later.
+void RobotDog::sampleSquatCurrents()
+{
+  const u32 now = HAL_GetTick();
+
+  if ( slow_squat_controller.takeBottomEvent() )
+  {
+    for ( RobotDog_Leg* leg : legs )
+    {
+      if ( !leg->isActive() )
+        continue;
+
+      leg->abduction().requestIq();
+      leg->hip      ().requestIq();
+      leg->knee     ().requestIq();
+    }
+
+    squat_iq_request_ms = now;
+    squat_iq_pending    = true;
+    return;
+  }
+
+  const u32 ANSWER_WAIT_MS = 20;
+  if ( !squat_iq_pending || now - squat_iq_request_ms < ANSWER_WAIT_MS )
+    return;
+
+  squat_iq_pending = false;
+  takeAllMotorsSnapshot();
+
+  // An answer older than the request is a MISSING answer (printed as nan), not a zero current.
+  auto iq = [this]( Gim6010& motor ) -> float
+  {
+    IqState const& s = motors_snapshot[motor.motorId()].iq;
+    const bool fresh = s.last_t != 0 && (u32)( s.last_t - squat_iq_request_ms ) < 0x80000000u;
+    return fresh ? s.measured : NAN;
+  };
+
+  float a[LEGS_COUNT][3];
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    RobotDog_Leg* leg = legs[i];
+    const bool on = leg->isActive();
+    a[i][0] = on ? iq( leg->abduction() ) : NAN;
+    a[i][1] = on ? iq( leg->hip()       ) : NAN;
+    a[i][2] = on ? iq( leg->knee()      ) : NAN;
+  }
+
+  DOG_LOG( "SlowSquat bottom Iq, A (abd hip knee)   %s %+0.1f %+0.1f %+0.1f   %s %+0.1f %+0.1f %+0.1f   %s %+0.1f %+0.1f %+0.1f   %s %+0.1f %+0.1f %+0.1f",
+           legs[0]->name(), a[0][0], a[0][1], a[0][2],
+           legs[1]->name(), a[1][0], a[1][1], a[1][2],
+           legs[2]->name(), a[2][0], a[2][1], a[2][2],
+           legs[3]->name(), a[3][0], a[3][1], a[3][2] );
+}
+#endif

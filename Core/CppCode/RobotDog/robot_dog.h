@@ -4,6 +4,7 @@
 #include "robot_dog_leg.h"
 #include "gait_generator.h"
 #include "simple_jump.h"
+#include "slow_squat.h"
 #include <array>
 
 using namespace zygo;
@@ -39,6 +40,13 @@ private:
   std::array<RobotDog_Leg*, LEGS_COUNT> legs; // fl, fr, rl, rr - for the startup phases, which run across all legs
 
   SimpleJumpController simple_jump_controller;
+  SlowSquatController  slow_squat_controller;
+
+#if defined(DOG_PLATFORM_STM32)
+  // Motor currents sampled at the bottom of every squat (see sampleSquatCurrents()).
+  bool squat_iq_pending    = false;
+  u32  squat_iq_request_ms = 0;
+#endif
 
   bool is_faulted;
   double dt_sum_s;
@@ -84,6 +92,11 @@ private:
   bool fail( char const* what, char const* leg_name );
 
   bool initSimpleJump();
+  bool initSlowSquat();
+
+#if defined(DOG_PLATFORM_STM32)
+  void sampleSquatCurrents();
+#endif
 
   static double myGlobalTime(); // real global time in seconds
   double dtSum() const; // sim time in seconds (sum of all dt's)
