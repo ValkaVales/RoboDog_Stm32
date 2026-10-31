@@ -123,7 +123,7 @@ void App::makeRobotDog()
   setup.leg_rl.motor0_node_id = 1;
   setup.leg_rl.motor1_node_id = 2;
   setup.leg_rl.motor2_node_id = 3;
-  setup.leg_rl.motor0_angle_addon_deg =  18.0f;
+  setup.leg_rl.motor0_angle_addon_deg =  21.0f;
   setup.leg_rl.motor1_angle_addon_deg = -22.0f;
   setup.leg_rl.motor2_angle_addon_deg = -54.0f;
   setup.leg_rl.motor0_inverted = true;
@@ -139,7 +139,7 @@ void App::makeRobotDog()
   setup.leg_rr.motor2_node_id = 5;
   setup.leg_rr.motor0_angle_addon_deg =  14.0f;
   setup.leg_rr.motor1_angle_addon_deg =  13.0f;
-  setup.leg_rr.motor2_angle_addon_deg = -32.0f;
+  setup.leg_rr.motor2_angle_addon_deg = -46.0f;
   setup.leg_rr.motor0_inverted = true;
   setup.leg_rr.motor1_inverted = false;
   setup.leg_rr.motor2_inverted = true;

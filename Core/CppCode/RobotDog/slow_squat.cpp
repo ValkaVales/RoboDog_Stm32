@@ -8,7 +8,7 @@
 SlowSquatParams::SlowSquatParams()
   : stand_pos ( 0.0f, 0.0f, -0.33f )
   , depth_m   ( 0.040f )
-  , period_s  ( 4.0f )
+  , period_s  ( 5.0f )
   , cycles    ( 20 )
 {
 }
@@ -24,7 +24,7 @@ SlowSquatController::SlowSquatController(
 {
 }
 
-bool SlowSquatController::start( SlowSquatParams const& p, double time )
+bool SlowSquatController::startSquat( SlowSquatParams const& p, double time )
 {
   if ( activeLegsCount( legs ) == 0 )
   {

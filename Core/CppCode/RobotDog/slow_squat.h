@@ -56,7 +56,7 @@ public:
     , RobotDog_Leg& leg_rr
   );
 
-  bool start( SlowSquatParams const& params, double time );
+  bool startSquat( SlowSquatParams const& params, double time );
 
   // false = could not command the legs; the caller disarms.
   bool update( double time );

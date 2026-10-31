@@ -665,10 +665,10 @@ bool RobotDog::initSlowSquat()
   SlowSquatParams squat;
   squat.stand_pos = config.startup_stand_foot_m; // init() left the robot standing exactly here: the first command does not jump
   squat.depth_m   = 0.040f;
-  squat.period_s  = 4.0f;
+  squat.period_s  = 7.0f;
   squat.cycles    = 20;
 
-  return slow_squat_controller.start( squat, myGlobalTime() );
+  return slow_squat_controller.startSquat( squat, myGlobalTime() );
 }
 
 #if defined(DOG_PLATFORM_STM32)
