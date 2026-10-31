@@ -48,7 +48,7 @@ App::App(
   , can_motors_forward  ( *hfdcan_motors_forward , 0 )
   , can_motors_backward ( *hfdcan_motors_backward, 1 )
 
-  , desired_mode ( RobotMovingMode::HOLD )
+  , desired_mode ( RobotMovingMode::SLOW_SQUAT )
 
 #ifdef ONE_MOTOR_TEST
   , one_motor_test ( nullptr )
@@ -153,7 +153,8 @@ void App::makeRobotDog()
       //RobotMovingMode::PHASE_BASED_PARAMETRIC
       //RobotMovingMode::GOAL_POINTS
       //RobotMovingMode::SIMPLE_JUMPING // only after verifying the stationary pose
-      RobotMovingMode::HOLD
+      //RobotMovingMode::HOLD
+      RobotMovingMode::SLOW_SQUAT
       );
 
 #ifdef ONE_MOTOR_TEST
