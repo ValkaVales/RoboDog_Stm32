@@ -21,7 +21,7 @@ const Real LEG_KINEMATICS_EPSILON = 1e-6f;
 LegKinematicsConfig::LegKinematicsConfig()
   : hip_offset_mm ( 0.0f, 0.0f, -60.0f )
   , thigh_len_mm  ( 151.0f )
-  , shin_len_mm   ( 151.0f )
+  , shin_len_mm   ( 139.0f )
 
   , preferred_knee ( KneeBend::BACKWARD )
   , allow_knee_branch_switch ( false )

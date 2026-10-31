@@ -5,6 +5,7 @@
 #include "Timer/cur_time.h"
 #include "Timer/delta_timer.h"
 #include <stdio.h>
+#include <cmath>
 
 
 extern "C" volatile uint32_t rx_frames_by_bus[2];
@@ -100,7 +101,9 @@ void App::makeRobotDog()
   setup.leg_fl.motor0_inverted = false;
   setup.leg_fl.motor1_inverted = true;
   setup.leg_fl.motor2_inverted = false;
-
+  setup.leg_fl.motor0_kt_nm_per_a = 0.83f; // abduction: LA8308 + printed 9:1
+  setup.leg_fl.motor1_kt_nm_per_a = 0.61f; // hip:  standard GIM6010-8
+  setup.leg_fl.motor2_kt_nm_per_a = 0.61f; // knee: standard GIM6010-8
   // front-right
   setup.leg_fr.can            = &can_motors_forward;
   setup.leg_fr.motor0_node_id = 1;
@@ -112,7 +115,9 @@ void App::makeRobotDog()
   setup.leg_fr.motor0_inverted = false;
   setup.leg_fr.motor1_inverted = true;
   setup.leg_fr.motor2_inverted = false;
-
+  setup.leg_fr.motor0_kt_nm_per_a = 0.83f;
+  setup.leg_fr.motor1_kt_nm_per_a = 0.61f;
+  setup.leg_fr.motor2_kt_nm_per_a = 0.61f;
   // rear-left
   setup.leg_rl.can            = &can_motors_backward;
   setup.leg_rl.motor0_node_id = 1;
@@ -120,11 +125,13 @@ void App::makeRobotDog()
   setup.leg_rl.motor2_node_id = 3;
   setup.leg_rl.motor0_angle_addon_deg =  18.0f;
   setup.leg_rl.motor1_angle_addon_deg = -22.0f;
-  setup.leg_rl.motor2_angle_addon_deg = -26.0f;
+  setup.leg_rl.motor2_angle_addon_deg = -54.0f;
   setup.leg_rl.motor0_inverted = true;
   setup.leg_rl.motor1_inverted = false;
   setup.leg_rl.motor2_inverted = true;
-
+  setup.leg_rl.motor0_kt_nm_per_a = 0.83f;
+  setup.leg_rl.motor1_kt_nm_per_a = 1.25f; // hip: HIGH-TORQUE GIM6010-8
+  setup.leg_rl.motor2_kt_nm_per_a = 0.61f;
   // rear-right
   setup.leg_rr.can            = &can_motors_backward;
   setup.leg_rr.motor0_node_id = 0;
@@ -132,11 +139,13 @@ void App::makeRobotDog()
   setup.leg_rr.motor2_node_id = 5;
   setup.leg_rr.motor0_angle_addon_deg =  14.0f;
   setup.leg_rr.motor1_angle_addon_deg =  13.0f;
-  setup.leg_rr.motor2_angle_addon_deg =  -2.0f;
+  setup.leg_rr.motor2_angle_addon_deg = -32.0f;
   setup.leg_rr.motor0_inverted = true;
   setup.leg_rr.motor1_inverted = false;
   setup.leg_rr.motor2_inverted = true;
-
+  setup.leg_rr.motor0_kt_nm_per_a = 0.83f;
+  setup.leg_rr.motor1_kt_nm_per_a = 1.25f; // hip: HIGH-TORQUE GIM6010-8
+  setup.leg_rr.motor2_kt_nm_per_a = 0.61f;
   //
   robot = new RobotDog(
       setup,
@@ -374,10 +383,37 @@ void App::run()
   DeltaTimer loop_timer;
 #endif
 
-  u32 last_bus_log_ms = 0;
+  struct IqPeak
+  {
+    float measured = 0;
+    float setpoint = 0;
 
-  u32 last_iq_request_ms = 0;
-  u32 last_iq_log_ms = 0;
+    u32 last_t = 0;
+    u32 samples = 0;
+  };
+
+  Gim6010* const iq_motors[8] =
+  {
+    &robot->legFL().hip(),
+    &robot->legFL().knee(),
+
+    &robot->legFR().hip(),
+    &robot->legFR().knee(),
+
+    &robot->legRL().hip(),
+    &robot->legRL().knee(),
+
+    &robot->legRR().hip(),
+    &robot->legRR().knee()
+  };
+
+  IqPeak iq_peaks[8] = {};
+
+  u32 last_iq_request_ms = HAL_GetTick();
+  u32 last_iq_sample_ms  = HAL_GetTick();
+  u32 last_iq_log_ms     = HAL_GetTick();
+
+  u32 last_bus_log_ms = 0;
 
   u32 k = 0;
   while ( true )
@@ -430,87 +466,80 @@ void App::run()
       logBusErrors( can_motors_backward );
     }
 
-    robot->updateController( dt );
-
-    // Request FL currents every 100...200 ms.
+    // Request currents every 100 ms
     if ( now_ms - last_iq_request_ms >= 100 )
     {
       last_iq_request_ms = now_ms;
 
-      RobotDog_Leg& leg1 = robot->legFL();
-      RobotDog_Leg& leg2 = robot->legFR();
-      RobotDog_Leg& leg3 = robot->legRL();
-      RobotDog_Leg& leg4 = robot->legRR();
-
-      leg1.hip ().requestIq();
-      leg1.knee().requestIq();
-
-      leg2.hip ().requestIq();
-      leg2.knee().requestIq();
-
-      leg3.hip ().requestIq();
-      leg3.knee().requestIq();
-
-      leg4.hip ().requestIq();
-      leg4.knee().requestIq();
+      for ( int i = 0; i < 8; ++i )
+        iq_motors[i]->requestIq();
     }
 
-    // Output the results once per second
+    // Collect new measurements every 20 ms
+    if ( now_ms - last_iq_sample_ms >= 20 )
+    {
+      last_iq_sample_ms = now_ms;
+
+      takeAllMotorsSnapshot();
+
+      for ( int i = 0; i < 8; ++i )
+      {
+        const auto& iq = motors_snapshot[iq_motors[i]->motorId()].iq;
+        auto& peak = iq_peaks[i];
+
+        // Only fresh, previously unseen measurements
+        if ( iq.last_t == 0  ||  iq.last_t == peak.last_t  ||  now_ms - iq.last_t > 250 )
+          continue;
+
+        peak.last_t = iq.last_t;
+
+        if ( !std::isfinite(iq.measured) ||  !std::isfinite(iq.setpoint) )
+          continue;
+
+        if ( peak.samples == 0  ||  std::fabs(iq.measured) > std::fabs(peak.measured) )
+        {
+          peak.measured = iq.measured;
+          peak.setpoint = iq.setpoint;
+        }
+
+        ++peak.samples;
+      }
+    }
+
+    // Log maximum absolute current once per second
     if ( now_ms - last_iq_log_ms >= 1000 )
     {
       last_iq_log_ms = now_ms;
 
-      takeAllMotorsSnapshot();
+      const char* names[4] = { "FL", "FR", "RL", "RR" };
 
-      RobotDog_Leg const& leg1 = robot->legFL();
-      RobotDog_Leg const& leg2 = robot->legFR();
-      RobotDog_Leg const& leg3 = robot->legRL();
-      RobotDog_Leg const& leg4 = robot->legRR();
+      logg( "---------- Iq PEAKS ----------" );
 
-      const auto& hip1  = motors_snapshot[leg1.hip ().motorId()];
-      const auto& knee1 = motors_snapshot[leg1.knee().motorId()];
+      for ( int leg = 0; leg < LEGS_COUNT; ++leg )
+      {
+        const auto& hip  = iq_peaks[leg * 2];
+        const auto& knee = iq_peaks[leg * 2 + 1];
 
-      const auto& hip2  = motors_snapshot[leg2.hip ().motorId()];
-      const auto& knee2 = motors_snapshot[leg2.knee().motorId()];
+        logg( "%s: HIP %+.2f (set %+.2f)  KNEE %+.2f (set %+.2f)  n=%lu/%lu",
+            names[leg],
+            hip.measured, hip.setpoint,
+            knee.measured, knee.setpoint,
+            (unsigned long)hip.samples,
+            (unsigned long)knee.samples
+        );
+      }
 
-      const auto& hip3  = motors_snapshot[leg3.hip ().motorId()];
-      const auto& knee3 = motors_snapshot[leg3.knee().motorId()];
-
-      const auto& hip4  = motors_snapshot[leg4.hip ().motorId()];
-      const auto& knee4 = motors_snapshot[leg4.knee().motorId()];
-
-      logg( "-------------" );
-      const float target_knee3 = leg3.knee().targetAngleDeg();
-      const float actual_knee3 = leg3.knee().curPosDeg(false);
-      const float error_knee3  = target_knee3 - actual_knee3;
-
-      const float target_knee4 = leg4.knee().targetAngleDeg();
-      const float actual_knee4 = leg4.knee().curPosDeg(false);
-      const float error_knee4  = target_knee4 - actual_knee4;
-
-      logg( "FL HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms",
-        hip1 .iq.setpoint, hip1 .iq.measured, now_ms - hip1 .iq.last_t,
-        knee1.iq.setpoint, knee1.iq.measured, now_ms - knee1.iq.last_t
-      );
-
-      logg( "FR HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms",
-        hip2 .iq.setpoint, hip2 .iq.measured, now_ms - hip2 .iq.last_t,
-        knee2.iq.setpoint, knee2.iq.measured, now_ms - knee2.iq.last_t
-      );
-
-      logg( "RL HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms   target %.2f  actual %.2f  error %.2f",
-        hip3 .iq.setpoint, hip3 .iq.measured, now_ms - hip3 .iq.last_t,
-        knee3.iq.setpoint, knee3.iq.measured, now_ms - knee3.iq.last_t,
-        target_knee3, actual_knee3, error_knee3
-      );
-
-      logg( "RR HIP: Iq_set %.2f  Iq_meas %.2f  age %lu ms   KNEE: Iq_set %.2f  Iq_meas %.2f  age %lu ms   target %.2f  actual %.2f  error %.2f",
-        hip4 .iq.setpoint, hip4 .iq.measured, now_ms - hip4 .iq.last_t,
-        knee4.iq.setpoint, knee4.iq.measured, now_ms - knee4.iq.last_t,
-        target_knee4, actual_knee4, error_knee4
-      );
-      logg( "" );
+      // Reset peak values, but preserve last_t!
+      for ( auto& peak : iq_peaks )
+      {
+        peak.measured = 0;
+        peak.setpoint = 0;
+        peak.samples  = 0;
+      }
     }
+
+    //
+    robot->updateController( dt );
 
     //
     //updateUi();
