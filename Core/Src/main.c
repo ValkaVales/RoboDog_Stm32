@@ -30,6 +30,7 @@
 
 #include "App/app_c_wrapper.h"
 #include "Timer/cur_time_c.h"
+#include "Dbg/dbg_c.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -98,14 +99,14 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   ++can_statistics.rx_irq_count;
 
 #ifdef LOGS_IN_RX_CALLBACK
-  //HAL_UART_Transmit( &huart4, (const uint8_t *)"1\r\n", 3, 1000 );
+  //logC_simple( "1\r\n", 3 );
 #endif
 
   if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
     return;
 
 #ifdef LOGS_IN_RX_CALLBACK
-  //HAL_UART_Transmit( &huart4, (const uint8_t *)"22\r\n", 4, 1000 );
+  //logC_simple( "22\r\n", 4 );
 #endif
 
   // Чтение сообщения
@@ -123,10 +124,9 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     ++rx_frames_by_bus[bus];
     ++can_statistics.rx_frame_count;
 
-    //HAL_UART_Transmit( &huart4, (const uint8_t *)"333\r\n", 5, 1000 );
+    //logC_simple( "333\r\n", 5 );
 #ifdef LOGS_IN_RX_CALLBACK
-    //sprintf( buf, "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
-    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+    //logC( "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
 #endif
 
     if ( header.IdType      != FDCAN_STANDARD_ID
@@ -147,8 +147,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     uint8_t motor_id = motorSlot( bus, node_id );
 
 #ifdef LOGS_IN_RX_CALLBACK
-    //sprintf( buf, "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
-    //HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+    //logC( "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
 #endif
 
     if ( motor_id >= MOTORS_COUNT )
@@ -178,10 +177,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
 #ifdef LOGS_IN_RX_CALLBACK
         if ( bus == 1 )
-        {
-          sprintf( buf, "bus %d  cmd_id %d  node_id %d  motor_id %d  err %ld  state %d\r\n", bus, cmd_id, node_id, motor_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
-          HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
-        }
+          logC( "bus %d  cmd_id %d  node_id %d  motor_id %d  err %ld  state %d\r\n", bus, cmd_id, node_id, motor_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
 #endif
       }
       break;
@@ -321,6 +317,8 @@ int main(void)
   MX_FDCAN1_Init();
   /* USER CODE BEGIN 2 */
 
+  HAL_UART_Transmit( &huart4, (const uint8_t *)"\r\n\r\n", 4, 1000 );
+  HAL_UART_Transmit( &huart4, (const uint8_t *)"---------------------------------------------------\r\n", 53, 1000 );
   HAL_UART_Transmit( &huart4, (const uint8_t *)"-------------------- APP START --------------------\r\n", 53, 1000 );
 
   initUsTimer( TIM3 );
