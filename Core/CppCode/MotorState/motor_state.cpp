@@ -15,33 +15,6 @@ CanStatistics can_statistics_snapshot = { 0 };
 extern UART_HandleTypeDef huart4;
 
 
-void unitTests01()
-{
-  uint8_t data[4];
-  data[0] = 17;
-  data[1] = 35;
-  data[2] = 142;
-  data[3] = 13;
-
-  uint32_t d1 = (uint32_t)data[0] | ((uint32_t)data[1]<<8) | ((uint32_t)data[2]<<16) | ((uint32_t)data[3]<<24);
-  uint32_t d2 = *(uint32_t*)(&data[0]);
-
-  if ( d1 == d2 )
-    HAL_UART_Transmit( &huart4, (const uint8_t *)"111\r\n", 5, 1000 );
-  else
-    HAL_UART_Transmit( &huart4, (const uint8_t *)"555\r\n", 5, 1000 );
-
-  // check float
-  float pos1 = *(float*)(&data[0]);;
-  float pos2;
-  memcpy( &pos2, &data[0], 4 );
-
-  if ( pos1 == pos2 )
-    HAL_UART_Transmit( &huart4, (const uint8_t *)"222\r\n", 5, 1000 );
-  else
-    HAL_UART_Transmit( &huart4, (const uint8_t *)"888\r\n", 5, 1000 );
-}
-
 void takeAllMotorsSnapshot()
 {
   uint32_t primask = __get_PRIMASK();

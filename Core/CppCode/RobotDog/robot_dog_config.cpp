@@ -133,7 +133,7 @@ RobotDogConfig::RobotDogConfig()
   , leg_origin_rr_mm ( -250.0f,  170.0f, 400.0f )
 {
   // leg_kinematics defaults already describe the current leg:
-  // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 151 mm,
+  // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 139 mm,
   // joint axis signs (+1, +1, +1), knee backward.
 }
 

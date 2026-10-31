@@ -90,7 +90,6 @@ static inline int motorSlot( uint8_t bus, uint8_t node_id )
 }
 
 
-void unitTests01();
 void takeAllMotorsSnapshot();
 void takeOneMotorSnapshot( uint8_t motor_id );
 void takeCanStatisticsSnapshot();

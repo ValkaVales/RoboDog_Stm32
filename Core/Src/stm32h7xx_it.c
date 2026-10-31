@@ -50,6 +50,8 @@ extern UART_HandleTypeDef huart4;
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN PFP */
 
+void logPanic( const char * s );
+
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -63,6 +65,8 @@ extern FDCAN_HandleTypeDef hfdcan2;
 extern DMA_HandleTypeDef hdma_spi2_tx;
 extern SPI_HandleTypeDef hspi2;
 extern TIM_HandleTypeDef htim3;
+extern DMA_HandleTypeDef hdma_uart4_tx;
+extern UART_HandleTypeDef huart4;
 /* USER CODE BEGIN EV */
 
 /* USER CODE END EV */
@@ -99,7 +103,7 @@ void HardFault_Handler(void)
   char buf[200];
   snprintf( buf, 200, "HardFault()  cfsr %lu   hfsr %lu   mmfar %lu   bfar %lu", cfsr, hfsr, mmfar, bfar );
 
-  HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+  logPanic( buf );
 
   //__BKPT(0);   // ��� �������� �����������
   /* USER CODE END HardFault_IRQn 0 */
@@ -139,7 +143,7 @@ void BusFault_Handler(void)
   char buf[200];
   snprintf( buf, 200, "BusFault()  cfsr %lu   hfsr %lu   mmfar %lu   bfar %lu", cfsr, hfsr, mmfar, bfar );
 
-  HAL_UART_Transmit( &huart4, (const uint8_t *)buf, strlen(buf), 1000 );
+  logPanic( buf );
 
   /* USER CODE END BusFault_IRQn 0 */
   while (1)
@@ -239,6 +243,20 @@ void DMA1_Stream0_IRQHandler(void)
 }
 
 /**
+  * @brief This function handles DMA1 stream1 global interrupt.
+  */
+void DMA1_Stream1_IRQHandler(void)
+{
+  /* USER CODE BEGIN DMA1_Stream1_IRQn 0 */
+
+  /* USER CODE END DMA1_Stream1_IRQn 0 */
+  HAL_DMA_IRQHandler(&hdma_uart4_tx);
+  /* USER CODE BEGIN DMA1_Stream1_IRQn 1 */
+
+  /* USER CODE END DMA1_Stream1_IRQn 1 */
+}
+
+/**
   * @brief This function handles FDCAN1 interrupt 0.
   */
 void FDCAN1_IT0_IRQHandler(void)
@@ -292,6 +310,20 @@ void SPI2_IRQHandler(void)
   /* USER CODE BEGIN SPI2_IRQn 1 */
 
   /* USER CODE END SPI2_IRQn 1 */
+}
+
+/**
+  * @brief This function handles UART4 global interrupt.
+  */
+void UART4_IRQHandler(void)
+{
+  /* USER CODE BEGIN UART4_IRQn 0 */
+
+  /* USER CODE END UART4_IRQn 0 */
+  HAL_UART_IRQHandler(&huart4);
+  /* USER CODE BEGIN UART4_IRQn 1 */
+
+  /* USER CODE END UART4_IRQn 1 */
 }
 
 /* USER CODE BEGIN 1 */

@@ -1,6 +1,7 @@
 //#pragma once // Should be added for both C and C++
 
 #define USE_UART_LOGS
+#define USE_UART_DMA
 
 // -------------------------------------------------------------------- Display
 //#define USE_GRAPHICS_TESTS
