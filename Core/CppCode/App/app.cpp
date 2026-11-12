@@ -156,8 +156,8 @@ void App::makeRobotDog()
       //RobotMovingMode::PHASE_BASED_PARAMETRIC
       //RobotMovingMode::GOAL_POINTS
       //RobotMovingMode::SIMPLE_JUMPING // only after verifying the stationary pose
-      RobotMovingMode::HOLD
-      //RobotMovingMode::SLOW_SQUAT
+      //RobotMovingMode::HOLD
+      RobotMovingMode::SLOW_SQUAT
       );
 
 #ifdef ONE_MOTOR_TEST
