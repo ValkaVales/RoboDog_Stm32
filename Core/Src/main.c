@@ -294,6 +294,7 @@ int main(void)
 
   /* USER CODE BEGIN Init */
   SCB_EnableDCache();
+  SCB_EnableICache();
 
   /* USER CODE END Init */
 
