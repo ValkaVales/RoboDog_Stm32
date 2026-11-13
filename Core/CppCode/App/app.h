@@ -3,8 +3,7 @@
 #include "Display/MyGraphics/my_graphics.h"
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
-#include "UI/ui_controller.h"
-#include "Ui/operator_ui.h"
+#include "OperatorUi/operator_ui.h"
 
 
 // The composition root: owns the hardware objects and the robot, runs the start-up and the control loop.
@@ -23,7 +22,7 @@ private:
   MyGraphics gr;
 
   UiController screen;
-  OperatorUi   ui;
+  OperatorUI   operator_ui;
 
   SpiPorts spi_ports_mt6701;
   Mt6701   mt6701; // not used by the robot yet; constructed so its CS pin is configured

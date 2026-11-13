@@ -22,8 +22,8 @@ TwoLegsTest::TwoLegsTest(
   )
   : can_motors ( can_motors )
 
-#ifdef TEST_FORWARD_MOTORS
-  // forward motors
+#ifdef TEST_FRONT_MOTORS
+  // front motors
   , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  12.0f )        // abduction left
   , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -12.0f )        // abduction right
 
@@ -36,8 +36,8 @@ TwoLegsTest::TwoLegsTest(
   , motor5( can_motors, motor5_node_id, config.actuators.knee     .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   1.0f )        // knee
 #else
   // rear motors
-  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  14.0f, true )        // abduction RIGHT
-  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  21.0f, true )        // abduction LEFT
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  12.0f, true )        // abduction RIGHT
+  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  17.0f, true )        // abduction LEFT
 
   // left
   , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -22.0f )        // hip
@@ -289,7 +289,7 @@ void TwoLegsTest::runTests( bool use_abduction )
   motor4.setAngleDeg( -40 );
   can_motors.delayWithCANlogs( 1000 );
 
-#ifdef TEST_FORWARD_MOTORS
+#ifdef TEST_FRONT_MOTORS
   motor2.setAngleDeg( 60 );
   motor4.setAngleDeg( 60 );
   can_motors.delayWithCANlogs( 1000 );

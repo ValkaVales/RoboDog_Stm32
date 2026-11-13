@@ -6,5 +6,5 @@
 //#define TWO_LEGS_TEST
 //#define ALL_LEGS_TEST
 
-//#define TEST_FORWARD_MOTORS // for TWO_LEGS_TEST mode
+//#define TEST_FRONT_MOTORS // for TWO_LEGS_TEST mode
 

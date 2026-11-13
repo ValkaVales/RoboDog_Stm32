@@ -10,10 +10,10 @@
 //
 //     0  Zygo Bot                         title
 //    30  mode:                            label
-//    42  Slow Squat                       current mode
+//    42  Gait march                       current mode (and gait)
 //    72  next (Left/Right, OK):           label
-//    84  Hold                             mode OK would switch to
-//   108  OK / switching... / FAULT ...    status
+//    84  Hold                             the item OK would switch to
+//   108  OK / last steps... / -> X ... / FAULT ...   status
 //   130  errors: N                        label
 //   142  8 lines of the newest errors, newest on top
 //
@@ -41,8 +41,8 @@ public:
   // The whole screen: background, labels and every text. Slow (full screen) - once at start-up.
   void redraw( bool force_redraw_bk = false );
 
-  void redrawCurrentMode( RobotMovingMode current_mode );
-  void redrawDesiredMode( RobotMovingMode desired_mode );
+  void redrawCurrentMode( char const* text ); // up to 20 characters fit (FONT_16_26)
+  void redrawDesiredMode( char const* text );
   void redrawStatus     ( char const* text, MyColor color );
 
   void redrawErrorCount( u32 count );

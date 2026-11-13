@@ -62,6 +62,7 @@ bool RobotDog::fail( char const* what, char const* leg_name )
   disarmAllLegs();
   is_faulted = true;
   transition.active = false;
+  transition.pending = false;
   return false;
 }
 
@@ -524,7 +525,9 @@ void RobotDog::reset( double start_time_s )
   last_error[0] = '\0';
 
   transition.active = false;
+  transition.pending = false;
   gait_blend_active = false;
+  stride_fade.valid  = false;
 
   gait_command = GaitCommand();
   gait.reset();
@@ -546,7 +549,7 @@ void RobotDog::setJointOffsetsRad( Real const* offsets_rad, int joints_count )
   DOG_ASSERT( joints_count == JOINTS_COUNT );
 
   if ( !offsets_rad )
-{
+  {
     for ( int i = 0; i < JOINTS_COUNT; ++i )
       joint_offsets_rad[i] = 0.0f;
 
@@ -644,10 +647,16 @@ bool RobotDog::updateController( Real dt )
     break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
-    Vector3 p_fl = gait.getFootTarget( DogLegId::FrontLeft,  time, cmd );
-    Vector3 p_fr = gait.getFootTarget( DogLegId::FrontRight, time, cmd );
-    Vector3 p_rl = gait.getFootTarget( DogLegId::RearLeft,   time, cmd );
-    Vector3 p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
+    Vector3 p[LEGS_COUNT];
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+      p[i] = gait.getFootTarget( static_cast<DogLegId>( i ), time, cmd );
+
+    correctStrideFade( p, time );
+
+    Vector3& p_fl = p[ static_cast<int>( DogLegId::FrontLeft  ) ];
+    Vector3& p_fr = p[ static_cast<int>( DogLegId::FrontRight ) ];
+    Vector3& p_rl = p[ static_cast<int>( DogLegId::RearLeft   ) ];
+    Vector3& p_rr = p[ static_cast<int>( DogLegId::RearRight  ) ];
 
     // After a runtime switch: from the stand pose into the gait, smoothly (see requestMovingMode()).
     const Real blend = gaitBlendIn( time );
@@ -684,6 +693,10 @@ bool RobotDog::updateController( Real dt )
     }
     break;
   }
+
+  // Leaving the gait: it runs on (stride fading out) until the moment to go to the stand.
+  if ( transition.pending && !transition.active )
+    updateGaitStop( time );
 
 #if defined(DOG_PLATFORM_STM32)
   if ( moving_mode == RobotMovingMode::SLOW_SQUAT )
@@ -816,6 +829,15 @@ static Real smoothStep01( Real t )
 
 Real RobotDog::legSupportWeight( DogLegId leg_id, double time ) const
 {
+  // On the way to the stand: from whatever the leg carried when the move began (a foot that had just landed - almost nothing)
+  // to its full share, together with the move. Jumping straight to 1 would hand a just-landed foot - or, after a stop that timed out,
+  // a foot still in the air - a full share of the weight in one tick.
+  if ( transition.active )
+  {
+    const Real w0 = transition.start_weight[ static_cast<int>( leg_id ) ];
+    return w0 + ( 1.0f - w0 ) * transitionProgress( time );
+  }
+
   if ( moving_mode != RobotMovingMode::PHASE_BASED_PARAMETRIC )
     return 1.0f;
 
@@ -914,9 +936,38 @@ void RobotDog::updateGravityFeedForward( Real dt, double time )
 static const Real   MODE_SWITCH_FOOT_SPEED_M_S = 0.05f; // the slowest part of the stand-up ramp in init() is about this fast
 static const double MODE_SWITCH_MIN_S          = 0.3;
 static const double MODE_SWITCH_MAX_S          = 3.0;
-static const double GAIT_BLEND_IN_S            = 1.5;
+static const double GAIT_BLEND_IN_S            = 1.5; // gaits without a four-feet window: blended in over this, from whatever phase
+
+// Gaits WITH a four-feet window (duty > 0.75): the cycle is restarted right after a touchdown and the blend-in fits into the window
+// that follows, so no foot lifts before the body has shifted - started at a random phase, a foot could lift while the body was still
+// in the middle (2.7 mm from the edge of the support triangle in the crawl). The body arrives this much of a period before the next lift-off,
+// the same margin the sway hold keeps.
+static const double GAIT_START_MARGIN_PERIODS = 0.02;
+static const double GAIT_BLEND_IN_MIN_S       = 0.5;  // a shorter window is not used (it would throw the body)
+
+// Walking starts and stops through a stride fade (GaitGenerator::fadeStride()), made slip-free by correctStrideFade().
+// In: over this many step periods. Faster is not a matter of slip but of reach: a foot that landed at the neutral point with the stride
+// at zero and then rides the whole stance at full speed ends far behind the normal back end of its stride (twice as far at an instant start).
+// Out: the feet on the ground just slow down and stop where they are, which is always inside the normal stride; at 1...2 cm/s
+// a quarter of a period is plenty (not zero: a foot in the air would jump with the stride). What makes the stop take time
+// is that every foot has to step to its neutral point once.
+static const double STRIDE_FADE_IN_PERIODS  = 2.0;
+static const double STRIDE_FADE_OUT_PERIODS = 0.25;
+
+// A stop that finds no moment with all four feet down (a gait with duty <= 0.75 has none) goes to the stand anyway after this.
+static const double GAIT_STOP_TIMEOUT_PERIODS = 2.0;
 
 bool RobotDog::requestMovingMode( RobotMovingMode mode )
+{
+  return requestMode( mode, false, DogGaitType::CUSTOM );
+}
+
+bool RobotDog::requestGait( DogGaitType type )
+{
+  return requestMode( RobotMovingMode::PHASE_BASED_PARAMETRIC, true, type );
+}
+
+bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gait_type )
 {
   if ( is_faulted )
   {
@@ -925,6 +976,114 @@ bool RobotDog::requestMovingMode( RobotMovingMode mode )
   }
 
   const double time = myGlobalTime();
+
+  const bool walking   = moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC && !transition.active;
+  const bool same_gait = mode == RobotMovingMode::PHASE_BASED_PARAMETRIC && ( !set_gait || gait_type == gaitType() );
+
+  if ( walking && same_gait )
+  {
+    // Already walking with it - or on the way out of it: then it simply goes on, the stride fades back in.
+    if ( transition.pending )
+    {
+      transition.pending = false;
+
+      const Real stride = gait.strideScale( time );
+      gait.fadeStride( 1.0f, time, STRIDE_FADE_IN_PERIODS * gait.targetParams().period * ( 1.0f - stride ), time );
+
+      DOG_LOG( "RobotDog: stop cancelled - %s goes on", GaitGenerator::gaitTypeName( gaitType() ) );
+    }
+    return true;
+  }
+
+  transition.target      = mode;
+  transition.set_gait    = set_gait;
+  transition.target_gait = gait_type;
+
+  if ( walking )
+  {
+    if ( !transition.pending )
+      beginGaitStop( time );
+    // else: already stopping, only the target has changed
+    return true;
+  }
+
+  startModeTransition( time );
+  return true;
+}
+
+// Stopping a gait = the stride fades out (the feet keep stepping, each one lands at its neutral point),
+// then right after a touchdown - the moment the body holds still and all four feet are down (duty > 0.75 and sway_hold) -
+// the feet go to the stand pose, which by then is only a sideways shift of the body.
+// Cut at a random moment instead, a foot could be in the air with the body leaning away from it, and the move to the stand
+// would bring the centre of mass over the empty corner before that foot is down.
+void RobotDog::beginGaitStop( double time )
+{
+  GaitParams const& p = gait.targetParams();
+
+  const Real stride     = gait.strideScale( time );
+  const bool has_stride = stride > 1e-3f && ( std::fabs( p.step_length_x ) > 1e-4f || std::fabs( p.step_length_y ) > 1e-4f );
+
+  const double fade_s = has_stride ? STRIDE_FADE_OUT_PERIODS * p.period * stride : 0.0;
+  gait.fadeStride( 0.0f, time, fade_s, time ); // also cancels a fade-in that has not started yet
+
+  transition.pending            = true;
+  transition.pending_deadline_s = time + fade_s + GAIT_STOP_TIMEOUT_PERIODS * p.period;
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    transition.leg_settled  [i] = !has_stride;
+    transition.leg_was_swing[i] = gait.isLegSwinging( static_cast<DogLegId>( i ), time );
+  }
+
+  DOG_LOG( "RobotDog: leaving %s for %s - %s", GaitGenerator::gaitTypeName( p.gait_type ), modeName( transition.target ),
+           has_stride ? "the stride fades out first" : "at the next touchdown" );
+}
+
+void RobotDog::updateGaitStop( double time )
+{
+  // A foot that lands with the stride at 10 % or less is within ~5 mm of its neutral point; the move to the stand takes the rest.
+  static const Real SETTLED_STRIDE = 0.1f;
+  const bool stride_gone = gait.strideScale( time ) <= SETTLED_STRIDE;
+
+  bool any_swing   = false;
+  bool touchdown   = false;
+  bool all_settled = true;
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    const bool swing = legs[i]->isActive() && gait.isLegSwinging( static_cast<DogLegId>( i ), time );
+
+    if ( !swing && transition.leg_was_swing[i] )
+    {
+      touchdown = true;
+      if ( stride_gone )
+        transition.leg_settled[i] = true; // landed with (almost) no stride - at its neutral point
+    }
+
+    transition.leg_was_swing[i] = swing;
+
+    any_swing   = any_swing   || swing;
+    all_settled = all_settled && ( transition.leg_settled[i] || !legs[i]->isActive() );
+  }
+
+  if ( touchdown && !any_swing && all_settled )
+  {
+    startModeTransition( time );
+    return;
+  }
+
+  if ( time >= transition.pending_deadline_s )
+  {
+    DOG_LOG( "RobotDog: %s has no moment with all feet down - going to the stand anyway", GaitGenerator::gaitTypeName( gaitType() ) );
+    startModeTransition( time );
+  }
+}
+
+void RobotDog::startModeTransition( double time )
+{
+  // The weights first: while the gait still runs (or the previous move still goes) they are what the legs carry right now.
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    transition.start_weight[i] = legSupportWeight( static_cast<DogLegId>( i ), time );
 
   // Start (or restart) from wherever the feet are commanded right now - a retarget mid-transition included.
   Real max_dist_m = 0.0f;
@@ -940,8 +1099,8 @@ bool RobotDog::requestMovingMode( RobotMovingMode mode )
   double duration = max_dist_m / MODE_SWITCH_FOOT_SPEED_M_S;
   duration = std::min( MODE_SWITCH_MAX_S, std::max( MODE_SWITCH_MIN_S, duration ) );
 
+  transition.pending      = false;
   transition.active       = true;
-  transition.target       = mode;
   transition.start_time_s = time;
   transition.duration_s   = duration;
 
@@ -949,14 +1108,18 @@ bool RobotDog::requestMovingMode( RobotMovingMode mode )
   moving_mode       = RobotMovingMode::HOLD;
   gait_blend_active = false;
 
-  DOG_LOG( "RobotDog: switching to %s - feet to the stand pose first (%0.0f mm, %0.1f s)", modeName( mode ), max_dist_m * 1000.0f, duration );
-  return true;
+  DOG_LOG( "RobotDog: switching to %s - feet to the stand pose first (%0.0f mm, %0.1f s)", modeName( transition.target ), max_dist_m * 1000.0f, duration );
+}
+
+Real RobotDog::transitionProgress( double time ) const
+{
+  return smoothStep01( (Real)( ( time - transition.start_time_s ) / transition.duration_s ) );
 }
 
 bool RobotDog::updateModeTransition( double time )
 {
   const double s_raw = ( time - transition.start_time_s ) / transition.duration_s;
-  const Real   s     = smoothStep01( (Real)s_raw );
+  const Real   s     = transitionProgress( time );
 
   Vector3 targets[LEGS_COUNT];
   for ( int i = 0; i < LEGS_COUNT; ++i )
@@ -991,9 +1154,41 @@ bool RobotDog::enterMode( RobotMovingMode mode, double time )
     break;
 
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
+    if ( transition.set_gait )
+      gait.reset( transition.target_gait );
+    else
+    {
+      // reset() alone would rebuild the params from the preset of their type - and lose params set directly (CUSTOM).
+      const GaitParams p = gait.targetParams();
     gait.reset();
+      gait.setParamsHard( p );
+    }
+
+    // From the stand: first the feet are blended into the gait (stepping in place, the stride held at zero),
+    // then the stride fades in - see the note at STRIDE_FADE_PERIODS.
+    {
+      const double period = gait.targetParams().period;
+
+      Real start_phase = 0.0f;
+      const double window_s = GaitGenerator::fourFeetWindow( gait.targetParams(), start_phase ) * period;
+      const double blend_s  = window_s - GAIT_START_MARGIN_PERIODS * period;
+
+      if ( blend_s >= GAIT_BLEND_IN_MIN_S )
+      {
+        gait.restartCycleAt( time, start_phase );
+        gait_blend_duration_s = blend_s;
+      } else
+        gait_blend_duration_s = GAIT_BLEND_IN_S;
+
     gait_blend_active  = true;
     gait_blend_start_s = time;
+      stride_fade.valid  = false;
+      gait.fadeStride( 0.0f, time, 0.0, time );
+      gait.fadeStride( 1.0f, time + gait_blend_duration_s, STRIDE_FADE_IN_PERIODS * period, time );
+    }
+
+    DOG_LOG( "RobotDog: gait %s - %0.1f s period, %0.0f mm stride, %0.0f mm lift", GaitGenerator::gaitTypeName( gaitType() ),
+             gait.targetParams().period, gait.targetParams().step_length_x * 1000.0f, gait.targetParams().step_height * 1000.0f );
     break;
 
   case RobotMovingMode::HOLD:
@@ -1013,12 +1208,70 @@ bool RobotDog::enterMode( RobotMovingMode mode, double time )
   return true;
 }
 
+// The gait's stance is position-based: x = neutral + stride * step * (0.5 - u), u = 0..1 through the stance.
+// While the stride scale changes, d/dt of that has a term  d(stride) * step * (0.5 - u)  that is DIFFERENT for every foot on the ground
+// (each is at its own u) - the feet would move relative to each other, i.e. slide along the floor: up to 22 mm per stance
+// in the crawl with the stride faded over 1.5 periods. That term is cancelled here, per foot, and integrated into an offset;
+// all feet on the ground then move together, exactly as the body does. In the air the offset fades out, so the foot lands where the gait wants it.
+// Outside a fade the term is zero: a foot keeps the offset it landed with (zero) and nothing changes.
+void RobotDog::correctStrideFade( Vector3 targets_m[LEGS_COUNT], double time )
+{
+  GaitParams const& gp = gait.targetParams();
+  const Real scale = gait.strideScale( time );
+
+  if ( !stride_fade.valid )
+  {
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      stride_fade.offset_x [i] = stride_fade.offset_y [i] = 0.0f;
+      stride_fade.liftoff_x[i] = stride_fade.liftoff_y[i] = 0.0f;
+      stride_fade.was_swing[i] = gait.isLegSwinging( static_cast<DogLegId>( i ), time );
+    }
+    stride_fade.prev_scale = scale;
+    stride_fade.valid      = true;
+  }
+
+  const Real d_scale = scale - stride_fade.prev_scale;
+  stride_fade.prev_scale = scale;
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    GaitPhaseInfo const info = gait.legPhaseInfo( static_cast<DogLegId>( i ), time );
+
+    if ( !info.is_swing )
+    {
+      if ( stride_fade.was_swing[i] )
+        stride_fade.offset_x[i] = stride_fade.offset_y[i] = 0.0f; // touchdown: the swing has already taken it to zero
+
+      const Real k = d_scale * ( 0.5f - info.local_phase );
+      stride_fade.offset_x[i] -= k * gp.step_length_x;
+      stride_fade.offset_y[i] -= k * gp.step_length_y;
+    } else
+    {
+      if ( !stride_fade.was_swing[i] )
+      {
+        stride_fade.liftoff_x[i] = stride_fade.offset_x[i];
+        stride_fade.liftoff_y[i] = stride_fade.offset_y[i];
+      }
+
+      const Real keep = 1.0f - smoothStep01( info.local_phase );
+      stride_fade.offset_x[i] = stride_fade.liftoff_x[i] * keep;
+      stride_fade.offset_y[i] = stride_fade.liftoff_y[i] * keep;
+    }
+
+    stride_fade.was_swing[i] = info.is_swing;
+
+    targets_m[i].x += stride_fade.offset_x[i];
+    targets_m[i].y += stride_fade.offset_y[i];
+  }
+}
+
 Real RobotDog::gaitBlendIn( double time ) const
 {
   if ( !gait_blend_active )
     return 1.0f;
 
-  return smoothStep01( (Real)( ( time - gait_blend_start_s ) / GAIT_BLEND_IN_S ) );
+  return smoothStep01( (Real)( ( time - gait_blend_start_s ) / gait_blend_duration_s ) );
 }
 
 bool RobotDog::commandedFootPosition( RobotDog_Leg& leg, Vector3& out_local_m )

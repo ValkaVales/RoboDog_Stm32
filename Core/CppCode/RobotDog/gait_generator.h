@@ -20,6 +20,13 @@ enum class DogGaitType
   TROT,
   GALLOP,
 
+  // Slow, statically stable gaits for the real 22 kg robot (see makeGaitParams()):
+  // duty 0.9 - three feet always down, all four between the swings; the body moves only while all four are down (sway_hold),
+  // so the centre of mass stays about 5 cm inside the support triangle. Everything about them is slow on purpose.
+  MARCH_SAFE, // stepping in place
+  CRAWL_SAFE, // forward, ~1.1 cm/s
+  WALK_SAFE,  // forward, ~1.9 cm/s - the fastest of the three
+
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
 
@@ -70,6 +77,14 @@ struct GaitParams
   
   Real lateral_sway_amp      = 0.0f; // m, amplitude of the lateral body shift
   Real longitudinal_sway_amp = 0.0f; // m, amplitude of the longitudinal body shift
+
+  // How the body moves between the sway keys (one key per leg, at the middle of its swing, shifted AWAY from that leg).
+  //   0 - the original: straight from key to key, all the time. In a lateral-sequence crawl the body then crosses from one side
+  //       to the other exactly while the next leg lifts: at lift-off it has done only ~20 % of the way, and the CoM sits 1 cm
+  //       from the edge of the support triangle.
+  //   1 - hold the key while the leg is in the air (plus a small margin), move only while all four feet are down.
+  //       Needs a duty factor well above 0.75, so that there IS time on four feet between the swings.
+  Real sway_hold = 0.0f;
 };
 
 
@@ -81,7 +96,7 @@ struct SlopeAdaptationParams
   // Fraction of the terrain angle the BODY follows.
   // 1 = parallel to the surface, 0 = horizontal.
   // 
-  // Parallel keeps all four legs in the middle of their workspace (on a 15 degree slope a horizontal body needs 13 cm more leg on one end than the other).
+  // Parallel keeps all four legs in the middle of their workspace (on a 15 degree slope a horizontal body needs 16 cm more leg on one end than the other).
   // Less than 1 on the way down keeps the nose from diving onto the front legs, which are already doing the braking.
   Real body_parallel_coeff_up   = 1.0f;
   Real body_parallel_coeff_down = 0.8f;
@@ -165,6 +180,16 @@ private:
   double switch_duration   = 0.35;
   bool   switch_active     = false;
 
+  // The step cycle is counted from here (see restartCycleAt()); 0 = from global time zero, as it always was.
+  double phase_origin_s = 0.0;
+  double phaseTime( double global_time ) const { return global_time - phase_origin_s; }
+
+  // Stride fade, see fadeStride(). 1 = the stride of the params as they are.
+  Real   stride_from            = 1.0f;
+  Real   stride_to              = 1.0f;
+  double stride_fade_start_s    = 0.0;
+  double stride_fade_duration_s = 0.0;
+
 public:
   GaitGenerator( DogGaitType type );
 
@@ -239,15 +264,35 @@ public:
   // Target params (the ones we are transitioning TO)
   GaitParams const& targetParams() const { return params; }
 
-  // Actual blended params at the given moment (equals targetParams() outside transitions)
+  // Actual blended params at the given moment (equals targetParams() outside transitions and stride fades)
   GaitParams currentParams( double global_time ) const { return getCurrentGeomParams( global_time ); }
+
+  // Stride multiplier (step_length_x and step_length_y), faded from its value at global_time to `to`,
+  // over duration_s starting at start_s (start_s may lie in the future: the value is held until then).
+  //
+  // Walking starts and stops through it. The stance trajectory is position-based, so a stride that changes at once moves the feet
+  // that are on the ground relative to each other - drags them along the floor. Faded over a step period or longer, what remains is
+  // a centimetre or two of position error per stance, and the next swing clears it.
+  // The phases are not touched (unlike setParamsSmooth()), so nothing else about the gait changes. reset() restores 1, no fade.
+  void   fadeStride( Real to, double start_s, double duration_s, double global_time );
+
+  // The longest stretch of the cycle with all four feet down that starts right at a touchdown, in base-phase units (x period = seconds),
+  // and the base phase it starts at. 0 when there is none (a four-beat gait with duty <= 0.75, a trot).
+  static Real fourFeetWindow( GaitParams const& p, Real& out_start_base_phase );
+
+  // Restarts the step cycle: from now on the phase is counted so that the base phase is `base_phase` at global_time.
+  // Lets the caller start a gait at a chosen point of its cycle instead of wherever the clock happens to be. reset() restores the old clock.
+  void restartCycleAt( double global_time, Real base_phase ) { phase_origin_s = global_time - double( base_phase ) * double( params.period ); }
+  Real   strideScale( double global_time ) const;
+  double strideFadeEndS() const { return stride_fade_start_s + stride_fade_duration_s; }
 
   Vector3 getFootTarget( DogLegId leg_id, double global_time, GaitCommand const& cmd ) const;
 
 private:
   static GaitParams blendGaitParams( GaitParams const& a, GaitParams const& b, Real t );
 
-  GaitParams getCurrentGeomParams( double global_time ) const;
+  GaitParams getCurrentGeomParams( double global_time ) const; // blended params with the stride fade applied
+  GaitParams getBlendedParams( double global_time ) const;     // blended params only
   Real getTransitionBlendK( double global_time ) const;
 
   static Real getPhaseOffset( DogGaitType gait_type, DogLegId leg_id );

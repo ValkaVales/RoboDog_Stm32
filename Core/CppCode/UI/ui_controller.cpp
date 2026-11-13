@@ -60,15 +60,15 @@ void UiController::redraw( bool force_redraw_bk )
   gr.printInRect( 0, Y_ERRORS_LABEL, 320, 12, ERROR_COLOR       , BK_COLOR, "errors: 0"             , MyFont::FONT_7_10, UI_BUFFERED );
 }
 
-void UiController::redrawCurrentMode( RobotMovingMode current_mode )
+void UiController::redrawCurrentMode( char const* text )
 {
-  snprintf( txt_current_mode.getStr(), 32, "%s", modeName( current_mode ) );
+  snprintf( txt_current_mode.getStr(), 32, "%s", text ? text : "" );
   txt_current_mode.redraw();
 }
 
-void UiController::redrawDesiredMode( RobotMovingMode desired_mode )
+void UiController::redrawDesiredMode( char const* text )
 {
-  snprintf( txt_desired_mode.getStr(), 32, "%s", modeName( desired_mode ) );
+  snprintf( txt_desired_mode.getStr(), 32, "%s", text ? text : "" );
   txt_desired_mode.redraw();
 }
 

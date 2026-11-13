@@ -58,7 +58,7 @@ bool SimpleJumpController::allActiveLegsReached( Vector3 const& target, Real& ma
   feedback_errors = 0;
 
   for ( RobotDog_Leg* leg : legs )
-{
+  {
     if ( !leg->isActive() )
       continue;
 
@@ -66,11 +66,11 @@ bool SimpleJumpController::allActiveLegsReached( Vector3 const& target, Real& ma
 
     Vector3 current_pos;
     if ( !leg->readFootPosition( current_pos ) )
-{
+    {
       ++feedback_errors;
       all_reached = false;
       continue;
-}
+    }
 
     Real distance = current_pos.distTo( target );
     if ( distance > max_distance_m )
@@ -78,7 +78,7 @@ bool SimpleJumpController::allActiveLegsReached( Vector3 const& target, Real& ma
 
     if ( distance > simple_jump_params.target_tolerance_m )
       all_reached = false;
-}
+  }
 
   return has_active_legs && all_reached;
 }
@@ -190,7 +190,7 @@ void SimpleJumpController::startSimpleJumpPhase(
 )
 {
   simple_jump_phase           = phase;
-  simple_jump_stage          = SimpleJumpStage::MOVING;
+  simple_jump_stage           = SimpleJumpStage::MOVING;
   simple_jump_phase_start_ms  = now_ms;
 
   simple_jump_segment_start   = simple_jump_current_pos;
@@ -318,7 +318,7 @@ bool SimpleJumpController::updateSimpleJumpSegment(
       return fail( "could not command the exact phase endpoint" );
 
     if ( cur_phase.wait_legs_after_phase )
-    startWaitingForLegs( now_ms );
+      startWaitingForLegs( now_ms );
     else
       startSimpleJumpPhase( next_phase.phase_type, next_target, now_ms );
   }

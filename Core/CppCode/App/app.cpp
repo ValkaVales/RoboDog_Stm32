@@ -24,7 +24,7 @@ App::App(
   , gr  ( lcd )
 
   , screen ( gr, false )
-  , ui     ( screen )
+  , operator_ui     ( screen )
 
   , spi_ports_mt6701 ( NULL, 0, NULL, 0, MT6701_CS_PORT, MT6701_CS_PIN )
   , mt6701 ( hspi_mt6701, spi_ports_mt6701 )
@@ -33,7 +33,7 @@ App::App(
   , can_motors_rear  ( *hfdcan_motors_backward, 1 )
 {
   // Errors from here on reach the screen too (once it is drawn).
-  ui.begin();
+  operator_ui.begin();
 
   robot = new RobotDog( makeRobotWiring( can_motors_front, can_motors_rear ), robot_dog_config, APP_INITIAL_MODE );
 }
@@ -57,13 +57,13 @@ void App::run()
   if ( !runBenchTestsBeforeRobot( can_motors_front, can_motors_rear, gr, robot_dog_config ) )
     haltWithMessage( "bench test - robot not started" );
 
-  ui.setStatusOverride( "init..." );
-  ui.update( HAL_GetTick() ); // show it: init() blocks for several seconds
+  operator_ui.setStatusOverride( "init..." );
+  operator_ui.update( HAL_GetTick() ); // show it: init() blocks for several seconds
 
   const bool init_ok = robot->init();
 
-  ui.setStatusOverride( "" );
-  ui.attachRobot( robot );
+  operator_ui.setStatusOverride( "" );
+  operator_ui.attachRobot( robot );
 
   if ( !init_ok )
   {
@@ -117,7 +117,7 @@ void App::runControlLoop()
     robot->updateController( dt );
 
     telemetry.onTick( raw_loop_us );
-    ui.update( HAL_GetTick() );
+    operator_ui.update( HAL_GetTick() );
   }
 }
 
@@ -125,10 +125,10 @@ void App::runControlLoop()
 
 void App::haltWithMessage( char const* status )
 {
-  ui.setStatusOverride( status );
+  operator_ui.setStatusOverride( status );
 
   while ( true )
-    ui.update( HAL_GetTick() ); // keeps drawing the errors; the buttons cannot start anything without a robot loop
+    operator_ui.update( HAL_GetTick() ); // keeps drawing the errors; the buttons cannot start anything without a robot loop
 }
 
 void App::faultLoop()
@@ -150,6 +150,6 @@ void App::faultLoop()
       can_motors_rear .checkCanHealth( 200 );
     }
 
-    ui.update( now );
+    operator_ui.update( now );
   }
 }
