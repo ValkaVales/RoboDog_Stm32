@@ -51,11 +51,38 @@ private:
   bool is_faulted;
   double dt_sum_s;
 
+  // The velocity command the gait is asked to realize.
+  // Used to be a local built fresh at every updateController() call and hard-wired to zero.
+  GaitCommand gait_command;
+
+  // Residual joint offsets, radians, added to the IK result before the command goes to the motors: [leg][q0,q1,q2], leg order FL, FR, RL, RR (DogLegId).
+  //
+  // This is the injection point for a learned policy.
+  // Training a locomotion policy to output absolute joint angles means it must first rediscover walking from nothing.
+  // Adding a small correction on top of a gait that already works means a randomly initialized policy IS that working gait with a slight tremor.
+  // 
+  // The result is the same controller either way, but one trains in an hour and the other does not train at all.
+  Real joint_offsets_rad[JOINTS_COUNT];
+  bool has_joint_offsets;
+
 public:
   RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, RobotMovingMode moving_mode );
   ~RobotDog();
 
   bool init();
+
+  // Back to the state right after init():
+  // clears the fault latch, the accumulated time, the gait generator, the jump controller, the velocity command and the residual offsets.
+  // MUST be called on every RL episode reset, together with PhysicsWorld::restoreState().
+  //
+  // is_faulted is the important one: once latched, updateController() returns immediately and FOREVER.
+  // In a training run that shows up as a policy that silently stops learning.
+  // 
+  // start_time_s seeds the controller clock, i.e. WHERE IN THE STEP CYCLE the episode begins.
+  // Randomizing it across episodes is what stops a policy from silently learning "the episode always starts with the front-left foot lifting".
+  void reset( double start_time_s = 0.0 );
+
+  bool isFaulted() const { return is_faulted; }
 
   RobotMovingMode movingMode() const { return moving_mode; }
   void setMovingMode( RobotMovingMode mode );
@@ -75,7 +102,21 @@ public:
   RobotDog_Leg const& legRR() const { return leg_rr; }
 
   void setGaitType( DogGaitType type );
+  void setGaitTypeHard( DogGaitType type ); // no blend; for an episode reset
   void setGaitParams( GaitParams const& params ); // smooth transition to arbitrary params
+
+  GaitCommand const& gaitCommand() const { return gait_command; }
+  void setGaitCommand( GaitCommand const& cmd ) { gait_command = cmd; }
+
+  // offsets_rad - 12 values, [leg][q0,q1,q2], leg order FL, FR, RL, RR; nullptr clears them.
+  // Applied AFTER inverse kinematics and then clamped to the joint limits, so a policy can never command a pose the leg cannot reach
+  // (and can never trip the limit check that disarms the robot).
+  void setJointOffsetsRad( Real const* offsets_rad, int joints_count );
+  void clearJointOffsets() { setJointOffsetsRad( nullptr, JOINTS_COUNT ); }
+
+  // Simulation time this controller has accumulated, in seconds.
+  // This is the time base the gait phase runs on - see the note on myGlobalTime() in the .cpp.
+  double controllerTime() const { return dt_sum_s; }
 
   // dt is used only by the simulated motors; on stm32 you may pass 0.
   bool updateController( Real dt );
@@ -83,10 +124,10 @@ public:
   void disarmAllLegs();
 
 private:
-#if defined(DOG_PLATFORM_STM32)
+  bool moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_local_pos_m, int leg_index );
+
   // Ramps every active leg from its current pose to config.startup_stand_foot_m, all legs together, then waits for every motor.
   bool moveAllLegsToStand();
-#endif
 
   // Logs what failed and on which leg ("-" = not leg-specific), disarms everything, latches the fault. Start-up and run time alike.
   bool fail( char const* what, char const* leg_name );
@@ -98,6 +139,6 @@ private:
   void sampleSquatCurrents();
 #endif
 
-  static double myGlobalTime(); // real global time in seconds
+  double myGlobalTime() const; // the controller's own time base, in seconds
   double dtSum() const; // sim time in seconds (sum of all dt's)
 };

@@ -1,5 +1,5 @@
 #include "dog_consts.h"
-#include "Dbg/dbg.h"
+#include "dog_platform.h"
 
 
 char const* modeName( RobotMovingMode mode )
@@ -12,7 +12,7 @@ char const* modeName( RobotMovingMode mode )
   case RobotMovingMode::SIMPLE_JUMPING        : return "Jumping test";
   case RobotMovingMode::SLOW_SQUAT            : return "Slow Squat";
   default:
-    logErr( "Unknown moving mode %d", mode );
+    DOG_LOG_ERR( "Unknown moving mode %d", (int)mode );
     break;
   }
   return nullptr;

@@ -65,7 +65,6 @@ RobotDog_Leg::RobotDog_Leg(
 {
 }
 
-#if defined(DOG_PLATFORM_STM32) // calls LegActuatorsGim::legacyInit(), which the sim backend does not have
 bool RobotDog_Leg::legacyInit()
 {
   DOG_LOG( "RobotDog_Leg::legacyInit()" );
@@ -79,7 +78,6 @@ bool RobotDog_Leg::legacyInit()
   initControllerData();
   return true;
 }
-#endif
 
 void RobotDog_Leg::initControllerData()
 {

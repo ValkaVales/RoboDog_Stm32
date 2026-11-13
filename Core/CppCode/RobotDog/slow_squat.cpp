@@ -96,7 +96,7 @@ void SlowSquatController::trackFootErrors()
 
 void SlowSquatController::logCycleAndReset( int finished_cycle )
 {
-  static_assert( LEGS_COUNT == 4, "the cycle log line lists four legs" );
+  DOG_ASSERT( LEGS_COUNT == 4 );
 
   char text[LEGS_COUNT][16];
   for ( int i = 0; i < LEGS_COUNT; ++i )

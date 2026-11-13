@@ -48,6 +48,16 @@ struct GaitParams
   Real swing_peak_pos           = 0.75f; // 0.5 = mid-step, 0.65..0.75 = maximum shifted forward
   Real swing_front_arrive_phase = 0.8f;  // when in time the foot has already reached x_front
 
+  // 0 = the original swing profile,
+  // 1 = a profile whose horizontal velocity matches stance at both ends of the swing (cubic Hermite with end slopes -(1-duty)/duty).
+  //
+  // The reasoning was sound - stance drags the foot back at a constant speed while the original swing parks it at the front,
+  // so touchdown has a velocity STEP in the commanded trajectory - but MEASURED IT DOES NOT HELP.
+  // Commanded jitter was unchanged (17.16 -> 17.21 rad/s^2) and the tracked result got worse (17.1 -> 20.3 at the accurate solver settings).
+  // 
+  // The tremble comes from somewhere else. Kept, off by default, so the experiment does not have to be redone.
+  Real swing_velocity_match = 0.0f;
+
   Real step_height   = 0.07f; // m
   Real step_length_x = 0.0f;  // m
   Real step_length_y = 0.0f;  // m
@@ -63,11 +73,87 @@ struct GaitParams
 };
 
 
+// How the gait reacts to a sloped surface. See applySlope() for the reasoning.
+struct SlopeAdaptationParams
+{
+  bool enabled = true;
+
+  // Fraction of the terrain angle the BODY follows.
+  // 1 = parallel to the surface, 0 = horizontal.
+  // 
+  // Parallel keeps all four legs in the middle of their workspace (on a 15 degree slope a horizontal body needs 13 cm more leg on one end than the other).
+  // Less than 1 on the way down keeps the nose from diving onto the front legs, which are already doing the braking.
+  Real body_parallel_coeff_up   = 1.0f;
+  Real body_parallel_coeff_down = 0.8f;
+
+  // Multiplier on the uphill shift h * tan(alpha).
+  // 1 is the EXACT cancellation of how far the centre of mass's gravity projection slides downhill;
+  // it is not a tuning constant, but the knob exists so the effect can be switched off and compared.
+  Real com_shift_gain = 1.0f;
+
+  // Height of the centre of mass above the plane of the feet, metres.
+  // Measured on this robot:
+  // CoM at 0.270, feet at 0.028.
+  Real com_height_m = 0.24f;
+
+  // Cap on the shift, metres.
+  // h * tan(alpha) grows without bound; the leg workspace does not.
+  // 
+  // At 0.07 m (about 16 degrees on this robot) the rear foot still reaches the back of its stride with the longitudinal sway on top.
+  // Beyond that the IK fails and the robot disarms itself, which is a worse outcome than a slightly short shift.
+  Real max_shift_m = 0.07f;
+};
+
+
 class GaitGenerator
 {
 private:
   GaitParams params;
 
+  SlopeAdaptationParams slope;
+  Real terrain_pitch = 0.0f; // rad, positive = uphill AHEAD
+  Real terrain_roll  = 0.0f; // rad, positive = ground rises to the LEFT (+Y)
+
+  std::array<Vector3, LEGS_COUNT> leg_origins_m; // in the body frame; needed to rotate about the body centre
+  bool has_leg_origins = false;
+
+  // ---------------------------------------------------------------------------------------------------------------- Touchdown handling
+  // Contact flags as reported by the foot sensors (noise and all), set once per control step.
+  std::array<bool, LEGS_COUNT> foot_contact{ { false, false, false, false } };
+
+  // Ground probing: after the planned swing ends, a foot that has NOT touched anything keeps going down until it does.
+  // Without this a descent is unwalkable - the planned touchdown height is the plane under the trunk, the ground ahead is lower,
+  // and the foot simply hangs in the air while the body pitches into the hole.
+  mutable std::array<Real  , LEGS_COUNT>  probe_z_m         { { 0, 0, 0, 0 } };    // extra downward reach, <= 0
+  mutable std::array<bool  , LEGS_COUNT>  probe_latched     { { false, false, false, false } }; // contact seen this stance
+  mutable std::array<bool  , LEGS_COUNT>  was_swing         { { false, false, false, false } };
+
+  // ---- extra stance width, commanded from outside (see setStanceWidthOffset)
+  Real stance_width_command_m = 0.0f;                                                              // m per side, + wider
+  mutable std::array<Real  , LEGS_COUNT>  stance_width_leg_m   { { 0.0f, 0.0f, 0.0f, 0.0f } };      // what each leg has now
+  mutable std::array<Real  , LEGS_COUNT>  stance_width_from_m  { { 0.0f, 0.0f, 0.0f, 0.0f } };      // what it stood with at lift-off
+  mutable std::array<bool  , LEGS_COUNT>  stance_width_swing   { { false, false, false, false } };
+  mutable std::array<double, LEGS_COUNT>  stance_width_time    { { -1.0, -1.0, -1.0, -1.0 } };      // last update, < 0 = none yet
+  Real stance_width_max_speed_m_s = 0.3f;
+  mutable std::array<double, LEGS_COUNT>  stance_start_time { { -1, -1, -1, -1 } }; // < 0 = no history yet
+  mutable std::array<Real  , LEGS_COUNT>  touch_z_m         { { 0, 0, 0, 0 } };       // planned z at the moment of early touchdown
+
+  // Master switch for the touchdown handling below.
+  // 
+  // OFF by default: it is implemented and runs, but with a PROXIMITY contact signal
+  // (foot within 1 cm of the ground, which is what the simulator's flag currently is)
+  // it holds the foot exactly where the plan would have pressed it in, and an unloaded foot on an incline loses more than a hanging one gains.
+  // 
+  // It wants a LOAD-based contact - which is what a real foot switch reports. See the README.
+  bool touchdown_enabled = false;
+
+  Real probe_rate_m_s   = 0.25f; // how fast the foot searches downward
+  Real probe_max_m      = 0.08f; // how far it may search
+  // Once contact is reported the target goes THIS much further down, so the foot actually loads.
+  // A contact sensor fires at first touch; a foot held exactly there carries no weight and the robot stands on three legs without knowing it.
+  Real probe_press_m    = 0.015f;
+
+  // ----------------------------------------------------------------------------------------------------------------
   std::array<Real, LEGS_COUNT> phase_addon_on_switch;
 
   GaitParams transition_from_params;
@@ -81,6 +167,60 @@ private:
 
 public:
   GaitGenerator( DogGaitType type );
+
+  // Returns the generator to the state a freshly constructed one would be in, keeping the current gait type.
+  // Needed for RL: an episode reset restores the physics world exactly, but stance_hold_*, switch_* and phase_addon_on_switch live HERE
+  // and would otherwise survive the reset, making the first steps of a new episode depend on the previous one.
+  void reset();
+  void reset( DogGaitType type );
+
+  // Phase of one leg in [0,1): 0 = start of stance, duty_factor = the stance->swing boundary.
+  // Exposed because a learned policy has to SEE where in the step cycle it is;
+  // without it the observation is ambiguous - the same joint angles occur twice per cycle with opposite intent.
+  Real legPhase01( DogLegId leg_id, double global_time ) const;
+  bool isLegSwinging( DogLegId leg_id, double global_time ) const;
+
+  // ---------------------------------------------------------------------------------------------------------------- Slope adaptation
+  // Terrain angles in the body's yaw frame.
+  // Whoever estimates them (a plane fit through recent contact points, or the simulator's ground truth) sets them here; the generator only USES them.
+  void setTerrainSlope( Real pitch_rad, Real roll_rad ) { terrain_pitch = pitch_rad; terrain_roll = roll_rad; }
+  Real terrainPitch() const { return terrain_pitch; }
+  Real terrainRoll () const { return terrain_roll;  }
+
+  void setSlopeAdaptation( SlopeAdaptationParams const& p ) { slope = p; }
+  SlopeAdaptationParams const& slopeAdaptation() const { return slope; }
+  SlopeAdaptationParams      & slopeAdaptation()       { return slope; }
+
+  // Extra stance width, metres PER SIDE on top of GaitParams: + wider, - narrower. Zero leaves the gait exactly as it is.
+  //
+  // Only a leg in SWING follows a change: it moves over during the swing and lands at the new width. A foot on the ground keeps the width
+  // it landed with, so changing the command never drags a supporting foot sideways - the support widens step by step.
+  // The sideways speed of a swinging foot is limited (stance_width_max_speed_m_s), so a command that jumps just before touchdown
+  // cannot fling the foot. Meant for a learned policy: it decides WHEN the feet should go wider, the gait itself stays untouched.
+  void setStanceWidthOffset( Real metres_per_side ) { stance_width_command_m = metres_per_side; }
+  Real stanceWidthOffset() const { return stance_width_command_m; }
+  Real legStanceWidthOffset( DogLegId leg_id ) const { return stance_width_leg_m[ static_cast<int>( leg_id ) ]; }
+
+  // Leg pivots in the body frame, metres, indexed by DogLegId.
+  // Required for the body-attitude part of the slope adaptation (a rotation about the body centre moves each leg's origin too).
+  void setLegOrigins( std::array<Vector3, LEGS_COUNT> const& origins_m ) { leg_origins_m = origins_m; has_leg_origins = true; }
+
+  // Contact flags for the current control step, indexed by DogLegId.
+  // Feed the sensor flags as they are: a policy trained on perfect contacts is the one that breaks on hardware.
+  void setFootContacts( bool const contact[LEGS_COUNT] ) { for ( int i = 0; i < LEGS_COUNT; ++i ) foot_contact[i] = contact[i]; }
+
+  void setGroundProbing( Real rate_m_s, Real max_m, Real press_m = 0.015f ) { probe_rate_m_s = rate_m_s; probe_max_m = max_m; probe_press_m = press_m; }
+
+  Real probeDepth( DogLegId leg_id ) const { return probe_z_m[ static_cast<int>( leg_id ) ]; }
+  Real probeRate () const { return probe_rate_m_s; }
+  void setTouchdownEnabled( bool on ) { touchdown_enabled = on; }
+  bool touchdownEnabled() const { return touchdown_enabled; }
+  Real probeMax  () const { return probe_max_m;   }
+  Real probePress() const { return probe_press_m; }
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // Short human-readable name of a gait type, for HUDs and logs.
+  static char const* gaitTypeName( DogGaitType type );
 
   // Built-in presets. Take one, tweak fields, feed back via setParams*().
   static GaitParams makeGaitParams( DogGaitType type );
@@ -124,6 +264,10 @@ private:
   static Vector3 evalFootTargetByPhaseInfo ( GaitParams const& p, DogLegId leg_id, GaitPhaseInfo const& phase_info, GaitCommand const& cmd );
 
   Vector3 applyStanceHold( DogLegId leg_id, GaitPhaseInfo const& phase_info, Vector3 const& raw_target, GaitCommand const& cmd ) const;
+
+  Vector3 applySlope( DogLegId leg_id, Vector3 const& target ) const;
+  Real    updateStanceWidth( DogLegId leg_id, GaitPhaseInfo const& phase_info, double global_time ) const;
+  Vector3 applyGroundProbe( DogLegId leg_id, GaitPhaseInfo const& phase_info, double global_time, Vector3 const& target ) const;
 
 
   // static helper methods

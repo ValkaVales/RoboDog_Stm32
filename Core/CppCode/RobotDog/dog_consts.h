@@ -5,7 +5,9 @@
 using namespace zygo;
 
 
-constexpr int LEGS_COUNT = 4;
+constexpr int LEGS_COUNT          = 4;
+constexpr int JOINTS_IN_ONE_LEG   = 3;
+constexpr int JOINTS_COUNT        = LEGS_COUNT * JOINTS_IN_ONE_LEG;
 
 constexpr u32 MAX_ENCODER_AGE_MS   = 100;
 constexpr u32 MAX_HEARTBEAT_AGE_MS = 350;

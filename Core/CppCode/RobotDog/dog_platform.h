@@ -21,14 +21,17 @@
 #if defined(DOG_PLATFORM_PC)
 
   #include <stdio.h>
+  #include <zygo/core/assert.h>
   #define DOG_LOG( fmt, ... )     printf( fmt "\r\n", ##__VA_ARGS__ )
   #define DOG_LOG_ERR( fmt, ... ) printf( "ERROR:  " fmt "\r\n", ##__VA_ARGS__ )
+  #define DOG_ASSERT( expr )      ZgAssert( expr )
 
 #else // DOG_PLATFORM_STM32
 
   #include <Dbg/dbg.h>
   #define DOG_LOG( fmt, ... )     logg  ( fmt, ##__VA_ARGS__ )
   #define DOG_LOG_ERR( fmt, ... ) logErr( fmt, ##__VA_ARGS__ )
+  #define DOG_ASSERT( expr )      MyAssert( expr )
 
 #endif
 

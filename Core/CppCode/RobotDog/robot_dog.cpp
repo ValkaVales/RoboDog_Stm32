@@ -1,5 +1,6 @@
 #include "robot_dog.h"
 #include "leg_transmission.h"
+#include <array>
 #include <cmath>
 #include <algorithm>
 
@@ -28,7 +29,10 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
 
   , is_faulted ( false )
   , dt_sum_s ( 0.0 )
+  , has_joint_offsets ( false )
 {
+  for ( int i = 0; i < JOINTS_COUNT; ++i )
+    joint_offsets_rad[i] = 0.0f;
 }
 
 RobotDog::~RobotDog()
@@ -38,7 +42,7 @@ RobotDog::~RobotDog()
 
 void RobotDog::setMovingMode( RobotMovingMode mode )
 {
-  logg( "RobotDog::setMovingMode( %d : %s )", mode, modeName( mode ) );
+  DOG_LOG( "RobotDog::setMovingMode( %d : %s )", (int)mode, modeName( mode ) );
   moving_mode = mode;
 }
 
@@ -55,6 +59,18 @@ bool RobotDog::fail( char const* what, char const* leg_name )
 bool RobotDog::init()
 {
   DOG_LOG( "\nRobotDog::init() -------------" );
+
+  // The gait needs the leg pivots to rotate foot targets about the body centre (slope adaptation).
+  // Origins are DESIGN-frame millimetres; the gait works in metres about the same origin,
+  // and the body-attitude rotation only cares about the offsets between legs, so no CoM correction here.
+  {
+    std::array<Vector3, LEGS_COUNT> origins;
+    origins[ (int)DogLegId::FrontLeft  ] = leg_fl.legOriginBodyMm() / MILLIMETERS_IN_METER;
+    origins[ (int)DogLegId::FrontRight ] = leg_fr.legOriginBodyMm() / MILLIMETERS_IN_METER;
+    origins[ (int)DogLegId::RearLeft   ] = leg_rl.legOriginBodyMm() / MILLIMETERS_IN_METER;
+    origins[ (int)DogLegId::RearRight  ] = leg_rr.legOriginBodyMm() / MILLIMETERS_IN_METER;
+    gait.setLegOrigins( origins );
+  }
 
 #if 0
   // The calibrations need the leg in closed loop, and the staged start below has not run yet.
@@ -277,9 +293,6 @@ bool RobotDog::init()
 
     if ( !leg->motors().moveToJointAnglesSlowly( zero_q, 100.0f ) )
       return fail( "moveToJointAnglesSlowly( zero_q )", leg->name() );
-
-    if ( !leg->setMaxLimits( 10.0f ) )
-      return fail( "setMaxLimits(10.0f)", leg->name() );
   }
 #endif
 
@@ -479,9 +492,51 @@ double RobotDog::dtSum() const // in seconds
   return dt_sum_s;
 }
 
-double RobotDog::myGlobalTime() // in seconds
+// The controller's OWN time base: the sum of every dt it has been stepped with.
+//
+// It used to be dogTimeSeconds(), which on PC reads a single GLOBAL SimClock.
+// That tied the gait phase to a clock nobody in this class owns, with two consequences that only matter for RL:
+//   - an episode reset could not rewind the phase, so every episode started somewhere else in the step cycle for reasons invisible to the learner;
+//   - several robots could not be stepped independently, which rules out parallel environments - the single biggest lever on how long a training run takes.
+// 
+// Accumulating dt is also strictly better on stm32: monotonic, no wraparound, no shared state.
+double RobotDog::myGlobalTime() const // in seconds
 {
-  return dogTimeSeconds();
+  //return dogTimeSeconds();
+  return dt_sum_s;
+}
+
+void RobotDog::reset( double start_time_s )
+{
+  is_faulted = false;
+  dt_sum_s   = start_time_s;
+
+  gait_command = GaitCommand();
+  gait.reset();
+
+  clearJointOffsets();
+
+  if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
+    initSimpleJump();
+}
+
+void RobotDog::setJointOffsetsRad( Real const* offsets_rad, int joints_count )
+{
+  DOG_ASSERT( joints_count == JOINTS_COUNT );
+
+  if ( !offsets_rad )
+{
+    for ( int i = 0; i < JOINTS_COUNT; ++i )
+      joint_offsets_rad[i] = 0.0f;
+
+    has_joint_offsets = false;
+    return;
+  }
+
+  for ( int i = 0; i < JOINTS_COUNT; ++i )
+    joint_offsets_rad[i] = offsets_rad[i];
+
+  has_joint_offsets = true;
 }
 
 void RobotDog::setGaitType( DogGaitType type )
@@ -490,10 +545,40 @@ void RobotDog::setGaitType( DogGaitType type )
   gait.setGaitTypeSmooth( type, time );
 }
 
+void RobotDog::setGaitTypeHard( DogGaitType type )
+{
+  gait.reset( type );
+}
+
 void RobotDog::setGaitParams( GaitParams const& params )
 {
   double time = myGlobalTime();
   gait.setParamsSmooth( params, time );
+}
+
+// Inverse kinematics, then the residual correction, then a clamp to the joint limits.
+//
+// The clamp is not optional:
+// setJointAnglesRad() asserts on an out-of-limits pose and, in a release build, returns false - which the caller below turns into disarm + is_faulted.
+// A policy that once asks for 0.001 rad past a limit would permanently kill the robot mid-episode.
+bool RobotDog::moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_local_pos_m, int leg_index )
+{
+  if ( !leg.isActive() )
+    return true;
+
+  phys::JointAngles q;
+  if ( !leg.calcJointAnglesForReachableFootTarget( target_local_pos_m, q ) )
+    return false;
+
+  Real const* off = joint_offsets_rad + leg_index * JOINTS_IN_ONE_LEG;
+
+  q.q0 += off[0];
+  q.q1 += off[1];
+  q.q2 += off[2];
+
+  leg.kinematics().clampToLimits( q );
+
+  return leg.setJointAnglesRad( q );
 }
 
 bool RobotDog::updateController( Real dt )
@@ -510,10 +595,7 @@ bool RobotDog::updateController( Real dt )
   dt_sum_s += static_cast<double>(dt);
   double time = myGlobalTime();
 
-  GaitCommand cmd; // TODO
-  cmd.vx = 0.0;
-  cmd.vy = 0.0;
-  cmd.yaw_rate = 0.0;
+  GaitCommand const& cmd = gait_command;
 
   switch ( moving_mode )
   {
@@ -538,10 +620,21 @@ bool RobotDog::updateController( Real dt )
     Vector3 p_rr = gait.getFootTarget( DogLegId::RearRight,  time, cmd );
 
     bool commands_ok = true;
-    if ( !leg_fl.moveFootTo( p_fl ) ) commands_ok = false;
-    if ( !leg_fr.moveFootTo( p_fr ) ) commands_ok = false;
-    if ( !leg_rl.moveFootTo( p_rl ) ) commands_ok = false;
-    if ( !leg_rr.moveFootTo( p_rr ) ) commands_ok = false;
+
+    if ( !has_joint_offsets )
+    {
+      // Reachable variant: a gait target beyond the leg's reach stretches the leg instead of disarming the robot.
+      if ( !leg_fl.moveFootToReachable( p_fl ) ) commands_ok = false;
+      if ( !leg_fr.moveFootToReachable( p_fr ) ) commands_ok = false;
+      if ( !leg_rl.moveFootToReachable( p_rl ) ) commands_ok = false;
+      if ( !leg_rr.moveFootToReachable( p_rr ) ) commands_ok = false;
+    } else
+    {
+      if ( !moveFootWithOffsets( leg_fl, p_fl, 0 ) ) commands_ok = false;
+      if ( !moveFootWithOffsets( leg_fr, p_fr, 1 ) ) commands_ok = false;
+      if ( !moveFootWithOffsets( leg_rl, p_rl, 2 ) ) commands_ok = false;
+      if ( !moveFootWithOffsets( leg_rr, p_rr, 3 ) ) commands_ok = false;
+    }
 
     if ( !commands_ok )
       return fail( "gait command failed", "-" );

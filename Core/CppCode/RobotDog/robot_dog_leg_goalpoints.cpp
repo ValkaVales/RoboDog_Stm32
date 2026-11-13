@@ -19,6 +19,56 @@ bool RobotDog_Leg::calcJointAnglesForFootTarget( Vector3 const& target_local_pos
   return true;
 }
 
+bool RobotDog_Leg::calcJointAnglesForReachableFootTarget( Vector3 const& target_local_pos_m, phys::JointAngles& out_q )
+{
+  phys::JointAngles current_q;
+  if ( !actuators.readJointAnglesRad( current_q ) )
+    return false; // stale encoder data; already reported by the actuators
+
+  if ( leg_kinematics.inverse( target_local_pos_m, current_q, out_q ) )
+    return true;
+
+  // The current foot position is reachable by definition. If even it does not solve, something is really wrong - fail as before.
+  const Vector3 from = leg_kinematics.forward( current_q );
+
+  if ( !leg_kinematics.inverse( from, current_q, out_q ) )
+  {
+    DOG_LOG_ERR( "inverse kinematics failed even for the current foot position (%5.1f, %5.1f, %5.1f)", from.x * 1000.0f, from.y * 1000.0f, from.z * 1000.0f );
+    return false;
+  }
+
+  // Bisection on the segment current -> target: out_q always holds the furthest point that solved. 8 steps = 1/256 of the segment.
+  Real lo = REAL_ZERO;
+  Real hi = REAL_ONE;
+  phys::JointAngles q_try;
+
+  for ( int it = 0; it < 8; ++it )
+  {
+    const Real mid = REAL_HALF * ( lo + hi );
+
+    if ( leg_kinematics.inverse( from + ( target_local_pos_m - from ) * mid, current_q, q_try ) )
+    {
+      lo = mid;
+      out_q = q_try;
+    } else
+    {
+      hi = mid;
+    }
+  }
+
+  ++ik_clamp_count; // no log line: during training this happens on every slope edge, in every thread
+  return true;
+}
+
+bool RobotDog_Leg::moveFootToReachable( Vector3 const& target_local_pos_m )
+{
+  phys::JointAngles q;
+  if ( !calcJointAnglesForReachableFootTarget( target_local_pos_m, q ) )
+    return false;
+
+  return setJointAnglesRad( q );
+}
+
 bool RobotDog_Leg::moveFootTo( Vector3 const& target_local_pos_m ) // returns false, if can NOT move
 {
   phys::JointAngles q;

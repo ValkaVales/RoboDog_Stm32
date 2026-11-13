@@ -104,6 +104,7 @@ private:
 
   std::vector<GoalPoint> goal_points;
   int prev_goal_point_idx;
+  int ik_clamp_count = 0;
   bool was_moved_to_first_goal_point;
 
 public:
@@ -116,13 +117,8 @@ public:
     , KneeBend knee_bend
     );
 
-#if defined(DOG_PLATFORM_STM32)
   bool legacyInit();          // brings up THIS leg alone (no staged start) - for the manual calibrations in RobotDog::init()
-#endif
   void initControllerData(); // prepares goal points without touching the physical motors
-#if defined(DOG_PLATFORM_PC)
-  bool setMaxLimits( float run_current_A ); // stm32: LegActuatorsGim::applyRunLimits() - per-drive limits from torque
-#endif
 
   char const* name() const { return leg_name; }
 
@@ -157,10 +153,23 @@ public:
     phys::JointAngles& out_q
   );
 
+  // The same for a target that may lie OUTSIDE the leg's reach - what the gait produces when the slope adaptation or the ground probe
+  // reaches for ground that is further away than the leg is long (a foot stepping off the edge of a slope, a deep hollow).
+  // Instead of failing, the target is pulled back along the line towards the CURRENT foot position (reachable by definition) to the
+  // furthest point IK can still solve: the leg stretches as far as it can towards the target, and the robot keeps walking.
+  // calcJointAnglesForFootTarget() failed there, and the controller disarmed every leg of a robot that was standing perfectly well.
+  bool calcJointAnglesForReachableFootTarget(
+    Vector3 const& target_local_pos_m,
+    phys::JointAngles& out_q
+  );
+
+  int ikClampCount() const { return ik_clamp_count; } // how many times a target had to be pulled back
+
   bool setJointAnglesRad( phys::JointAngles const& q );
 
   //
   bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move
+  bool moveFootToReachable( Vector3 const& target_local_pos_m ); // see calcJointAnglesForReachableFootTarget()
   bool waitForAllMotorsTargetAngle();
 
   // Releases all three motors so the leg can be moved BY HAND and prints the joint angles whenever they change.
