@@ -51,6 +51,25 @@ private:
   bool is_faulted;
   double dt_sum_s;
 
+  // What latched the fault: "what (leg X)". Empty while not faulted. For the operator screen.
+  char last_error[96];
+
+  // Runtime mode switch (requestMovingMode()): every switch first brings all feet to the stand pose,
+  // because that is exactly where the init of every mode expects the robot to be.
+  struct ModeTransition
+  {
+    bool            active = false;
+    RobotMovingMode target = RobotMovingMode::HOLD;
+    double          start_time_s = 0.0;
+    double          duration_s   = 0.0;
+    Vector3         start_foot_m[LEGS_COUNT]; // leg-local, where every foot was commanded when the switch began
+  } transition;
+
+  // The gait does not start where the stand ends (other height, feet at their step positions):
+  // after a runtime switch its foot targets are blended in from the stand pose over GAIT_BLEND_IN_S.
+  bool   gait_blend_active = false;
+  double gait_blend_start_s = 0.0;
+
   // Gravity feed-forward fade level, 0..1 (see updateGravityFeedForward()).
   Real gravity_ff_level;
   bool gravity_ff_reported; // the torques are logged once each time the fade-in completes
@@ -89,7 +108,20 @@ public:
   bool isFaulted() const { return is_faulted; }
 
   RobotMovingMode movingMode() const { return moving_mode; }
+
+  // RAW switch: only changes the mode variable - no transition, no init of the new mode.
+  // Fine for the constructor-time choice and for RL; at run time use requestMovingMode().
   void setMovingMode( RobotMovingMode mode );
+
+  // Safe switch at run time (buttons, a remote): all feet first move to the stand pose (HOLD meanwhile),
+  // then the new mode is started exactly as init() would start it - the squat and the jump from the stand, the gait blended in.
+  // A request during a transition retargets it. Refused when faulted.
+  bool requestMovingMode( RobotMovingMode mode );
+  bool isChangingMode() const { return transition.active; }
+  RobotMovingMode requestedMode() const { return transition.active ? transition.target : moving_mode; }
+
+  // "" while healthy; after a fault - what failed and on which leg.
+  char const* lastError() const { return last_error; }
   RobotDogConfig const& cfg() const { return config; }
 
   GaitGenerator      & gaitGenerator()       { return gait; }
@@ -136,11 +168,21 @@ private:
   // Logs what failed and on which leg ("-" = not leg-specific), disarms everything, latches the fault. Start-up and run time alike.
   bool fail( char const* what, char const* leg_name );
 
+  // Mode switching (see requestMovingMode()).
+  bool updateModeTransition( double time );
+  bool enterMode( RobotMovingMode mode, double time ); // the mode-specific start, from the stand pose
+  bool moveLegsToFootTargets( Vector3 const targets_m[LEGS_COUNT] ); // per-leg targets; all IK first, then all commands
+  bool commandedFootPosition( RobotDog_Leg& leg, Vector3& out_local_m ); // FK of the last commanded pose
+  Real gaitBlendIn( double time ) const; // 0 -> 1 after a runtime switch into the gait; 1 otherwise
+
   bool initSimpleJump();
   bool initSlowSquat();
 
   // Splits the weight between the standing legs and hands every leg its share; fades in and out with the mode.
-  void updateGravityFeedForward( Real dt );
+  void updateGravityFeedForward( Real dt, double time );
+
+  // How much of the weight leg may carry right now, 0..1: 1 standing, 0 in swing, a smooth ramp around touchdown and lift-off.
+  Real legSupportWeight( DogLegId leg_id, double time ) const;
 
 #if defined(DOG_PLATFORM_STM32)
   void sampleSquatCurrents();

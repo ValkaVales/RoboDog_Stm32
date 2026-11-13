@@ -48,9 +48,14 @@ Real GaitGenerator::legPhase01( DogLegId leg_id, double global_time ) const
 
 bool GaitGenerator::isLegSwinging( DogLegId leg_id, double global_time ) const
 {
+  return legPhaseInfo( leg_id, global_time ).is_swing;
+}
+
+GaitPhaseInfo GaitGenerator::legPhaseInfo( DogLegId leg_id, double global_time ) const
+{
   GaitParams const p = getCurrentGeomParams( global_time );
   Real const phase = calcPhase( p, leg_id, global_time, getCurrentPhaseAddon( leg_id, global_time ) );
-  return decodePhase( p, phase ).is_swing;
+  return decodePhase( p, phase );
 }
 
 char const* GaitGenerator::gaitTypeName( DogGaitType type )

@@ -135,6 +135,11 @@ RobotDogConfig::RobotDogConfig()
   , body_mass_kg      ( 22.0f )
   , gravity_ff_scale  (  1.0f )
   , gravity_ff_ramp_s (  1.0f )
+
+  , com_x_mm ( 0.0f )
+  , com_y_mm ( 0.0f )
+
+  , gravity_ff_stance_ramp ( 0.15f )
 {
   // leg_kinematics defaults already describe the current leg:
   // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 139 mm,

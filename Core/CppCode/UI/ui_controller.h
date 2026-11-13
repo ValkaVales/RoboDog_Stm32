@@ -6,8 +6,24 @@
 #include "RobotDog/dog_consts.h"
 
 
+// The operator screen, 320 x 240. Only DRAWS - what to show and when is decided by OperatorUi.
+//
+//     0  Zygo Bot                         title
+//    30  mode:                            label
+//    42  Slow Squat                       current mode
+//    72  next (Left/Right, OK):           label
+//    84  Hold                             mode OK would switch to
+//   108  OK / switching... / FAULT ...    status
+//   130  errors: N                        label
+//   142  8 lines of the newest errors, newest on top
+//
+// Every redraw*() draws at once (direct SPI, a few ms for one line) - call them one at a time from the main loop.
 class UiController
 {
+public:
+  static const int ERROR_LINES     = 8;
+  static const int ERROR_LINE_CHARS = 45; // 320 px / 7 px
+
 private:
   MyGraphics & gr;
 
@@ -16,15 +32,19 @@ private:
 
   UiText txt_current_mode;
   UiText txt_desired_mode;
+  UiText txt_status;
 
 public:
   UiController( MyGraphics & gr, bool show = false );
   ~UiController();
 
+  // The whole screen: background, labels and every text. Slow (full screen) - once at start-up.
   void redraw( bool force_redraw_bk = false );
-  void redrawAllDirect( bool force_redraw_bk = false );
 
   void redrawCurrentMode( RobotMovingMode current_mode );
   void redrawDesiredMode( RobotMovingMode desired_mode );
-};
+  void redrawStatus     ( char const* text, MyColor color );
 
+  void redrawErrorCount( u32 count );
+  void redrawErrorLine ( int line, char const* text ); // line 0 = top = newest; "" clears it
+};

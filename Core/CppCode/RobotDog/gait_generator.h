@@ -180,6 +180,9 @@ public:
   Real legPhase01( DogLegId leg_id, double global_time ) const;
   bool isLegSwinging( DogLegId leg_id, double global_time ) const;
 
+  // Stance or swing, and how far into it (0..1). Used to decide how much of the weight a leg is carrying (gravity feed-forward).
+  GaitPhaseInfo legPhaseInfo( DogLegId leg_id, double global_time ) const;
+
   // ---------------------------------------------------------------------------------------------------------------- Slope adaptation
   // Terrain angles in the body's yaw frame.
   // Whoever estimates them (a plane fit through recent contact points, or the simulator's ground truth) sets them here; the generator only USES them.

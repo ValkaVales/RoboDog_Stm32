@@ -4,49 +4,35 @@
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
 #include "UI/ui_controller.h"
-#include "PhysicalUI/physical_ui.h"
-#include "DbgScreenLogger/dbg_screen_logger.h"
-#include "TestMotors/three_motors_test.h"
-#include "TestMotors/one_motor_test.h"
-#include "TestMotors/two_legs_test.h"
+#include "Ui/operator_ui.h"
 
 
-class App : public PhysUiCallback
+// The composition root: owns the hardware objects and the robot, runs the start-up and the control loop.
+// Everything else lives next to it:
+//   app_config.h              - every switch (start mode, menu, bench shortcuts, telemetry)
+//   robot_wiring.cpp          - CAN ids, zero addons, directions, Kt of the 12 drives
+//   control_loop_timer.h      - the fixed 2 ms tick
+//   Diagnostics/telemetry.*   - T / H / Iq peak / bus counter logs (UART)
+//   Diagnostics/bench_tests.* - motor tests, CAN diagnostics, graphics tests
+//   Ui/operator_ui.*          - screen + buttons, non-blocking; Ui/error_log.* - errors for the screen
+class App
 {
 private:
-  u32 prev_t;
-
   SpiPorts spi_ports_lcd;
   LcdAndTouch lcd;
   MyGraphics gr;
 
-  UiController ui;
-  PhysicalUi phys_ui;
-  DbgScreenLogger dbg_screen_logger;
-
-  bool should_be_redrawn;
+  UiController screen;
+  OperatorUi   ui;
 
   SpiPorts spi_ports_mt6701;
-  Mt6701 mt6701;
+  Mt6701   mt6701; // not used by the robot yet; constructed so its CS pin is configured
 
-  MyCan can_motors_forward;
-  MyCan can_motors_backward;
+  MyCan can_motors_front; // FDCAN2
+  MyCan can_motors_rear;  // FDCAN1
 
   RobotDogConfig robot_dog_config;
-
-  RobotMovingMode desired_mode;
-
-#ifdef ONE_MOTOR_TEST
-  OneMotorTest* one_motor_test;
-#endif
-#ifdef THREE_MOTORS_TEST
-  ThreeMotorsTest* three_motors_test;
-#endif
-#ifdef TWO_LEGS_TEST
-  TwoLegsTest* two_legs_test;
-#endif
-
-  RobotDog* robot;
+  RobotDog* robot = nullptr;
 
 public:
   App(
@@ -59,14 +45,11 @@ public:
 
   void run();
 
-  // PhysUiCallback
-  virtual void onLeft_ButtonPressed ();
-  virtual void onRight_ButtonPressed();
-  virtual void onOk_ButtonPressed   ();
-
 private:
-  void makeRobotDog();
+  bool startCan();
+  void runControlLoop();
 
-  //void redraw();
-  //void updateUi();
+  // Dead ends: the robot is disarmed (or was never armed), the screen keeps showing why, the buttons do nothing harmful.
+  [[noreturn]] void haltWithMessage( char const* status );
+  [[noreturn]] void faultLoop();
 };
