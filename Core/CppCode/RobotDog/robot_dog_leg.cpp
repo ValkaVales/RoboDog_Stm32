@@ -1,5 +1,6 @@
 #include "robot_dog_leg.h"
 #include <zygo/core/assert.h>
+#include <cmath>
 
 
 RobotDog_Leg::FreeJogParams::FreeJogParams()
@@ -108,7 +109,38 @@ bool RobotDog_Leg::setJointAnglesRad( phys::JointAngles const& q )
     return false;
   }
 
+  ff_torques_nm = supportTorquesNm( q );
+  actuators.setTorqueFeedForwardNm( ff_torques_nm );
+
   return actuators.setJointAnglesRad( q );
+}
+
+// ------------------------------------------------------------------------------------------------- gravity feed-forward
+
+LegActuatorTorques RobotDog_Leg::supportTorquesNm( phys::JointAngles const& q ) const
+{
+  if ( support_force_n == 0.0f )
+    return LegActuatorTorques();
+
+  // The ground pushes the foot UP with the leg's share of the weight.
+  // Level body assumed: the leg frame is parallel to the world frame.
+  Real tau_q[3];
+  leg_kinematics.footForceToJointTorques( q, Vector3( 0.0f, 0.0f, support_force_n ), tau_q );
+
+  return LegTransmission::jointToActuatorTorques( tau_q[0], tau_q[1], tau_q[2] );
+}
+
+void RobotDog_Leg::setSupportForceN( Real fz_n )
+{
+  support_force_n = std::isfinite( fz_n ) ? fz_n : 0.0f;
+
+  // Nothing commanded yet: the first setJointAnglesRad() picks the load up.
+  phys::JointAngles q;
+  if ( !actuators.lastCommandedJointAnglesRad( q ) )
+    return;
+
+  ff_torques_nm = supportTorquesNm( q );
+  actuators.setTorqueFeedForwardNm( ff_torques_nm );
 }
 
 bool RobotDog_Leg::waitForAllMotorsTargetAngle()

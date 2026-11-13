@@ -149,6 +149,15 @@ public:
 
   bool inverseSimple( Vector3 const& foot, phys::JointAngles& out_q ) const;
 
+  // Joint torques, N*m, that HOLD a force applied to the foot from outside (the ground), given in the leg frame, N:
+  //
+  //     tau = -J(q)^T * F
+  //
+  // For a leg standing on level ground F = (0, 0, +Fz). The result is the generalized forces of q0/q1/q2;
+  // LegTransmission::jointToActuatorTorques() turns them into the three actuator torques.
+  // J is taken numerically from forward(), so it follows exactly the geometry, offsets and axis signs IK uses.
+  void footForceToJointTorques( phys::JointAngles const& q, Vector3 const& force_on_foot_n, Real out_tau[3] ) const;
+
   bool isInsideLimits( phys::JointAngles const& q ) const;
   void clampToLimits ( phys::JointAngles& q ) const;
 

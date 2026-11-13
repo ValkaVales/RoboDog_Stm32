@@ -2,6 +2,7 @@
 
 #include "dog_platform.h"
 #include "leg_kinematics.h"
+#include "leg_transmission.h"
 #include "robot_dog_config.h"
 #include <vector>
 
@@ -107,6 +108,10 @@ private:
   int ik_clamp_count = 0;
   bool was_moved_to_first_goal_point;
 
+  // Gravity feed-forward: the vertical load this leg carries and the actuator torques last computed for it.
+  Real support_force_n = 0.0f;
+  LegActuatorTorques ff_torques_nm;
+
 public:
   RobotDog_Leg(
       char const* leg_name
@@ -165,7 +170,16 @@ public:
 
   int ikClampCount() const { return ik_clamp_count; } // how many times a target had to be pulled back
 
+  // Every target carries the gravity feed-forward for THAT pose (see setSupportForceN()).
   bool setJointAnglesRad( phys::JointAngles const& q );
+
+  // Vertical load this leg carries, newtons; 0 = none.
+  // From now on every joint target goes to the drives together with the actuator torques that hold this load at that pose,
+  // so the position loops only correct the remainder instead of sagging under the weight.
+  // Takes effect at once: the torques are recomputed for the last commanded pose as well - which is all a HOLD ever sends.
+  void setSupportForceN( Real fz_n );
+  Real supportForceN() const { return support_force_n; }
+  LegActuatorTorques const& feedForwardTorquesNm() const { return ff_torques_nm; }
 
   //
   bool moveFootTo( Vector3 const& target_local_pos_m ); // returns false, if can NOT move
@@ -204,6 +218,9 @@ public:
 
 private:
   static LegKinematicsConfig makeKinematicsConfig( RobotDogConfig const& config, KneeBend knee_bend );
+
+  // Actuator torques that hold support_force_n, pushing straight down on the ground, at the joint pose q.
+  LegActuatorTorques supportTorquesNm( phys::JointAngles const& q ) const;
 
   void initGoalPoints();
   void moveToNextGoalPoint( int next_goal_point_idx );

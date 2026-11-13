@@ -67,6 +67,10 @@ void dogDelayMs( unsigned ms );
 //
 //   bool readJointAnglesRad( phys::JointAngles& q ); // false if encoder data is stale (never in sim)
 //   bool setJointAnglesRad ( phys::JointAngles const& q );
+//   bool lastCommandedJointAnglesRad( phys::JointAngles& q ) const; // false until anything has been commanded
+//
+//   void setTorqueFeedForwardNm( LegActuatorTorques const& tau ); // gravity feed-forward, actuator frame, N*m at the output;
+//                                                                 // stored and sent with the targets on hw, stored only in sim
 //
 //   bool waitForTargetAngles();                      // blocking on hw; immediate true in sim
 //

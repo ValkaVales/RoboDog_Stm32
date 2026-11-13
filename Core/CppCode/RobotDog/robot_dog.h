@@ -51,6 +51,10 @@ private:
   bool is_faulted;
   double dt_sum_s;
 
+  // Gravity feed-forward fade level, 0..1 (see updateGravityFeedForward()).
+  Real gravity_ff_level;
+  bool gravity_ff_reported; // the torques are logged once each time the fade-in completes
+
   // The velocity command the gait is asked to realize.
   // Used to be a local built fresh at every updateController() call and hard-wired to zero.
   GaitCommand gait_command;
@@ -134,6 +138,9 @@ private:
 
   bool initSimpleJump();
   bool initSlowSquat();
+
+  // Splits the weight between the standing legs and hands every leg its share; fades in and out with the mode.
+  void updateGravityFeedForward( Real dt );
 
 #if defined(DOG_PLATFORM_STM32)
   void sampleSquatCurrents();

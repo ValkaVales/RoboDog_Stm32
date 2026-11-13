@@ -21,6 +21,16 @@ struct LegActuatorAngles
 };
 
 
+// Torques of the same three actuators, N*m at the gearbox OUTPUT, in the sign convention of LegActuatorAngles:
+// positive pushes toward a growing actuator angle ("right" / "forward"). The backends convert to their motor frames.
+struct LegActuatorTorques
+{
+  Real t0 = 0.0f;
+  Real t1 = 0.0f;
+  Real t2 = 0.0f;
+};
+
+
 // Mechanical transmission of the current robot leg.
 // Keep this mapping in one place: both the real GIM backend and IK branch scoring use it.
 class LegTransmission
@@ -42,6 +52,20 @@ public:
       a.a1,
       a.a2 - a.a1
     );
+  }
+
+  // Joint torques (the generalized forces of q0, q1, q2) -> actuator torques.
+  // Virtual work, tau_q . dq = tau_a . da, with a2 = q1 + q2 gives
+  //   tau_q0 = tau_a0,   tau_q1 = tau_a1 + tau_a2,   tau_q2 = tau_a2
+  // and therefore
+  //   tau_a0 = tau_q0,   tau_a1 = tau_q1 - tau_q2,   tau_a2 = tau_q2.
+  static LegActuatorTorques jointToActuatorTorques( Real tau_q0, Real tau_q1, Real tau_q2 )
+  {
+    LegActuatorTorques t;
+    t.t0 = tau_q0;
+    t.t1 = tau_q1 - tau_q2;
+    t.t2 = tau_q2;
+    return t;
   }
 
   // Euclidean distance in the output-angle space of the REAL three actuators.

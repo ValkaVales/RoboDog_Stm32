@@ -117,6 +117,28 @@ Vector3 LegKinematics::forward( phys::JointAngles const& joint_q ) const
   return modelForward( modelFromJoint( joint_q ) );
 }
 
+void LegKinematics::footForceToJointTorques( phys::JointAngles const& q, Vector3 const& force_on_foot_n, Real out_tau[3] ) const
+{
+  // Central differences. 1 mrad moves the foot by ~0.3 mm: far above float rounding,
+  // while the O(h^2) truncation error stays around 1e-7 of the torque.
+  const double h = 1e-3;
+
+  for ( int i = 0; i < 3; ++i )
+  {
+    phys::JointAngles qp = q;
+    phys::JointAngles qm = q;
+
+    auto& p = ( i == 0 ) ? qp.q0 : ( i == 1 ) ? qp.q1 : qp.q2;
+    auto& m = ( i == 0 ) ? qm.q0 : ( i == 1 ) ? qm.q1 : qm.q2;
+    p += h;
+    m -= h;
+
+    const Vector3 column = ( forward( qp ) - forward( qm ) ) / Real( 2.0 * h ); // d foot / d q_i
+
+    out_tau[i] = -( column * force_on_foot_n ); // Vector3 * Vector3 is the dot product
+  }
+}
+
 
 // ------------------------------------------------------------------------------------------------- inverse
 

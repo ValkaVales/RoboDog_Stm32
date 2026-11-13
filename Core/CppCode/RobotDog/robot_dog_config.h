@@ -122,6 +122,14 @@ struct RobotDogConfig
   Vector3 leg_origin_rl_mm;
   Vector3 leg_origin_rr_mm;
 
+  // --- gravity feed-forward (see RobotDog::updateGravityFeedForward()) ---
+  // The weight is split evenly between the standing legs, each leg turns its share into actuator torques
+  // for its COMMANDED pose, and those go to the drives together with the position target.
+  // The position loops then only correct the remainder instead of sagging under the whole robot.
+  Real body_mass_kg;       // the whole robot as the feet feel it: trunk, legs, battery
+  Real gravity_ff_scale;   // 0 = off, 1 = the full static weight; in between - for a careful first try
+  Real gravity_ff_ramp_s;  // fade-in / fade-out time: a mode change never steps a torque into the joints
+
   RobotDogConfig();
 
   // Joint limits of one leg. Returned by value: the leg and its actuators copy what they need in their constructors.

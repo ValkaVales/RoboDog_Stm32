@@ -29,6 +29,8 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
 
   , is_faulted ( false )
   , dt_sum_s ( 0.0 )
+  , gravity_ff_level ( 0.0f )
+  , gravity_ff_reported ( false )
   , has_joint_offsets ( false )
 {
   for ( int i = 0; i < JOINTS_COUNT; ++i )
@@ -516,6 +518,12 @@ void RobotDog::reset( double start_time_s )
 
   clearJointOffsets();
 
+  // An episode starts without the feed-forward; it fades in again if the mode wants it.
+  gravity_ff_level    = 0.0f;
+  gravity_ff_reported = false;
+  for ( RobotDog_Leg* leg : legs )
+    leg->setSupportForceN( 0.0f );
+
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
     initSimpleJump();
 }
@@ -595,6 +603,9 @@ bool RobotDog::updateController( Real dt )
   dt_sum_s += static_cast<double>(dt);
   double time = myGlobalTime();
 
+  // Before the mode runs, so the targets it sends in this tick already carry the current load.
+  updateGravityFeedForward( dt );
+
   GaitCommand const& cmd = gait_command;
 
   switch ( moving_mode )
@@ -673,6 +684,64 @@ enum class JumpProfile
   AVERAGE2_JUMP,
   BIG_JUMP
 };
+
+// ------------------------------------------------------------------------------------------------- gravity feed-forward
+//
+// Without it every standing joint holds the weight on its position loop alone, i.e. through a position ERROR:
+// with the joint stiffness of 8 * pos_gain * vel_gain = 41 N*m/rad the robot stood ~10 mm low and squatted 12-15 mm deeper than asked.
+// Here each standing leg gets its share of the weight; the leg turns it into the actuator torques for its commanded pose
+// (tau = -J^T F, see LegKinematics::footForceToJointTorques()) and the drives receive them as the torque feed-forward of the position target.
+//
+// Open loop on purpose: computed from the COMMANDED pose and a fixed weight split - no force sensing, no feedback,
+// so it cannot destabilize anything; at worst it is a constant offset the position loops correct.
+//
+// Only in the modes where ALL feet stay on the ground: HOLD and SLOW_SQUAT.
+// The gait lifts feet, and a swing leg must get no support torque or it kicks itself into the ground; the jump is dynamic.
+// There it fades out. Stance-aware torques for the gait are the next step.
+//
+// With the robot in the air the same torques simply stretch the legs a little - about 1 cm at the feet. Expected.
+void RobotDog::updateGravityFeedForward( Real dt )
+{
+  static const Real GRAVITY_M_S2 = 9.81f;
+
+  const bool all_feet_down = ( moving_mode == RobotMovingMode::HOLD || moving_mode == RobotMovingMode::SLOW_SQUAT );
+  const Real target_level  = ( all_feet_down && config.gravity_ff_scale > 0.0f ) ? 1.0f : 0.0f;
+
+  const Real step = ( config.gravity_ff_ramp_s > 1e-3f ) ? dt / config.gravity_ff_ramp_s : 1.0f;
+
+  if ( gravity_ff_level < target_level )
+    gravity_ff_level = std::min( target_level, gravity_ff_level + step );
+  else if ( gravity_ff_level > target_level )
+    gravity_ff_level = std::max( target_level, gravity_ff_level - step );
+
+  int standing_legs = 0;
+  for ( RobotDog_Leg* leg : legs )
+    if ( leg->isActive() )
+      ++standing_legs;
+
+  const Real fz_per_leg_n = ( standing_legs > 0 )
+    ? gravity_ff_level * config.gravity_ff_scale * config.body_mass_kg * GRAVITY_M_S2 / Real( standing_legs )
+    : 0.0f;
+
+  for ( RobotDog_Leg* leg : legs )
+    leg->setSupportForceN( leg->isActive() ? fz_per_leg_n : 0.0f );
+
+  if ( gravity_ff_level >= 1.0f && !gravity_ff_reported )
+  {
+    gravity_ff_reported = true;
+
+    DOG_LOG( "GravityFF: %0.1f kg x %0.2f over %d legs = %0.1f N per leg", config.body_mass_kg, config.gravity_ff_scale, standing_legs, fz_per_leg_n );
+
+    for ( RobotDog_Leg* leg : legs )
+    {
+      LegActuatorTorques const& t = leg->feedForwardTorquesNm();
+      DOG_LOG( "GravityFF: %-12s abduction %+0.2f  hip %+0.2f  knee %+0.2f N*m", leg->name(), t.t0, t.t1, t.t2 );
+    }
+  }
+
+  if ( gravity_ff_level <= 0.0f )
+    gravity_ff_reported = false;
+}
 
 bool RobotDog::initSimpleJump()
 {

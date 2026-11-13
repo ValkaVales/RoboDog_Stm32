@@ -76,6 +76,10 @@ private:
   Gim6010 motor2; // knee
 
   phys::JointAngles last_commanded_q; // also serves as the "encoder" of a disabled leg
+  bool has_commanded_q = false;
+
+  // Torque feed-forward sent with every position target, actuator frame, N*m at the output (see setTorqueFeedForwardNm()).
+  LegActuatorTorques torque_ff;
 
 public:
   LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints );
@@ -112,8 +116,17 @@ public:
   // Returns false if the encoder data is older than MAX_ENCODER_AGE_MS.
   bool readJointAnglesRad( phys::JointAngles& q );
 
-  // Command all three joints at once.
+  // Command all three joints at once. Each target carries the current torque feed-forward.
   bool setJointAnglesRad( phys::JointAngles const& q );
+
+  // Torque feed-forward for the position targets: N*m at the actuator OUTPUT, actuator frame (a0, a1, a2 - see LegTransmission).
+  // Only stored; it leaves with the next setJointAnglesRad() or keepTargetsAlive(), whichever comes first.
+  // Each value is clamped to FF_MAX_TORQUE_FRACTION of that actuator's max_torque_nm.
+  void setTorqueFeedForwardNm( LegActuatorTorques const& tau );
+  LegActuatorTorques const& torqueFeedForwardNm() const { return torque_ff; }
+
+  // The pose last sent to the drives; false until anything has been sent.
+  bool lastCommandedJointAnglesRad( phys::JointAngles& q ) const { q = last_commanded_q; return has_commanded_q; }
 
   bool waitForTargetAngles(); // blocking
 

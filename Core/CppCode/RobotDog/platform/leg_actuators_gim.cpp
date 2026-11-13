@@ -38,6 +38,9 @@ static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_i
 static const Real ARM_TRAJ_VELOCITY_DEG_S   =  40.0f;
 static const Real ARM_SAFETY_VELOCITY_DEG_S = 300.0f;
 
+// The gravity feed-forward of a standing leg is 3...5 N*m; anything near the full max_torque_nm is a bug upstream, not a load.
+static const Real FF_MAX_TORQUE_FRACTION = 0.7f;
+
 // A Kt outside this range is a missing or mistyped Setup value, not a real drive.
 static const Real MIN_PLAUSIBLE_KT_NM_PER_A = 0.2f;
 static const Real MAX_PLAUSIBLE_KT_NM_PER_A = 3.0f;
@@ -231,10 +234,12 @@ bool LegActuatorsGim::keepTargetsAlive()
     return true;
 
   // Targets are always set before CLOSED_LOOP, so cache should be non-empty.
+  // The SAME targets go out with the CURRENT feed-forward: in a HOLD the pose never changes, but the load fades in -
+  // Gim6010::setAngleDeg() sends a frame at once when the torque changed and rate-limits it when nothing did.
   bool ok = true;
-  if ( !motor0.refreshPositionTarget() ) ok = false;
-  if ( !motor1.refreshPositionTarget() ) ok = false;
-  if ( !motor2.refreshPositionTarget() ) ok = false;
+  if ( !motor0.hasTargetAngle() || !motor0.setAngleDeg( motor0.targetAngleDeg(), 0.0f, torque_ff.t0 ) ) ok = false;
+  if ( !motor1.hasTargetAngle() || !motor1.setAngleDeg( motor1.targetAngleDeg(), 0.0f, torque_ff.t1 ) ) ok = false;
+  if ( !motor2.hasTargetAngle() || !motor2.setAngleDeg( motor2.targetAngleDeg(), 0.0f, torque_ff.t2 ) ) ok = false;
   return ok;
 }
 
@@ -353,6 +358,7 @@ bool LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
   if ( !enabled )
   {
     last_commanded_q = q;
+    has_commanded_q  = true;
     return true;
   }
 
@@ -361,14 +367,34 @@ bool LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
   // Send all commands and report any partial failure. The GIM command cache
   // now keeps failed transmissions retryable on the next control tick.
   bool ok = true;
-  if ( !motor0.setAngleRad( a.a0 ) ) ok = false;
-  if ( !motor1.setAngleRad( a.a1 ) ) ok = false;
-  if ( !motor2.setAngleRad( a.a2 ) ) ok = false;
+  if ( !motor0.setAngleRad( a.a0, 0.0f, torque_ff.t0 ) ) ok = false;
+  if ( !motor1.setAngleRad( a.a1, 0.0f, torque_ff.t1 ) ) ok = false;
+  if ( !motor2.setAngleRad( a.a2, 0.0f, torque_ff.t2 ) ) ok = false;
 
   if ( ok )
+  {
     last_commanded_q = q;
+    has_commanded_q  = true;
+  }
 
   return ok;
+}
+
+static Real clampFeedForward( Real tau_nm, ActuatorConfig const& cfg )
+{
+  if ( !std::isfinite( tau_nm ) )
+    return 0.0f;
+
+  const Real limit = FF_MAX_TORQUE_FRACTION * cfg.max_torque_nm;
+  return ( tau_nm > limit ) ? limit : ( tau_nm < -limit ) ? -limit : tau_nm;
+}
+
+void LegActuatorsGim::setTorqueFeedForwardNm( LegActuatorTorques const& tau )
+{
+  // Gim6010 applies the per-drive inversion and the gear ratio; here everything is still in the actuator frame.
+  torque_ff.t0 = clampFeedForward( tau.t0, cfg0 );
+  torque_ff.t1 = clampFeedForward( tau.t1, cfg1 );
+  torque_ff.t2 = clampFeedForward( tau.t2, cfg2 );
 }
 
 bool LegActuatorsGim::waitForTargetAngles()
@@ -437,13 +463,19 @@ bool LegActuatorsGim::holdCurrentPosition()
     return false;
   }
 
+  // A fresh hold starts WITHOUT feed-forward: it is the start-up and re-arming path, and RobotDog fades the load in afterwards.
+  torque_ff = LegActuatorTorques();
+
   bool ok = true;
   if ( !motor0.setAngleDeg( a0_deg ) ) ok = false;
   if ( !motor1.setAngleDeg( a1_deg ) ) ok = false;
   if ( !motor2.setAngleDeg( a2_deg ) ) ok = false;
 
   if ( ok )
+  {
     last_commanded_q = LegTransmission::actuatorToJointRad( LegActuatorAngles{ DEG2RAD(a0_deg), DEG2RAD(a1_deg), DEG2RAD(a2_deg) } );
+    has_commanded_q  = true;
+  }
 
   return ok;
 }
@@ -452,6 +484,9 @@ void LegActuatorsGim::disarm()
 {
   if ( !enabled )
     return;
+
+  // A re-armed leg must not inherit a stale load.
+  torque_ff = LegActuatorTorques();
 
   // Fire all three first, verify after: getting the command out matters more than confirming it.
   motor0.requestStateIdle();
