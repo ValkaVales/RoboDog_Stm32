@@ -36,7 +36,7 @@ TwoLegsTest::TwoLegsTest(
   , motor5( can_motors, motor5_node_id, config.actuators.knee     .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   1.0f )        // knee
 #else
   // rear motors
-  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  12.0f, true )        // abduction RIGHT
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  14.0f, true )        // abduction RIGHT
   , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  17.0f, true )        // abduction LEFT
 
   // left

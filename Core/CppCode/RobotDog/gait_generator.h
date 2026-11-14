@@ -22,7 +22,7 @@ enum class DogGaitType
 
   // Slow, statically stable gaits for the real 22 kg robot (see makeGaitParams()):
   // duty 0.9 - three feet always down, all four between the swings; the body moves only while all four are down (sway_hold),
-  // so the centre of mass stays about 5 cm inside the support triangle. Everything about them is slow on purpose.
+  // so the centre of mass stays about 4.5 cm inside the support triangle. Everything about them is slow on purpose.
   MARCH_SAFE, // stepping in place
   CRAWL_SAFE, // forward, ~1.1 cm/s
   WALK_SAFE,  // forward, ~1.9 cm/s - the fastest of the three

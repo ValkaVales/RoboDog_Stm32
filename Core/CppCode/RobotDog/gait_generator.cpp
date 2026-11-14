@@ -259,7 +259,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   // Chosen in the simulator against the real robot's numbers (22 kg, hip/knee 9 N*m peak and 5 N*m continuous):
   //   - duty 0.9: the swing is short (10 % of the period), between two swings all four feet are down for 15 % of the period;
   //   - sway_hold 1: the body shifts only during those four-feet windows and holds still while a foot is in the air,
-  //     the centre of mass then stays 50...55 mm inside the support triangle (the old linear sway: 7...15 mm);
+  //     the centre of mass then stays 45...50 mm inside the support triangle (the old linear sway: 7...15 mm);
   //   - long periods: the shift has to happen within 15 % of the period - at 6 s that is 0.9 s, body acceleration about 1.3 m/s^2,
   //     at 4 s it is already 6 m/s^2, and a 22 kg body thrown around like that loads the feet far more than the gravity does;
   //   - body_height 0.33 = the stand height, so the start and the stop move the body only sideways;
@@ -280,7 +280,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     p.body_height = 0.33;
 
-    p.lateral_sway_amp      = 0.04;
+    p.lateral_sway_amp      = 0.035;
     p.longitudinal_sway_amp = 0.03;
     p.sway_hold             = 1.0;
 
