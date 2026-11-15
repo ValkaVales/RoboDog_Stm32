@@ -48,10 +48,13 @@ void GaitGenerator::reset( DogGaitType type )
   phase_origin_s = 0.0;
 }
 
+// The phase is counted with the TARGET params - exactly as getFootTarget() does it.
+// These two used to take the period and the duty factor from the BLENDED params instead. Outside a smooth gait switch that is the same thing;
+// during one (setParamsSmooth()) it is not: the blended period moves, t / period jumps, and a foot the trajectory already had in the air
+// was still reported as standing - to the gravity feed-forward, to the stride fade and to anything else that asks "is this leg on the ground".
 Real GaitGenerator::legPhase01( DogLegId leg_id, double global_time ) const
 {
-  GaitParams const p = getCurrentGeomParams( global_time );
-  return calcPhase( p, leg_id, phaseTime( global_time ), getCurrentPhaseAddon( leg_id, global_time ) );
+  return calcPhase( params, leg_id, phaseTime( global_time ), getCurrentPhaseAddon( leg_id, global_time ) );
 }
 
 bool GaitGenerator::isLegSwinging( DogLegId leg_id, double global_time ) const
@@ -61,9 +64,8 @@ bool GaitGenerator::isLegSwinging( DogLegId leg_id, double global_time ) const
 
 GaitPhaseInfo GaitGenerator::legPhaseInfo( DogLegId leg_id, double global_time ) const
 {
-  GaitParams const p = getCurrentGeomParams( global_time );
-  Real const phase = calcPhase( p, leg_id, phaseTime( global_time ), getCurrentPhaseAddon( leg_id, global_time ) );
-  return decodePhase( p, phase );
+  Real const phase = legPhase01( leg_id, global_time );
+  return decodePhase( params, phase );
 }
 
 char const* GaitGenerator::gaitTypeName( DogGaitType type )

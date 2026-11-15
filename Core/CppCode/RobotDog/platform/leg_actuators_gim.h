@@ -81,6 +81,10 @@ private:
   // Torque feed-forward sent with every position target, actuator frame, N*m at the output (see setTorqueFeedForwardNm()).
   LegActuatorTorques torque_ff;
 
+  // Tracking watch (see monitorTracking()): since when each drive is far from its target (0 = it is not), and the last warning.
+  u32 tracking_bad_since_ms[3] = { 0, 0, 0 };
+  u32 tracking_last_warn_ms[3] = { 0, 0, 0 };
+
 public:
   LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints );
 
@@ -93,7 +97,19 @@ public:
   bool prepareForClosedLoop(); // position mode, limits, unwrap hip/knee, queue initial hold while IDLE
   bool requestClosedLoop();    // send commands for all 3 motors without waiting
   bool confirmHold();          // resend hold after CLOSED_LOOP has been confirmed globally
+  // Caller takes a coherent motors_snapshot first. Disabled legs are ignored.
+  bool checkRuntimeHealth( u32 now ) const;
   bool keepTargetsAlive();     // safe periodic keepalive, including stationary HOLD mode
+
+  // Warning only, never a fault: logs a drive that stays far from its commanded angle (a blocked joint, a drive sitting at its current limit).
+  // Caller takes a coherent motors_snapshot first. leg_name is for the log line.
+  void monitorTracking( u32 now, char const* leg_name );
+
+  // After disarm(), from the fault path, periodically: sends IDLE again to every drive that does not confirm it.
+  // Caller takes a coherent motors_snapshot first. Adds to the counters:
+  //   out_armed  - drives whose fresh heartbeat still shows another state (the request did not get through - or was not obeyed);
+  //   out_silent - drives without a fresh heartbeat (nothing is known about them).
+  void retryDisarm( u32 now, int& out_armed, int& out_silent );
 
   // Velocity and current limits of all three drives. The current limit is each actuator's max_torque_nm from the config
   // divided by THAT drive's Kt, so a standard and a high-torque GIM get the same torque ceiling.

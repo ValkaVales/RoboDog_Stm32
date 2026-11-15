@@ -1,4 +1,5 @@
 #include "leg_actuators_gim.h"
+#include "runtime_motor_health.h"
 #include "../dog_platform.h"
 #include "../dog_consts.h"
 #include "main.h" // HAL_GetTick; TODO(check): adjust to your HAL include
@@ -40,6 +41,12 @@ static const Real ARM_SAFETY_VELOCITY_DEG_S = 300.0f;
 
 // The gravity feed-forward of a standing leg is 3...5 N*m; anything near the full max_torque_nm is a bug upstream, not a load.
 static const Real FF_MAX_TORQUE_FRACTION = 0.7f;
+
+// Tracking watch: a drive this far from its target for this long is reported (see monitorTracking()).
+// Far above anything normal: the standing sag without feed-forward is 4...5 deg, the lag of a swinging leg about 3 deg.
+static const Real TRACKING_WARN_DEG       = 12.0f;
+static const u32  TRACKING_WARN_AFTER_MS  =  300;
+static const u32  TRACKING_WARN_REPEAT_MS = 2000;
 
 // A Kt outside this range is a missing or mistyped Setup value, not a real drive.
 static const Real MIN_PLAUSIBLE_KT_NM_PER_A = 0.2f;
@@ -228,6 +235,31 @@ bool LegActuatorsGim::applyLimits( bool arming )
   return true;
 }
 
+bool LegActuatorsGim::checkRuntimeHealth( u32 now ) const
+{
+  if ( !enabled )
+    return true;
+
+  const Gim6010* axes[] = { &motor0, &motor1, &motor2 };
+  for ( const Gim6010* axis : axes )
+  {
+    const unsigned slot = axis->motorId();
+    MotorState const& m = motors_snapshot[slot];
+    if ( !motorRuntimeHealthy( m, now, MAX_ENCODER_AGE_MS, MAX_HEARTBEAT_AGE_MS,
+                               static_cast<uint8_t>( Gim6010_AxisState::CLOSED_LOOP_CONTROL ) ) )
+    {
+      DOG_LOG_ERR( "Drive slot %u: state %u err 0x%08lX enc_age %lu hb_age %lu ms pos %g vel %g",
+                   slot, static_cast<unsigned>( m.heartbeat.axis_state ),
+                   static_cast<unsigned long>( m.heartbeat.axis_error ),
+                   static_cast<unsigned long>( now - m.encoder.last_t ),
+                   static_cast<unsigned long>( now - m.heartbeat.last_t ),
+                   static_cast<double>( m.encoder.pos ), static_cast<double>( m.encoder.vel ) );
+      return false;
+    }
+  }
+  return true;
+}
+
 bool LegActuatorsGim::keepTargetsAlive()
 {
   if ( !enabled )
@@ -235,12 +267,81 @@ bool LegActuatorsGim::keepTargetsAlive()
 
   // Targets are always set before CLOSED_LOOP, so cache should be non-empty.
   // The SAME targets go out with the CURRENT feed-forward: in a HOLD the pose never changes, but the load fades in -
-  // Gim6010::setAngleDeg() sends a frame at once when the torque changed and rate-limits it when nothing did.
+  // the drive gets a frame at once when the torque changed, and a rate-limited one when nothing did.
+  // This is also what delivers a target that found the TX FIFO full a tick ago (Gim6010::streamAngleDeg()).
   bool ok = true;
-  if ( !motor0.hasTargetAngle() || !motor0.setAngleDeg( motor0.targetAngleDeg(), 0.0f, torque_ff.t0 ) ) ok = false;
-  if ( !motor1.hasTargetAngle() || !motor1.setAngleDeg( motor1.targetAngleDeg(), 0.0f, torque_ff.t1 ) ) ok = false;
-  if ( !motor2.hasTargetAngle() || !motor2.setAngleDeg( motor2.targetAngleDeg(), 0.0f, torque_ff.t2 ) ) ok = false;
+  if ( !motor0.hasTargetAngle() || !motor0.streamAngleDeg( motor0.targetAngleDeg(), 0.0f, torque_ff.t0, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+  if ( !motor1.hasTargetAngle() || !motor1.streamAngleDeg( motor1.targetAngleDeg(), 0.0f, torque_ff.t1, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+  if ( !motor2.hasTargetAngle() || !motor2.streamAngleDeg( motor2.targetAngleDeg(), 0.0f, torque_ff.t2, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
   return ok;
+}
+
+void LegActuatorsGim::monitorTracking( u32 now, char const* leg_name )
+{
+  if ( !enabled )
+    return;
+
+  Gim6010 const* const motors[3] = { &motor0, &motor1, &motor2 };
+  char const*    const names [3] = { "abduction", "hip", "knee" };
+
+  for ( int i = 0; i < 3; ++i )
+  {
+    Gim6010 const& motor = *motors[i];
+
+    // Actuator OUTPUT angles on both sides (for the knee that is a2 = q1 + q2), from the snapshot the caller took.
+    const float target_deg = motor.targetAngleDeg();
+    const float actual_deg = motor.curPosDeg( false );
+    const float error_deg  = actual_deg - target_deg;
+
+    // Written so that a NaN counts as "fine": stale or broken feedback is the health check's business, not ours.
+    const bool is_far = motor.hasTargetAngle() && std::fabs( error_deg ) > TRACKING_WARN_DEG;
+
+    if ( !is_far )
+    {
+      tracking_bad_since_ms[i] = 0;
+      continue;
+    }
+
+    if ( tracking_bad_since_ms[i] == 0 )
+      tracking_bad_since_ms[i] = now ? now : 1; // 0 means "not far"
+
+    const u32 far_for_ms = now - tracking_bad_since_ms[i];
+    if ( far_for_ms < TRACKING_WARN_AFTER_MS )
+      continue;
+
+    if ( tracking_last_warn_ms[i] != 0 && now - tracking_last_warn_ms[i] < TRACKING_WARN_REPEAT_MS )
+      continue;
+
+    tracking_last_warn_ms[i] = now ? now : 1;
+
+    DOG_LOG_ERR( "Tracking: %s %s is %+0.1f deg off target for %lu ms (target %0.1f, actual %0.1f)",
+                 leg_name, names[i], static_cast<double>( error_deg ), static_cast<unsigned long>( far_for_ms ),
+                 static_cast<double>( target_deg ), static_cast<double>( actual_deg ) );
+  }
+}
+
+void LegActuatorsGim::retryDisarm( u32 now, int& out_armed, int& out_silent )
+{
+  if ( !enabled )
+    return;
+
+  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+
+  for ( Gim6010* motor : motors )
+  {
+    if ( motor->isIdleInSnapshot( now ) )
+      continue;
+
+    MotorState const& m = motors_snapshot[motor->motorId()];
+    const bool heard = m.heartbeat.last_t != 0 && now - m.heartbeat.last_t <= MAX_HEARTBEAT_AGE_MS;
+
+    if ( heard )
+      ++out_armed;
+    else
+      ++out_silent;
+
+    motor->requestStateIdle( true ); // quiet: this repeats several times a second
+  }
 }
 
 /*
@@ -364,12 +465,13 @@ bool LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
 
   LegActuatorAngles const a = LegTransmission::jointToActuatorRad( q );
 
-  // Send all commands and report any partial failure. The GIM command cache
-  // now keeps failed transmissions retryable on the next control tick.
+  // Send all commands and report any partial failure.
+  // A frame that found the TX FIFO full is NOT a failure yet: the drive object remembers the target and the next call -
+  // the next tick, or keepTargetsAlive() in a hold - sends it. Only MAX_COMMAND_TX_GAP_MS without a single frame is (dog_consts.h).
   bool ok = true;
-  if ( !motor0.setAngleRad( a.a0, 0.0f, torque_ff.t0 ) ) ok = false;
-  if ( !motor1.setAngleRad( a.a1, 0.0f, torque_ff.t1 ) ) ok = false;
-  if ( !motor2.setAngleRad( a.a2, 0.0f, torque_ff.t2 ) ) ok = false;
+  if ( !motor0.streamAngleRad( a.a0, 0.0f, torque_ff.t0, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+  if ( !motor1.streamAngleRad( a.a1, 0.0f, torque_ff.t1, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+  if ( !motor2.streamAngleRad( a.a2, 0.0f, torque_ff.t2, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
 
   if ( ok )
   {

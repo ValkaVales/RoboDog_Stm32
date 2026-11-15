@@ -45,6 +45,13 @@ RobotDog::~RobotDog()
 }
 
 
+#if defined(DOG_PLATFORM_STM32)
+// After a fault (see serviceFault()): how often IDLE is repeated to the drives that do not confirm it, and how often that is reported.
+static const u32 DISARM_RETRY_PERIOD_MS  =  250;
+static const u32 DISARM_REPORT_PERIOD_MS = 5000;
+#endif
+
+
 void RobotDog::setMovingMode( RobotMovingMode mode )
 {
   DOG_LOG( "RobotDog::setMovingMode( %d : %s )", (int)mode, modeName( mode ) );
@@ -63,7 +70,61 @@ bool RobotDog::fail( char const* what, char const* leg_name )
   is_faulted = true;
   transition.active = false;
   transition.pending = false;
+
+#if defined(DOG_PLATFORM_STM32)
+  // The first check comes one retry period from now: the heartbeats need a moment to show the new state.
+  // The first report of drives that do not confirm - a second from now, i.e. after a few retries.
+  disarm_retry_ms  = HAL_GetTick();
+  disarm_report_ms = disarm_retry_ms - DISARM_REPORT_PERIOD_MS + 1000;
+  disarm_confirmed = false;
+#endif
+
   return false;
+}
+
+void RobotDog::serviceFault()
+{
+#if defined(DOG_PLATFORM_STM32)
+  if ( !is_faulted )
+    return;
+
+  const u32 now = HAL_GetTick();
+  if ( now - disarm_retry_ms < DISARM_RETRY_PERIOD_MS )
+    return;
+
+  disarm_retry_ms = now;
+
+  takeAllMotorsSnapshot();
+
+  int armed  = 0;
+  int silent = 0;
+  for ( RobotDog_Leg* leg : legs )
+    leg->motors().retryDisarm( now, armed, silent );
+
+  if ( armed == 0 && silent == 0 )
+  {
+    if ( !disarm_confirmed )
+    {
+      disarm_confirmed = true;
+      DOG_LOG( "RobotDog: every drive confirms IDLE" );
+    }
+    return;
+  }
+
+  // Not all of them. Reported at once if they HAD all confirmed before (a drive came back armed, or went silent), otherwise every few seconds.
+  if ( !disarm_confirmed && now - disarm_report_ms < DISARM_REPORT_PERIOD_MS )
+    return;
+
+  disarm_confirmed = false;
+  disarm_report_ms = now;
+
+  // A drive that answers and is NOT idle is the dangerous case: an error, so it reaches the screen.
+  // Silent drives are only logged: usually they are the cause of the fault itself, and repeating that would push the cause off the screen.
+  if ( armed > 0 )
+    DOG_LOG_ERR( "RobotDog: %d drive(s) still NOT IDLE after the fault (%d silent) - IDLE is being repeated", armed, silent );
+  else
+    DOG_LOG( "RobotDog: %d drive(s) silent after the fault, IDLE not confirmed - the request is being repeated", silent );
+#endif
 }
 
 // Four-leg startup is a staged *robot* operation, not four blocking leg.init() calls.
@@ -327,8 +388,8 @@ bool RobotDog::moveAllLegsToStand()
     bool enabled = false;
   } targets[LEGS_COUNT];
 
-  // Same coordinates and neutral foot location already used by SIMPLE_JUMPING.
-  // 151+151mm segments with hip_offset.z=-60mm -> about q1=-37deg, q2=+75deg.
+  // The neutral foot location: config.startup_stand_foot_m (see the table at RobotDogConfig::RobotDogConfig()).
+  // 151 + 139 mm segments with hip_offset.z = -60 mm, foot at -330 mm -> q1 = -20.5 deg, q2 = +42.8 deg.
   const Vector3 stand_foot = config.startup_stand_foot_m;
   const Real speed_deg_s = 40.0f;    // bound physical *actuator* speeds
   const u32 step_ms = 20;
@@ -450,6 +511,11 @@ bool RobotDog::moveAllLegsToStand()
 
       RobotDog_Leg* leg = legs[i];
 
+      // The ramp is over and nothing sends targets any more: this is what delivers an end target
+      // that found the TX FIFO full on the last step (and keeps the targets fresh, as the main loop does).
+      if ( !leg->motors().keepTargetsAlive() )
+        return false;
+
       phys::JointAngles actual;
       if ( !leg->motors().readJointAnglesRad( actual ) )
         return false;
@@ -540,8 +606,17 @@ void RobotDog::reset( double start_time_s )
   for ( RobotDog_Leg* leg : legs )
     leg->setSupportForceN( 0.0f );
 
+#if defined(DOG_PLATFORM_STM32)
+  disarm_confirmed = false;
+#endif
+
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING )
+  {
+    // Otherwise startSimpleJump() refuses ("a jump is already active") and the old jump goes on - with phase start times
+    // that belong to the previous clock.
+    simple_jump_controller.abortSimpleJump();
     initSimpleJump();
+  }
 }
 
 void RobotDog::setJointOffsetsRad( Real const* offsets_rad, int joints_count )
@@ -608,13 +683,30 @@ bool RobotDog::moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_loc
 bool RobotDog::updateController( Real dt )
 {
   if ( is_faulted )
+  {
+    serviceFault(); // keeps repeating IDLE until every drive confirms it
     return false;
+  }
 
   if ( !std::isfinite( dt ) || dt <= 0.0f )
   {
     DOG_LOG_ERR( "RobotDog::updateController(): invalid dt %0.7f", dt );
     return fail( "updateController(): invalid dt", "-" );
   }
+
+#ifdef DOG_PLATFORM_STM32
+  // Even HOLD must detect a drive that went IDLE, rebooted, faulted or stopped publishing.
+  // Do this before feed-forward, mode transitions and any new position commands.
+  takeAllMotorsSnapshot();
+  const u32 health_now = HAL_GetTick();
+  for ( RobotDog_Leg* leg : legs )
+    if ( !leg->motors().checkRuntimeHealth( health_now ) )
+      return fail( "runtime drive health", leg->name() );
+
+  // Same snapshot. Warning only: a drive that stays far from its target (a blocked joint, a drive at its current limit).
+  for ( RobotDog_Leg* leg : legs )
+    leg->motors().monitorTracking( health_now, leg->name() );
+#endif
 
   dt_sum_s += static_cast<double>(dt);
   double time = myGlobalTime();
@@ -703,7 +795,8 @@ bool RobotDog::updateController( Real dt )
     sampleSquatCurrents();
 
   // A hold still needs fresh setpoints when axis watchdogs are enabled.
-  // Gim6010::setAngleDeg() rate-limits identical frames to 150 ms.
+  // Identical frames are rate-limited to one per 100 ms (MIN_DELAY_BETWEEN_IDENTICAL_SET_ANGLES_MS in gim6010.cpp).
+  // The same call delivers a target that found the TX FIFO full earlier; it fails only after MAX_COMMAND_TX_GAP_MS without a frame.
   if ( !leg_fl.motors().keepTargetsAlive()
     || !leg_fr.motors().keepTargetsAlive()
     || !leg_rl.motors().keepTargetsAlive()
@@ -1105,6 +1198,9 @@ void RobotDog::startModeTransition( double time )
   transition.duration_s   = duration;
 
   // The mode that is being left stops right here; the robot holds while the feet travel.
+  // The jump controller must be told: left "active", it would refuse the next start ("a jump is already active").
+  simple_jump_controller.abortSimpleJump();
+
   moving_mode       = RobotMovingMode::HOLD;
   gait_blend_active = false;
 
@@ -1315,6 +1411,9 @@ bool RobotDog::initSimpleJump()
   switch ( jump_profile )
   {
   case JumpProfile::SMALL_JUMP:
+    // NOTE: the numbers in this comment are for the OLD geometry - two 151 mm links and the -300 mm stand.
+    // With 151 / 139 mm links and the -330 mm stand the push target (-380 mm) lies beyond the straight leg (-350 mm):
+    // startSimpleJump() refuses the profile until it is retuned (see app_config.h).
     // From the -300 mm stand, a crouch of dz pulls the foot up to z = -300 + dz; the thigh then leans acos((|z| - 60) / 302).
     // 95 mm needs 61 deg - past the 60 deg backward limit of the FRONT hips. 80 mm needs 58 deg.
     // The other profiles below still crouch 95 mm: startSimpleJump() refuses them until they are retuned.
@@ -1369,16 +1468,19 @@ bool RobotDog::initSimpleJump()
   return true;
 }
 
-// Depth sets the load. With the foot under the hip BOTH the hip and the knee motor carry about F * 151 mm * sin(thigh lean),
-// and the lean grows as the feet come up. At ~50 N per leg, starting from the -300 mm stand (4.6 N*m per motor already):
+// Depth sets the load. With the foot under the hip BOTH the hip and the knee motor carry F * 151 mm * sin(thigh lean),
+// and the lean grows as the feet come up. At 54 N per leg (22 kg on four legs), links 151 / 139 mm,
+// starting from the -330 mm stand (2.9 N*m per motor already):
 //
 //   depth    feet at    thigh lean    torque per motor at the bottom
-//   40 mm    -260 mm    48.5 deg      ~5.7 N*m
-//   60 mm    -240 mm    53.4 deg      ~6.1 N*m
-//   80 mm    -220 mm    58.0 deg      ~6.4 N*m   (the front hips allow 60 deg back)
+//    40 mm   -290 mm    35.7 deg      4.8 N*m
+//    60 mm   -270 mm    41.4 deg      5.4 N*m
+//    80 mm   -250 mm    46.4 deg      5.9 N*m
+//   110 mm   -220 mm    53.0 deg      6.5 N*m   (the front hips allow 60 deg back)
 //
-// At the 10 A run limit a standard GIM6010-8 (~0.61 N*m/A at the output) tops out at ~6 N*m, so from about 60 mm on
-// those joints are expected to sag - the high-torque drives (~1.25 N*m/A) have twice that. Start shallow, then go deeper.
+// The current limit of a drive is its max_torque_nm (9 N*m) divided by its own Kt (LegActuatorsGim::applyLimits()), so it does not bind here.
+// What does is the CONTINUOUS rating, ~5 N*m (ActuatorConfig::cont_torque_nm): from about 50 mm on, the bottom of every squat is above it
+// for a moment. Start shallow, then go deeper.
 bool RobotDog::initSlowSquat()
 {
   SlowSquatParams squat;

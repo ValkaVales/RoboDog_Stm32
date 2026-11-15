@@ -53,6 +53,7 @@ void Telemetry::begin()
   last_peaks_log_ms  = now;
   last_health_ms     = now;
   last_bus_log_ms    = now;
+  last_vbus_ms       = now;
 
 #if APP_LOG_TRACE
   logg( "TRACE,v1,baud=%lu,period_ms=%lu,mode=%d", (unsigned long)baud, (unsigned long)trace_period_ms, (int)robot.movingMode() );
@@ -61,6 +62,9 @@ void Telemetry::begin()
   logg( "# new_mask: bit0=encoder changed, bit1=Iq changed; age=-1 means never received; target=nan means no target." );
 #endif
   logg( "# H,t_ms,mode,loop_max_us,overruns (last interval). seq increments per snapshot; gaps indicate lost log rows." );
+#if APP_LOG_BATTERY
+  logg( "# V,t_ms,front_bus_V,rear_bus_V: bus voltage measured by the FL hip / RL hip drive; nan = no answer within the last second." );
+#endif
 
   if ( trace_period_ms == 0 )
     logg( "TRACE disabled: need DMA UART logging at >=115200 baud. Recommended 921600 baud for 50 Hz snapshots." );
@@ -110,6 +114,58 @@ void Telemetry::onTick( u32 raw_loop_us )
     logBusErrors();
   }
 #endif
+
+#if APP_LOG_BATTERY
+  if ( now_ms - last_vbus_ms >= 1000 )
+  {
+    last_vbus_ms = now_ms;
+    pollBusVoltage( now_ms );
+  }
+#endif
+}
+
+// The drives measure the bus voltage themselves; nobody asked them. One hip drive per CAN bus is enough:
+// all twelve hang on the same battery, and two readings show a bad power connector on one side.
+void Telemetry::pollBusVoltage( u32 now_ms )
+{
+  Gim6010* const probes[CAN_BUS_COUNT] = { motors[1], motors[7] }; // FL hip (front bus), RL hip (rear bus)
+
+  takeAllMotorsSnapshot();
+
+  float volts[CAN_BUS_COUNT];
+  float lowest = NAN;
+
+  for ( int i = 0; i < CAN_BUS_COUNT; ++i )
+  {
+    volts[i] = NAN;
+
+    const unsigned slot = probes[i]->motorId();
+    if ( slot >= MOTORS_COUNT )
+      continue; // a leg without hardware
+
+    // The answer to the request sent one period ago (see below).
+    const BusState& bus = motors_snapshot[slot].bus;
+    const bool fresh = bus.last_t != 0 && now_ms - bus.last_t <= 1500 && std::isfinite( bus.voltage );
+
+    if ( fresh )
+    {
+      volts[i] = bus.voltage;
+      if ( !( lowest <= volts[i] ) )
+        lowest = volts[i];
+    }
+
+    probes[i]->requestBusVoltageCurrent();
+  }
+
+  logg( "V,%lu,%.2f,%.2f", (unsigned long)now_ms, volts[0], volts[1] );
+
+  const float warn_v = APP_BATTERY_WARN_V;
+  if ( warn_v > 0.0f && lowest < warn_v
+    && ( last_battery_warn_ms == 0 || now_ms - last_battery_warn_ms >= 10000 ) )
+  {
+    last_battery_warn_ms = now_ms ? now_ms : 1;
+    logErr( "Battery LOW: %.1f V (warning level %.1f V)", lowest, warn_v );
+  }
 }
 
 // One read-only request per tick, alternating the CAN buses, no waiting, no catch-up.
@@ -224,8 +280,31 @@ static void logOneBus( MyCan& can )
         (ecr >> 16) & 0xFFu, ecr & 0xFFu, (ecr >> 8) & 0x7Fu, psr & 7u, (psr >> 5) & 1u );
 }
 
+// Only when something has changed since the last report: the row does not exist on a healthy bus.
+void Telemetry::logTxProblems( MyCan& can )
+{
+  const unsigned bus = can.busIndex();
+  if ( bus >= CAN_BUS_COUNT )
+    return;
+
+  const u32 dropped  = can.txDroppedTotal();
+  const u32 bus_offs = can.busOffRecoveries();
+
+  if ( dropped == reported_tx_dropped[bus] && bus_offs == reported_bus_offs[bus] )
+    return;
+
+  logg( "FDCAN%u  TX: %lu frame(s) not queued (TX FIFO full / HAL error) since the last report, %lu in total;  bus-off recoveries %lu",
+        bus + 1, (unsigned long)( dropped - reported_tx_dropped[bus] ), (unsigned long)dropped, (unsigned long)bus_offs );
+
+  reported_tx_dropped[bus] = dropped;
+  reported_bus_offs  [bus] = bus_offs;
+}
+
 void Telemetry::logBusErrors()
 {
   logOneBus( can_front );
   logOneBus( can_rear );
+
+  logTxProblems( can_front );
+  logTxProblems( can_rear );
 }

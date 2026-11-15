@@ -48,8 +48,10 @@ static void runCanDiagnosticsForever( MyCan& can_front, MyCan& can_rear )
     HAL_Delay( 500 );
 
     logg( "rx frames: FDCAN1 %lu   FDCAN2 %lu", rx_frames_by_bus[0], rx_frames_by_bus[1] );
-    dumpFdcan( "FDCAN1 rear ", *can_rear .getHandle(), GPIOA, GPIO_PIN_11 );
-    dumpFdcan( "FDCAN2 front", *can_front.getHandle(), GPIOB, GPIO_PIN_5  );
+    // Front = FDCAN1 (RX on PA11), rear = FDCAN2 (RX on PB5) - see main.c: initApp( ..., &hfdcan1, &hfdcan2, ... ) and fdcan.c.
+    // The names and the RX pins used to be swapped: each line showed one bus's registers under the other's name.
+    dumpFdcan( "FDCAN1 front", *can_front.getHandle(), GPIOA, GPIO_PIN_11 );
+    dumpFdcan( "FDCAN2 rear ", *can_rear .getHandle(), GPIOB, GPIO_PIN_5  );
   }
 }
 #endif

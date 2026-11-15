@@ -79,8 +79,10 @@ typedef struct
 extern MotorState motors         [MOTORS_COUNT];
 extern MotorState motors_snapshot[MOTORS_COUNT];
 
-extern CanStatistics can_statistics;
-extern CanStatistics can_statistics_snapshot;
+// One set per bus (index = MyCan::busIndex(): 0 = FDCAN1, 1 = FDCAN2). They used to be shared, so "when did this bus last receive
+// anything" was answered by the other bus as well.
+extern CanStatistics can_statistics         [CAN_BUS_COUNT];
+extern CanStatistics can_statistics_snapshot[CAN_BUS_COUNT];
 
 
 static inline int motorSlot( uint8_t bus, uint8_t node_id )
@@ -92,8 +94,10 @@ static inline int motorSlot( uint8_t bus, uint8_t node_id )
 
 void takeAllMotorsSnapshot();
 void takeOneMotorSnapshot( uint8_t motor_id );
-void takeCanStatisticsSnapshot();
-void setLastRxTick( uint32_t now );
+// Copies the counters of one bus into can_statistics_snapshot[bus] and restarts them.
+// last_rx_tick is a timestamp, not a counter: it is kept.
+void takeCanStatisticsSnapshot( uint8_t bus );
+void setLastRxTick( uint8_t bus, uint32_t now );
 
 
 #ifdef __cplusplus

@@ -46,6 +46,11 @@ private:
   // Motor currents sampled at the bottom of every squat (see sampleSquatCurrents()).
   bool squat_iq_pending    = false;
   u32  squat_iq_request_ms = 0;
+
+  // After a fault: the IDLE request is repeated until every drive confirms it (see serviceFault()).
+  u32  disarm_retry_ms     = 0;
+  u32  disarm_report_ms    = 0;
+  bool disarm_confirmed    = false;
 #endif
 
   bool is_faulted;
@@ -190,6 +195,13 @@ public:
   bool updateController( Real dt );
 
   void disarmAllLegs();
+
+  // After a fault the drives get their IDLE request ONCE, from fail(). If that frame is lost - the TX FIFO was full,
+  // the bus was in bus-off at that very moment - the drive stays in closed loop, holding its last target, while the screen says "disarmed".
+  // This repeats the request a few times a second to every drive whose heartbeat does not show IDLE, and reports the outcome.
+  // updateController() calls it by itself once faulted; a loop that no longer calls updateController() (App::faultLoop) calls it directly.
+  // Does nothing while the robot is healthy, and nothing at all in the simulator.
+  void serviceFault();
 
 private:
   bool moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_local_pos_m, int leg_index );

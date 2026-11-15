@@ -52,6 +52,11 @@
 #define APP_LOG_TRACE       1  // "T,..." rows: all 12 motors every 20 / 40 / 80 ms, depending on the log UART baud
 #define APP_LOG_IQ_PEAKS    1  // per-second peak |Iq| of every joint
 #define APP_LOG_BUS_ERRORS  1  // FDCAN error counters every 3 s
+#define APP_LOG_BATTERY     1  // "V,..." row once a second: the bus voltage as one hip drive on each CAN bus measures it
+
+// Below this voltage the log and the screen get a "Battery LOW" error, at most every 10 s. A warning only: nothing is switched off.
+// 0 = no warning. 10 LiFePO4 cells in series: 2.9 V per cell is close to empty even under load (the working plateau is ~3.2 V).
+#define APP_BATTERY_WARN_V  29.0f
 
 
 // ============================================================================================ main loop

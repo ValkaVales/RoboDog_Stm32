@@ -112,8 +112,13 @@ void App::runControlLoop()
     u32 raw_loop_us = 0;
     const Real dt = timer.waitNextTick( raw_loop_us );
 
+    // A bus that went bus-off stays off until software lets it back (one register read per bus when all is well).
+    can_motors_front.recoverFromBusOff();
+    can_motors_rear .recoverFromBusOff();
+
     // Control first: everything below only reads what it has just sent.
-    // After a fault this returns false at once, every tick; the screen shows why, the logs keep going.
+    // After a fault this returns false at once, every tick - and keeps repeating IDLE to any drive that has not confirmed it
+    // (RobotDog::serviceFault()); the screen shows why, the logs keep going.
     robot->updateController( dt );
 
     telemetry.onTick( raw_loop_us );
@@ -140,6 +145,11 @@ void App::faultLoop()
   while ( true )
   {
     const u32 now = HAL_GetTick();
+
+    // The IDLE request above went out once. Keep the buses alive and repeat it until every drive confirms.
+    can_motors_front.recoverFromBusOff();
+    can_motors_rear .recoverFromBusOff();
+    robot->serviceFault();
 
     if ( now - last_health_ms >= 4000 )
     {

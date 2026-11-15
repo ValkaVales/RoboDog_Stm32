@@ -12,6 +12,11 @@ constexpr int JOINTS_COUNT        = LEGS_COUNT * JOINTS_IN_ONE_LEG;
 constexpr u32 MAX_ENCODER_AGE_MS   = 100;
 constexpr u32 MAX_HEARTBEAT_AGE_MS = 350;
 
+// How long the control loop may fail to hand a position target to the CAN layer (TX FIFO full) before that counts as a fault.
+// The loop sends every 2 ms, so one busy moment on the bus used to disarm the whole robot at once, while the feedback side
+// tolerates 100 ms of silence. Kept well below MAX_ENCODER_AGE_MS: a bus that is really dead still faults on the feedback first or right after.
+constexpr u32 MAX_COMMAND_TX_GAP_MS = 40;
+
 
 enum class DogLegId
 {

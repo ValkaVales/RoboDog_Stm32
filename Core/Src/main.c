@@ -96,14 +96,23 @@ const uint8_t CMD_CLEAR_ERRORS          = 0x18;
 
 void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
 {
-  ++can_statistics.rx_irq_count;
+  uint8_t bus = (hfdcan->Instance == FDCAN1) ? 0 : 1;
+  CanStatistics * stat = &can_statistics[bus];
+
+  ++stat->rx_irq_count;
 
 #ifdef LOGS_IN_RX_CALLBACK
   //logC_simple( "1\r\n", 3 );
 #endif
 
-  if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
-    return;
+  // HAL hands the FIFO-level flags to THIS callback (they are part of FDCAN_RX_FIFO0_MASK), never to HAL_FDCAN_ErrorStatusCallback():
+  // counted there, "FIFO full" and "message lost" stayed at zero whatever happened.
+  if ( RxFifo0ITs & FDCAN_IT_RX_FIFO0_FULL         ) ++stat->it_fifo_full;
+  if ( RxFifo0ITs & FDCAN_IT_RX_FIFO0_MESSAGE_LOST ) ++stat->it_msg_lost;
+
+  // No early return when NEW_MESSAGE is not among the flags: after "full" / "message lost" the FIFO has to be emptied all the same.
+  //if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
+  //  return;
 
 #ifdef LOGS_IN_RX_CALLBACK
   //logC_simple( "22\r\n", 4 );
@@ -117,12 +126,13 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
   char buf[100];
 #endif
 
-  uint8_t bus = (hfdcan->Instance == FDCAN1) ? 0 : 1;
-
-  while ( HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
+  // The fill level is checked first: HAL_FDCAN_GetRxMessage() on an EMPTY FIFO returns an error AND sets
+  // ErrorCode |= HAL_FDCAN_ERROR_FIFO_EMPTY - and with a non-zero ErrorCode HAL calls HAL_FDCAN_ErrorCallback() at the end of every interrupt.
+  while ( HAL_FDCAN_GetRxFifoFillLevel( hfdcan, FDCAN_RX_FIFO0 ) > 0
+       && HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
   {
     ++rx_frames_by_bus[bus];
-    ++can_statistics.rx_frame_count;
+    ++stat->rx_frame_count;
 
     //logC_simple( "333\r\n", 5 );
 #ifdef LOGS_IN_RX_CALLBACK
@@ -132,13 +142,13 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     if ( header.IdType      != FDCAN_STANDARD_ID
       || header.RxFrameType != FDCAN_DATA_FRAME )
     {
-      ++can_statistics.rx_ignored_count;
+      ++stat->rx_ignored_count;
       continue;
     }
 
     if ( header.DataLength != FDCAN_DLC_BYTES_8 )
     {
-      ++can_statistics.rx_bad_len_count;
+      ++stat->rx_bad_len_count;
       continue;
     }
 
@@ -152,12 +162,12 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     if ( motor_id >= MOTORS_COUNT )
     {
-      ++can_statistics.rx_motor_bad_id;
+      ++stat->rx_motor_bad_id;
       continue;
     }
 
     uint32_t now = HAL_GetTick();
-    can_statistics.last_rx_tick = now;
+    stat->last_rx_tick = now;
 
     MotorState * motor = motors + motor_id;
 
@@ -165,7 +175,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
     {
     case CMD_HEARTBEAT:
       {
-        ++can_statistics.rx_heartbeats_count;
+        ++stat->rx_heartbeats_count;
         //uint32_t err;
         motor->heartbeat.last_t = now;
         memcpy( &motor->heartbeat.axis_error, &data[0], 4 );
@@ -184,7 +194,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     case CMD_GET_ENCODER_ESTIMATES:
       {
-        ++can_statistics.rx_encoder_estimates_count;
+        ++stat->rx_encoder_estimates_count;
         //float pos, vel;
         motor->encoder.last_t = now;
         memcpy( &motor->encoder.pos, &data[0], 4 );
@@ -200,7 +210,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     case CMD_BUS_VOLTAGE_CURRENT:
       {
-        ++can_statistics.rx_volage_current_count;
+        ++stat->rx_volage_current_count;
         //float vbus, ibus;
         motor->bus.last_t = now;
         memcpy( &motor->bus.voltage, &data[0], 4 );
@@ -212,7 +222,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 
     case CMD_GET_IQ:
       {
-        ++can_statistics.rx_iq_count;
+        ++stat->rx_iq_count;
         //float iq_set, iq_meas;
         motor->iq.last_t = now;
         memcpy( &motor->iq.setpoint, &data[0], 4 );
@@ -240,32 +250,44 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
 }
 
 
+// HAL passes only three flags here (FDCAN_ERROR_STATUS_MASK): error warning, error passive, bus-off.
+// FIFO full / message lost arrive in HAL_FDCAN_RxFifo0Callback(), the protocol errors - in HAL_FDCAN_ErrorCallback().
 void HAL_FDCAN_ErrorStatusCallback( FDCAN_HandleTypeDef *hfdcan, uint32_t ErrorStatusITs )
 {
-  if ( ErrorStatusITs & FDCAN_IT_RX_FIFO0_FULL          ) ++can_statistics.it_fifo_full;
-  if ( ErrorStatusITs & FDCAN_IT_RX_FIFO0_MESSAGE_LOST  ) ++can_statistics.it_msg_lost;
-  if ( ErrorStatusITs & FDCAN_IT_ERROR_WARNING          ) ++can_statistics.it_error_warning;
-  if ( ErrorStatusITs & FDCAN_IT_ERROR_PASSIVE          ) ++can_statistics.it_error_passive;
-  if ( ErrorStatusITs & FDCAN_IT_BUS_OFF                ) ++can_statistics.it_bus_off;
-  if ( ErrorStatusITs & FDCAN_IT_ARB_PROTOCOL_ERROR     ) ++can_statistics.it_arb_protocol;
-  if ( ErrorStatusITs & FDCAN_IT_DATA_PROTOCOL_ERROR    ) ++can_statistics.it_data_protocol;
+  CanStatistics * stat = &can_statistics[ (hfdcan->Instance == FDCAN1) ? 0 : 1 ];
+
+  if ( ErrorStatusITs & FDCAN_IT_ERROR_WARNING ) ++stat->it_error_warning;
+  if ( ErrorStatusITs & FDCAN_IT_ERROR_PASSIVE ) ++stat->it_error_passive;
+  if ( ErrorStatusITs & FDCAN_IT_BUS_OFF       ) ++stat->it_bus_off;
 }
 
 void HAL_FDCAN_ErrorCallback( FDCAN_HandleTypeDef *hfdcan )
 {
+  CanStatistics * stat = &can_statistics[ (hfdcan->Instance == FDCAN1) ? 0 : 1 ];
+
+  // HAL only ever ORs bits into ErrorCode, and calls this callback for as long as it is non-zero - i.e. on EVERY later interrupt.
+  // Take the bits and clear them: one error is then reported once.
   uint32_t err_code = hfdcan->ErrorCode;
+  hfdcan->ErrorCode = HAL_FDCAN_ERROR_NONE;
+
+  if ( err_code == HAL_FDCAN_ERROR_NONE )
+    return;
+
+  // The protocol errors (PEA / PED) come this way, as bits of ErrorCode.
+  if ( err_code & HAL_FDCAN_ERROR_PROTOCOL_ARBT ) ++stat->it_arb_protocol;
+  if ( err_code & HAL_FDCAN_ERROR_PROTOCOL_DATA ) ++stat->it_data_protocol;
 
   for ( uint8_t i = 0; i < HAL_ERROR_CODES_TO_SAVE_COUNT; ++i )
   {
-    if ( can_statistics.hal_error_code[i] == 0ULL )
+    if ( stat->hal_error_code[i] == 0ULL )
     {
-      can_statistics.hal_error_code[i] = err_code;
-      can_statistics.hal_error_code_count[i] = 1;
+      stat->hal_error_code[i] = err_code;
+      stat->hal_error_code_count[i] = 1;
       return;
     }
-    if ( can_statistics.hal_error_code[i] == err_code )
+    if ( stat->hal_error_code[i] == err_code )
     {
-      can_statistics.hal_error_code_count[i]++;
+      stat->hal_error_code_count[i]++;
       return;
     }
   }

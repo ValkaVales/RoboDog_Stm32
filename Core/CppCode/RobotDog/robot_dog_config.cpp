@@ -97,19 +97,22 @@ LegActuatorConfigs::LegActuatorConfigs()
 
 
 // Startup pose: the foot straight under the hip, at startup_stand_foot_m.z below the leg origin.
-// With equal links L = 151 mm and the 60 mm hip offset, the planar hip-to-foot distance is d = |z| - 60, the knee bend is 2*acos(d / 2L),
-// and BOTH the hip and the knee motor carry F * L * sin(bend / 2) - the knee motor sits in the hip and drives the absolute shin angle a2 = q1 + q2,
-// so with the foot under the hip the thigh and the shin lean by the same angle and each motor holds one lever arm.
-// At roughly 50 N per leg (22 kg robot), knees bent backward (q1 < 0: thigh leans back, q2 > 0):
+// Links: thigh 151 mm, shin 139 mm, hip offset 60 mm. The planar hip-to-foot distance is d = |z| - 60; the leg is straight at |z| = 350.
+// With the foot under the hip the ground force passes through the hip joint, so tau_q1 = 0 - and because the knee motor sits in the hip
+// and drives the absolute shin angle a2 = q1 + q2, the hip and the knee motor then carry the SAME torque:
+// F * (horizontal distance from the hip to the knee) = F * 151 mm * sin|q1|.
+// At 54 N per leg (22 kg robot on four legs), knees bent backward (q1 < 0: thigh leans back, q2 > 0 is the knee bend):
 //
-//   z, mm    knee bend    q1 / q2, deg       torque per motor    to full extension
-//   -300       75 deg     -37.4 / +74.7      4.6 N*m             62 mm   <- current: the same point as the jump's stand_pos
-//   -320       61 deg     -30.6 / +61.2      3.8 N*m             42 mm
-//   -330       53 deg     -26.6 / +53.2      3.4 N*m             32 mm
-//   -340       44 deg     -22.0 / +44.0      2.8 N*m             22 mm
+//   z, mm    q1 / q2, deg       torque per motor    to full extension
+//   -300     -32.6 / +68.4      4.4 N*m             50 mm
+//   -320     -25.1 / +52.6      3.5 N*m             30 mm
+//   -330     -20.5 / +42.8      2.9 N*m             20 mm   <- current
+//   -340     -14.5 / +30.2      2.0 N*m             10 mm
 //
-// The GIM6010-8 continuous rating is ~5 N*m: -300 is fine for tests on the stand, but a long HOLD on the floor sits close to it;
-// -330 keeps the motors well inside it while the legs stay clearly bent.
+// (This table used to be computed for two equal 151 mm links - the shins are 12 mm shorter now - and showed 32 mm of reserve at -330.)
+//
+// The GIM6010-8 continuous rating is ~5 N*m: -330 keeps the motors well inside it.
+// The price is the reserve: 20 mm to a straight leg is all a gait has for reaching down or back before the IK clamps the target.
 RobotDogConfig::RobotDogConfig()
   // q0 > 0 swings the foot toward +y = to the right (see LegAxisSigns), so +q0 is INWARD for a left leg and OUTWARD for a right one.
   // Inward the body stops the leg at about 60 deg - the soft limit currently sits right at that stop.

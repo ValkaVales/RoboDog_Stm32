@@ -27,8 +27,8 @@ private:
   SpiPorts spi_ports_mt6701;
   Mt6701   mt6701; // not used by the robot yet; constructed so its CS pin is configured
 
-  MyCan can_motors_front; // FDCAN2
-  MyCan can_motors_rear;  // FDCAN1
+  MyCan can_motors_front; // FDCAN1, bus index 0 (main.c: initApp( ..., &hfdcan1, &hfdcan2, ... ))
+  MyCan can_motors_rear;  // FDCAN2, bus index 1
 
   RobotDogConfig robot_dog_config;
   RobotDog* robot = nullptr;
