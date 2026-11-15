@@ -24,28 +24,28 @@ TwoLegsTest::TwoLegsTest(
 
 #ifdef TEST_FRONT_MOTORS
   // front motors
-  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  12.0f )        // abduction left
-  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -12.0f )        // abduction right
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  14.5f )        // abduction left
+  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f, -11.5f )        // abduction right
 
   // left
-  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  35.0f, true )  // hip
+  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  37.0f, true )  // hip
   , motor3( can_motors, motor3_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f,  10.0f )        // knee
 
   // right
-  , motor4( can_motors, motor4_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f, -11.0f, true )  // hip
-  , motor5( can_motors, motor5_node_id, config.actuators.knee     .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   1.0f )        // knee
+  , motor4( can_motors, motor4_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  -9.0f, true )  // hip
+  , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,   1.0f )        // knee
 #else
   // rear motors
-  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  14.0f, true )        // abduction RIGHT
-  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  17.0f, true )        // abduction LEFT
+  , motor0( can_motors, motor0_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  13.0f, true )        // abduction RIGHT
+  , motor1( can_motors, motor1_node_id, config.actuators.abduction .max_velocity_deg_s, config.actuators.abduction.max_torque_nm, 9.0f,  18.0f, true )        // abduction LEFT
 
   // left
-  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -22.0f )        // hip
+  , motor2( can_motors, motor2_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -20.0f )        // hip
   , motor3( can_motors, motor3_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.hip      .max_torque_nm, 8.0f, -54.0f, true )  // knee
 
   // right
   , motor4( can_motors, motor4_node_id, config.actuators.hip       .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f,  13.0f )        // hip
-  , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f, -46.0f, true )  // knee
+  , motor5( can_motors, motor5_node_id, config.actuators.knee      .max_velocity_deg_s, config.actuators.knee     .max_torque_nm, 8.0f, -48.0f, true )  // knee
 #endif
 {
 }
