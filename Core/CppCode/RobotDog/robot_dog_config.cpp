@@ -143,6 +143,13 @@ RobotDogConfig::RobotDogConfig()
   , com_y_mm ( 0.0f )
 
   , gravity_ff_stance_ramp ( 0.15f )
+
+  , fault_landing_enabled     ( true )
+  , fault_landing_foot_z_m    ( -0.20f )
+  , fault_landing_speed_m_s   (  0.05f )
+  , fault_landing_max_shift_m (  0.08f )
+  , fault_landing_max_load    (  0.85f )
+  , fault_landing_settle_s    (  0.6f )
 {
   // leg_kinematics defaults already describe the current leg:
   // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 139 mm,

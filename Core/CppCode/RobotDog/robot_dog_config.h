@@ -139,6 +139,37 @@ struct RobotDogConfig
   // The swing gets nothing - a support torque on a lifted foot would kick it into the ground.
   Real gravity_ff_stance_ramp;
 
+  // --- soft landing after a run-time fault (see RobotDog::startFaultLanding()) ---
+  // A fault used to switch all twelve drives to IDLE at once: 22 kg fell from the full standing height.
+  // Now the legs that still obey first lower the body - the feet are pulled up towards it - and only then the drives are released.
+  // Only for a robot that was up and running: a failed start-up is disarmed at once, as before.
+  bool fault_landing_enabled;
+
+  // Where the feet end up, leg frame, metres (the stand is startup_stand_foot_m.z = -0.33).
+  // Ideally the height at which the belly already rests on the floor: the drives are then released with nothing left to fall.
+  // If the belly touches earlier, the feet simply leave the floor; if it never does, the robot ends in a deep crouch and drops the rest.
+  // -0.20 is close to what the leg can do at all: with the foot under the hip a front thigh reaches its -60 deg limit at -0.184.
+  // The crouch costs torque: about 6.8 N*m per hip / knee motor at -0.20 with the foot under the hip (54 N per leg),
+  // more when it is not - see fault_landing_max_load, which may stop the descent a little earlier.
+  Real fault_landing_foot_z_m;
+
+  Real fault_landing_speed_m_s;   // how fast the body comes down (average; the profile is smooth, so the peak is 1.5 times this)
+
+  // The body may also move over the planted feet on its way down: forward / backward by up to this much, sideways by up to half of it, metres.
+  // Along the body it buys depth: a front foot that happens to be behind its hip (the end of its stance) stops the descent early -
+  // the thigh cannot lean back any further - and in the worst phase of a walk the body would come down by 70 mm instead of 130.
+  // Sideways it evens out the load: the gait's body sway is taken back (the body returns to the middle), so no side carries
+  // most of the weight in the deep crouch.
+  // Used only while all four legs follow. 0 = straight down only.
+  Real fault_landing_max_shift_m;
+
+  // The crouch stops where HOLDING it would take more than this share of a drive's max_torque_nm (the worst joint of the worst leg).
+  // The deep crouch is the most torque this robot is ever asked for, and the landing is not worth a skipped belt.
+  // 0.85 = 7.65 N*m on the hip / knee drives. <= 0: no such limit, always as deep as the legs can fold.
+  Real fault_landing_max_load;
+
+  Real fault_landing_settle_s;    // at the bottom: the gravity feed-forward fades out over this time, then the drives go IDLE
+
   RobotDogConfig();
 
   // Joint limits of one leg. Returned by value: the leg and its actuators copy what they need in their constructors.

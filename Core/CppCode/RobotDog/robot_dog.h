@@ -54,6 +54,7 @@ private:
 #endif
 
   bool is_faulted;
+  bool init_completed; // init() has succeeded: the robot is armed and standing (what a soft landing needs)
   double dt_sum_s;
 
   // What latched the fault: "what (leg X)". Empty while not faulted. For the operator screen.
@@ -79,6 +80,29 @@ private:
     Vector3         start_foot_m[LEGS_COUNT]; // leg-local, where every foot was commanded when the switch began
     Real            start_weight[LEGS_COUNT];    // support weights at that moment; ramped to 1 together with the move
   } transition;
+
+  // Soft landing after a run-time fault (see startFaultLanding()): the body is lowered before the drives are released.
+  // Three stages on one clock: PLANT - a foot that was in the air comes straight down to the others;
+  // LOWER - all feet are pulled up towards the body (and shifted along it, see RobotDogConfig::fault_landing_max_shift_m);
+  // SETTLE - the pose is held while the gravity feed-forward fades out. Then every drive goes IDLE.
+  struct FaultLanding
+  {
+    bool    active = false;
+    bool    replan = false;            // a leg has dropped out: plan again, for those that are left
+    double  first_start_time_s = 0.0;  // when the fault came (the plan below may be a later one)
+    double  start_time_s      = 0.0;
+    double  plant_duration_s  = 0.0;   // 0 = nothing to plant
+    double  lower_duration_s  = 0.0;   // 0 = the feet cannot come up at all
+    double  settle_duration_s = 0.0;
+    bool    follows     [LEGS_COUNT];  // the leg still takes part; a leg that cannot is left holding where it is
+    Vector3 start_foot_m[LEGS_COUNT];  // leg-local: where the foot was commanded when the fault came
+    Vector3 plant_foot_m[LEGS_COUNT];  // the same point on the ground plane
+    Vector3 end_foot_m  [LEGS_COUNT];  // pulled up, shifted
+    Real    start_weight[LEGS_COUNT];  // support weights when the plan was made; a planted foot ramps to 1
+    Real    ff_level = 0.0f;           // the feed-forward level when the plan was made
+    Real    cur_weight  [LEGS_COUNT];  // ... and as of the last tick: where a new plan starts from
+    Real    cur_ff_level = 0.0f;
+  } fault_landing;
 
   // The gait does not start where the stand ends (other height, feet at their step positions):
   // after a runtime switch its foot targets are blended in from the stand pose (see enterMode()).
@@ -134,6 +158,9 @@ public:
   void reset( double start_time_s = 0.0 );
 
   bool isFaulted() const { return is_faulted; }
+
+  // Faulted, but the drives are still on: the body is being lowered (RobotDogConfig::fault_landing_*). A few seconds, then IDLE.
+  bool isLanding() const { return fault_landing.active; }
 
   RobotMovingMode movingMode() const { return moving_mode; }
 
@@ -209,8 +236,15 @@ private:
   // Ramps every active leg from its current pose to config.startup_stand_foot_m, all legs together, then waits for every motor.
   bool moveAllLegsToStand();
 
-  // Logs what failed and on which leg ("-" = not leg-specific), disarms everything, latches the fault. Start-up and run time alike.
+  // Logs what failed and on which leg ("-" = not leg-specific) and latches the fault. Start-up and run time alike.
+  // A robot that was up and running is first lowered to the floor (startFaultLanding()); anything else is disarmed at once.
   bool fail( char const* what, char const* leg_name );
+
+  bool startFaultLanding();              // false = nothing to lower or nobody to do it - disarm right away
+  bool planFaultLanding( double time );  // the way down for the legs in fault_landing.follows[], from where they are commanded now
+  void updateFaultLanding( Real dt );    // one control tick of it; ends with finishFault()
+  void dropLandingLeg( int leg_index, char const* why );
+  void finishFault();                    // every drive to IDLE, and the repeats until they confirm (serviceFault())
 
   // Mode switching (see requestMovingMode()).
   bool requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gait_type );
@@ -230,6 +264,9 @@ private:
 
   // Splits the weight between the standing legs and hands every leg its share; fades in and out with the mode.
   void updateGravityFeedForward( Real dt, double time );
+
+  // The split itself: level 0..1 of the full weight, weights[i] 0..1 - how much leg i may carry.
+  void applyGravityFeedForward( Real level, Real const weights[LEGS_COUNT] );
 
   // How much of the weight leg may carry right now, 0..1: 1 standing, 0 in swing, a smooth ramp around touchdown and lift-off.
   Real legSupportWeight( DogLegId leg_id, double time ) const;

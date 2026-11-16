@@ -29,6 +29,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , slow_squat_controller  ( leg_fl, leg_fr, leg_rl, leg_rr )
 
   , is_faulted ( false )
+  , init_completed ( false )
   , dt_sum_s ( 0.0 )
   , gravity_ff_level ( 0.0f )
   , gravity_ff_reported ( false )
@@ -60,16 +61,34 @@ void RobotDog::setMovingMode( RobotMovingMode mode )
 
 bool RobotDog::fail( char const* what, char const* leg_name )
 {
-  DOG_LOG_ERR( "RobotDog: %s FAILED (leg %s) - disarming everything", what, leg_name );
+  const bool first_fault = !is_faulted;
 
   // Keep the FIRST cause: everything after it is a consequence.
-  if ( !is_faulted )
+  if ( first_fault )
     snprintf( last_error, sizeof(last_error), "%s (leg %s)", what, leg_name );
 
-  disarmAllLegs();
+  // A robot that was up and running comes down gently first. Planned BEFORE the transition flags below are cleared:
+  // the plan wants to know what every leg was carrying at this very moment.
+  const bool landing = first_fault && startFaultLanding();
+
+  DOG_LOG_ERR( "RobotDog: %s FAILED (leg %s) - %s", what, leg_name, landing ? "lowering the body, then disarming" : "disarming everything" );
+
   is_faulted = true;
   transition.active = false;
   transition.pending = false;
+
+  // Still lowering (a second failure while a landing runs changes nothing): the drives are released when it ends.
+  if ( !fault_landing.active )
+    finishFault();
+
+  return false;
+}
+
+void RobotDog::finishFault()
+{
+  fault_landing.active = false;
+
+  disarmAllLegs();
 
 #if defined(DOG_PLATFORM_STM32)
   // The first check comes one retry period from now: the heartbeats need a moment to show the new state.
@@ -78,14 +97,12 @@ bool RobotDog::fail( char const* what, char const* leg_name )
   disarm_report_ms = disarm_retry_ms - DISARM_REPORT_PERIOD_MS + 1000;
   disarm_confirmed = false;
 #endif
-
-  return false;
 }
 
 void RobotDog::serviceFault()
 {
 #if defined(DOG_PLATFORM_STM32)
-  if ( !is_faulted )
+  if ( !is_faulted || fault_landing.active ) // still lowering the body: nothing has been asked to go IDLE yet
     return;
 
   const u32 now = HAL_GetTick();
@@ -132,6 +149,8 @@ void RobotDog::serviceFault()
 bool RobotDog::init()
 {
   DOG_LOG( "\nRobotDog::init() -------------" );
+
+  init_completed = false; // until the very end: a failure in here is disarmed at once, there is nothing to lower yet
 
   // The gait needs the leg pivots to rotate foot targets about the body centre (slope adaptation).
   // Origins are DESIGN-frame millimetres; the gait works in metres about the same origin,
@@ -375,6 +394,7 @@ bool RobotDog::init()
   if ( moving_mode == RobotMovingMode::SLOW_SQUAT && !initSlowSquat() )
     return fail( "initSlowSquat()", "-" );
 
+  init_completed = true;
   return true;
 }
 
@@ -587,6 +607,7 @@ double RobotDog::myGlobalTime() const // in seconds
 void RobotDog::reset( double start_time_s )
 {
   is_faulted = false;
+  fault_landing.active = false;
   dt_sum_s   = start_time_s;
   last_error[0] = '\0';
 
@@ -684,7 +705,11 @@ bool RobotDog::updateController( Real dt )
 {
   if ( is_faulted )
   {
-    serviceFault(); // keeps repeating IDLE until every drive confirms it
+    if ( fault_landing.active )
+      updateFaultLanding( dt ); // the body is still coming down; ends with the disarm
+    else
+      serviceFault();           // keeps repeating IDLE until every drive confirms it
+
     return false;
   }
 
@@ -960,10 +985,35 @@ Real RobotDog::legSupportWeight( DogLegId leg_id, double time ) const
   return 1.0f + ( w - 1.0f ) * blend;
 }
 
+static const Real GRAVITY_M_S2 = 9.81f;
+
+void RobotDog::applyGravityFeedForward( Real level, Real const weights[LEGS_COUNT] )
+{
+  // Where the feet are relative to the body: the commanded poses (the targets of the previous tick - 2 ms old, close enough),
+  // so the split follows the gait's body sway and the squat depth.
+  Vector3 feet_m[LEGS_COUNT];
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    RobotDog_Leg* leg = legs[i];
+
+    phys::JointAngles q;
+    const Vector3 foot_local = leg->motors().lastCommandedJointAnglesRad( q ) ? leg->kinematics().forward( q ) : config.startup_stand_foot_m;
+
+    feet_m[i] = leg->legOriginBodyMm() / MILLIMETERS_IN_METER + foot_local;
+  }
+
+  const Real weight_n = level * config.gravity_ff_scale * config.body_mass_kg * GRAVITY_M_S2;
+
+  Real forces_n[LEGS_COUNT];
+  distributeWeight( weight_n, config.com_x_mm / MILLIMETERS_IN_METER, config.com_y_mm / MILLIMETERS_IN_METER, feet_m, weights, forces_n );
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    legs[i]->setSupportForceN( forces_n[i] );
+}
+
 void RobotDog::updateGravityFeedForward( Real dt, double time )
 {
-  static const Real GRAVITY_M_S2 = 9.81f;
-
   const bool feet_down = moving_mode == RobotMovingMode::HOLD
                       || moving_mode == RobotMovingMode::SLOW_SQUAT
                       || moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC;
@@ -977,29 +1027,11 @@ void RobotDog::updateGravityFeedForward( Real dt, double time )
   else if ( gravity_ff_level > target_level )
     gravity_ff_level = std::max( target_level, gravity_ff_level - step );
 
-  // Where the feet are relative to the body: the commanded poses (the targets of the previous tick - 2 ms old, close enough),
-  // so the split follows the gait's body sway and the squat depth.
-  Vector3 feet_m [LEGS_COUNT];
-  Real    weights[LEGS_COUNT];
-
+  Real weights[LEGS_COUNT];
   for ( int i = 0; i < LEGS_COUNT; ++i )
-  {
-    RobotDog_Leg* leg = legs[i];
+    weights[i] = legs[i]->isActive() ? legSupportWeight( static_cast<DogLegId>( i ), time ) : 0.0f;
 
-    phys::JointAngles q;
-    const Vector3 foot_local = leg->motors().lastCommandedJointAnglesRad( q ) ? leg->kinematics().forward( q ) : config.startup_stand_foot_m;
-
-    feet_m [i] = leg->legOriginBodyMm() / MILLIMETERS_IN_METER + foot_local;
-    weights[i] = leg->isActive() ? legSupportWeight( static_cast<DogLegId>( i ), time ) : 0.0f;
-  }
-
-  const Real weight_n = gravity_ff_level * config.gravity_ff_scale * config.body_mass_kg * GRAVITY_M_S2;
-
-  Real forces_n[LEGS_COUNT];
-  distributeWeight( weight_n, config.com_x_mm / MILLIMETERS_IN_METER, config.com_y_mm / MILLIMETERS_IN_METER, feet_m, weights, forces_n );
-
-  for ( int i = 0; i < LEGS_COUNT; ++i )
-    legs[i]->setSupportForceN( forces_n[i] );
+  applyGravityFeedForward( gravity_ff_level, weights );
 
   if ( gravity_ff_level >= 1.0f && !gravity_ff_reported )
   {
@@ -1017,6 +1049,532 @@ void RobotDog::updateGravityFeedForward( Real dt, double time )
   // Report again after the next full fade-in (a mode change that went through zero).
   if ( gravity_ff_level <= 0.0f )
     gravity_ff_reported = false;
+}
+
+// ------------------------------------------------------------------------------------------------- soft landing after a fault
+//
+// A fault used to send all twelve drives to IDLE in the same tick: the legs folded and 22 kg fell from the standing height.
+// Most faults leave most of the robot perfectly able to move - a late heartbeat, a refused command, a mode that failed -
+// so the legs that still obey first bring the body down, and only then the drives are released:
+//
+//   PLANT   a foot the gait had in the air comes straight down to the plane of the others (a fraction of a second);
+//   LOWER   every foot is pulled up towards the body by the same amount - the body sinks, level;
+//   SETTLE  the pose is held while the gravity feed-forward fades out, so nothing is still pushing when the drives let go.
+//
+// The feet stay where they stand: all of them get the SAME displacement, so none is dragged across the floor.
+// How far the body can come down is decided by the leg with the least room - nearly always a front leg whose foot is behind its hip:
+// that thigh is already leaning back and has only so far to go to its limit. Moving the body BACKWARD over the planted feet gives that
+// room back, so the plan may also shift the body over the planted feet (RobotDogConfig::fault_landing_max_shift_m).
+// Lowered straight down, the worst phase of walk-s stops at -260 mm.
+// The deep crouch is also where the torque is - the most this robot is ever asked for - so the plan looks at what HOLDING the end
+// pose takes: it prefers the shift that is easiest on the drives, stops the descent where that would exceed
+// RobotDogConfig::fault_landing_max_load, and brings the body back to the middle sideways: a gait sways it over the standing legs,
+// and in the crouch the side it leans to would carry most of the weight.
+// With the defaults the feet end 80...130 mm higher than they stood, depending on where the fault caught the step.
+//
+// A leg that cannot take part - one of its drives is the fault, or its bus takes no frames - is left alone, holding whatever it holds,
+// and the others go without it (straight down only: shifting the body would drag its foot). Its corner stays up and the body tilts;
+// that is still a shorter fall than from the full height. With no leg able to follow, everything is disarmed at once, as before.
+//
+// Open loop like the rest: no force sensing, nobody knows when the belly touches. The feet simply keep coming up to the configured height.
+
+static const int    LANDING_PATH_SAMPLES    = 6;      // points checked along every foot's way
+static const Real   LANDING_DEPTH_STEP_M    = 0.01f;  // resolution of the plan
+static const Real   LANDING_SHIFT_STEP_M    = 0.02f;
+static const Real   LANDING_PLANT_SPEED_M_S = 0.10f;  // a lifted foot coming down
+static const double LANDING_MIN_PLANT_S     = 0.15;
+static const double LANDING_MIN_LOWER_S     = 0.3;
+static const Real   LANDING_NO_MOVE_M       = 0.0001f; // a tenth of a millimetre: below this a stage has nothing to do
+static const double LANDING_TIMEOUT_S       = 15.0;   // whatever happens, the drives are released by then
+
+// Can the leg put its foot there? seed_q is the pose it comes from; it is replaced by the solution.
+static bool landingReach( RobotDog_Leg const& leg, Vector3 const& foot_m, phys::JointAngles& seed_q )
+{
+  phys::JointAngles q;
+  if ( !leg.kinematics().inverse( foot_m, seed_q, q ) )
+    return false;
+
+  seed_q = q;
+  return true;
+}
+
+// ... and every point of the straight way there.
+static bool landingReachAlong( RobotDog_Leg const& leg, Vector3 const& from_m, Vector3 const& to_m, phys::JointAngles seed_q )
+{
+  for ( int k = 1; k <= LANDING_PATH_SAMPLES; ++k )
+  {
+    const Real s = static_cast<Real>( k ) / LANDING_PATH_SAMPLES;
+    if ( !landingReach( leg, from_m + ( to_m - from_m ) * s, seed_q ) )
+      return false;
+  }
+
+  return true;
+}
+
+bool RobotDog::startFaultLanding()
+{
+  FaultLanding& landing = fault_landing;
+  landing.active = false;
+
+  if ( !config.fault_landing_enabled || !init_completed )
+    return false;
+
+  const double time = myGlobalTime();
+
+#if defined(DOG_PLATFORM_STM32)
+  takeAllMotorsSnapshot();
+  const u32 health_now = HAL_GetTick();
+#endif
+
+  // Who can still follow.
+  int followers = 0;
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    RobotDog_Leg* leg = legs[i];
+
+    landing.follows[i]      = false;
+    landing.start_weight[i] = leg->isActive() ? legSupportWeight( static_cast<DogLegId>( i ), time ) : 0.0f;
+    landing.cur_weight[i]   = landing.start_weight[i];
+
+    if ( !leg->isActive() )
+      continue;
+
+    phys::JointAngles q;
+    bool can_follow = leg->motors().lastCommandedJointAnglesRad( q );
+
+#if defined(DOG_PLATFORM_STM32)
+    // Quiet: if this leg is the fault, the drive has just been reported.
+    if ( can_follow && !leg->motors().checkRuntimeHealth( health_now, true ) )
+      can_follow = false;
+
+    // Its bus is not taking frames (very likely that IS the fault): the leg would drop out a few ticks from now anyway,
+    // and a plan made with it could shift the body - and drag its feet.
+    if ( can_follow && leg->motors().hasUndeliveredTargets() )
+      can_follow = false;
+#endif
+
+    if ( !can_follow )
+    {
+      DOG_LOG( "RobotDog: soft landing WITHOUT the %s leg - it is left as it is", leg->name() );
+      continue;
+    }
+
+    landing.follows[i] = true;
+    ++followers;
+  }
+
+  if ( followers == 0 )
+    return false;
+
+  landing.ff_level           = gravity_ff_level;
+  landing.cur_ff_level       = gravity_ff_level;
+  landing.first_start_time_s = time;
+  landing.replan             = false;
+
+  if ( !planFaultLanding( time ) )
+    return false;
+
+  landing.active = true;
+  return true;
+}
+
+bool RobotDog::planFaultLanding( double time )
+{
+  FaultLanding& landing = fault_landing;
+
+  // 1. From where: the poses the followers are commanded to right now.
+  phys::JointAngles q_start[LEGS_COUNT];
+  int  followers  = 0;
+  bool all_follow = true;
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( landing.follows[i] && !legs[i]->motors().lastCommandedJointAnglesRad( q_start[i] ) )
+      landing.follows[i] = false;
+
+    if ( landing.follows[i] )
+    {
+      landing.start_foot_m[i] = legs[i]->kinematics().forward( q_start[i] );
+      ++followers;
+    }
+    else if ( legs[i]->isActive() )
+      all_follow = false;
+  }
+
+  if ( followers == 0 )
+    return false;
+
+  // 2. The ground plane, in the leg frames: the lowest of the commanded feet stands on it.
+  Real z_plane = 0.0f;
+  bool have_plane = false;
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( landing.follows[i] && ( !have_plane || landing.start_foot_m[i].z < z_plane ) )
+    {
+      z_plane    = landing.start_foot_m[i].z;
+      have_plane = true;
+    }
+
+  // A foot above it comes straight down. One that cannot (does not happen to a foot the gait has lifted) stays where it is
+  // and only takes part in the lowering.
+  phys::JointAngles q_plant[LEGS_COUNT];
+  Real plant_dist_m = 0.0f;
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !landing.follows[i] )
+      continue;
+
+    Vector3 planted = landing.start_foot_m[i];
+    planted.z = z_plane;
+
+    q_plant[i] = q_start[i];
+
+    if ( landingReachAlong( *legs[i], landing.start_foot_m[i], planted, q_start[i] ) && landingReach( *legs[i], planted, q_plant[i] ) )
+    {
+      landing.plant_foot_m[i] = planted;
+      plant_dist_m = std::max( plant_dist_m, landing.start_foot_m[i].z - z_plane );
+    }
+    else
+    {
+      landing.plant_foot_m[i] = landing.start_foot_m[i];
+      q_plant[i]              = q_start[i];
+    }
+  }
+
+  // 3. How far up the feet can come, all together, and with what shift of the body.
+  const Real dz_full   = std::max( static_cast<Real>( 0.0f ), config.fault_landing_foot_z_m - z_plane );
+  const Real max_shift = all_follow ? std::max( static_cast<Real>( 0.0f ), config.fault_landing_max_shift_m ) : static_cast<Real>( 0.0f );
+
+  // Where the legs that do not follow stand (they still hold their corners), for the weight split below.
+  Vector3 idle_foot_m[LEGS_COUNT];
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    phys::JointAngles q;
+    idle_foot_m[i] = legs[i]->motors().lastCommandedJointAnglesRad( q ) ? legs[i]->kinematics().forward( q ) : config.startup_stand_foot_m;
+  }
+
+  // Can every follower make this move, end point and (with_path) the whole way? out_q_end: their poses at the end.
+  auto canMove = [&]( Vector3 const& move, bool with_path, phys::JointAngles out_q_end[LEGS_COUNT] ) -> bool
+  {
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+      if ( landing.follows[i] )
+      {
+        out_q_end[i] = q_plant[i];
+        if ( !landingReach( *legs[i], landing.plant_foot_m[i] + move, out_q_end[i] ) )
+          return false;
+      }
+
+    if ( with_path )
+      for ( int i = 0; i < LEGS_COUNT; ++i )
+        if ( landing.follows[i] && !landingReachAlong( *legs[i], landing.plant_foot_m[i], landing.plant_foot_m[i] + move, q_plant[i] ) )
+          return false;
+
+    return true;
+  };
+
+  // What holding the robot at the end of this move asks of the drives: the worst joint of the worst leg, as a fraction of its
+  // max_torque_nm. The full weight, split the way the feed-forward will split it there.
+  // The crouch is where the torque is - and a shifted body adds to it: a foot ahead of its hip is a longer lever for the knee.
+  auto holdingLoad = [&]( Vector3 const& move, phys::JointAngles const q_end[LEGS_COUNT] ) -> Real
+  {
+    Vector3 feet_m [LEGS_COUNT];
+    Real    weights[LEGS_COUNT];
+    Real    forces [LEGS_COUNT];
+
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      const Vector3 foot = landing.follows[i] ? landing.plant_foot_m[i] + move : idle_foot_m[i];
+
+      feet_m [i] = legs[i]->legOriginBodyMm() / MILLIMETERS_IN_METER + foot;
+      weights[i] = landing.follows[i] ? static_cast<Real>( 1.0f ) : landing.start_weight[i];
+    }
+
+    distributeWeight( config.body_mass_kg * GRAVITY_M_S2, config.com_x_mm / MILLIMETERS_IN_METER, config.com_y_mm / MILLIMETERS_IN_METER, feet_m, weights, forces );
+
+    Real worst = 0.0f;
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      if ( !landing.follows[i] )
+        continue;
+
+      Real tau_q[3];
+      legs[i]->kinematics().footForceToJointTorques( q_end[i], Vector3( 0.0f, 0.0f, forces[i] ), tau_q );
+      const LegActuatorTorques t = LegTransmission::jointToActuatorTorques( tau_q[0], tau_q[1], tau_q[2] );
+
+      worst = std::max( worst, static_cast<Real>( std::fabs( t.t0 ) / config.actuators.abduction.max_torque_nm ) );
+      worst = std::max( worst, static_cast<Real>( std::fabs( t.t1 ) / config.actuators.hip      .max_torque_nm ) );
+      worst = std::max( worst, static_cast<Real>( std::fabs( t.t2 ) / config.actuators.knee     .max_torque_nm ) );
+    }
+
+    return worst;
+  };
+
+  // Shifts along the body to try: 0, +step, -step, +2 steps, -2 steps ... up to max_shift.
+  static const int MAX_SHIFTS_X = 2 * 8 + 1;
+
+  Real shifts_x[MAX_SHIFTS_X];
+  int  count_x = 0;
+
+  for ( int n = 0; n < MAX_SHIFTS_X; ++n )
+  {
+    const Real d = ( n == 0 ) ? static_cast<Real>( 0.0f ) : ( ( n % 2 ) ? 1.0f : -1.0f ) * LANDING_SHIFT_STEP_M * static_cast<Real>( ( n + 1 ) / 2 );
+    if ( std::fabs( d ) <= max_shift + 1e-6f )
+      shifts_x[ count_x++ ] = d;
+  }
+
+  // Sideways there is nothing to search for: the body goes back to the middle. A gait sways it over the standing legs, and coming
+  // down still off to one side would leave that side of the robot with most of the weight in the deepest part of the crouch.
+  // "The middle" = the feet, on average, straight under their hips. Up to half of max_shift.
+  Real centre_dy = 0.0f;
+  if ( max_shift > 0.0f )
+  {
+    Real sum_y = 0.0f;
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+      if ( landing.follows[i] )
+        sum_y += landing.plant_foot_m[i].y - config.startup_stand_foot_m.y;
+
+    centre_dy = -sum_y / static_cast<Real>( followers );
+    centre_dy = std::max( -0.5f * max_shift, std::min( 0.5f * max_shift, centre_dy ) );
+  }
+
+  // A bigger shift only if it really is easier on the drives: each step of it must buy 1% of their limit.
+  static const Real SHIFT_PENALTY_PER_STEP = 0.01f;
+
+  // The load limit applies only while all legs follow: with a leg missing the estimate means little, and a drive that saturates
+  // on the way down still brakes the fall - which beats letting go higher up.
+  const bool limit_load = all_follow && config.fault_landing_max_load > 0.0f;
+
+  Real best_dx   = 0.0f;
+  Real best_dy   = 0.0f;
+  Real best_dz   = 0.0f;
+  Real best_load = 0.0f;
+
+  phys::JointAngles q_end[LEGS_COUNT];
+
+  // The depth, from the deepest: at each level the shift along the body that is easiest on the drives - among those every leg
+  // can make - and the first level where that is within what the drives may be asked to hold wins
+  // (RobotDogConfig::fault_landing_max_load). Depth and shift have to be chosen TOGETHER: the shift that gets a front leg all the way
+  // down puts a rear foot far ahead of its hip - a long lever for that knee - while a little higher up a smaller shift does.
+  auto searchDepth = [&]( Real dy ) -> bool
+  {
+    for ( Real dz = dz_full; dz > LANDING_NO_MOVE_M; dz -= LANDING_DEPTH_STEP_M )
+    {
+      Real loads [MAX_SHIFTS_X];
+      Real scores[MAX_SHIFTS_X];
+      bool tried [MAX_SHIFTS_X];
+
+      for ( int kx = 0; kx < count_x; ++kx )
+      {
+        const Vector3 move( shifts_x[kx], dy, dz );
+
+        tried[kx] = !canMove( move, false, q_end );             // cannot even stand there: not a candidate
+        if ( tried[kx] )
+          continue;
+
+        loads [kx] = holdingLoad( move, q_end );
+        scores[kx] = loads[kx] + SHIFT_PENALTY_PER_STEP * static_cast<Real>( std::fabs( shifts_x[kx] ) ) / LANDING_SHIFT_STEP_M;
+      }
+
+      for ( ;; )
+      {
+        int pick = -1;
+        for ( int kx = 0; kx < count_x; ++kx )
+          if ( !tried[kx] && ( pick < 0 || scores[kx] < scores[pick] ) )
+            pick = kx;
+
+        if ( pick < 0 )
+          break;
+
+        tried[pick] = true;
+
+        if ( limit_load && loads[pick] > config.fault_landing_max_load )
+          continue;                                             // too heavy at this depth with this shift
+
+        if ( canMove( Vector3( shifts_x[pick], dy, dz ), true, q_end ) )
+        {
+          best_dx   = shifts_x[pick];
+          best_dy   = dy;
+          best_dz   = dz;
+          best_load = loads[pick];
+          return true;
+        }
+      }
+    }
+
+    return false;
+  };
+
+  // With the body brought to the middle; if that does not work at any depth (it does) - without.
+  if ( !searchDepth( centre_dy ) && centre_dy != 0.0f )
+    searchDepth( 0.0f );
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( landing.follows[i] )
+      landing.end_foot_m[i] = landing.plant_foot_m[i] + Vector3( best_dx, best_dy, best_dz );
+
+  // 4. The clock. Any foot that is above the plane at all gets a proper plant stage: skipping it for "only a millimetre"
+  //    would be that millimetre in one tick.
+  const Real speed      = ( config.fault_landing_speed_m_s > 1e-3f ) ? config.fault_landing_speed_m_s : static_cast<Real>( 0.05f );
+  const Real lower_dist = std::max( best_dz, static_cast<Real>( std::sqrt( best_dx * best_dx + best_dy * best_dy ) ) );
+
+  landing.plant_duration_s  = ( plant_dist_m > LANDING_NO_MOVE_M ) ? std::max( LANDING_MIN_PLANT_S, static_cast<double>( plant_dist_m / LANDING_PLANT_SPEED_M_S ) ) : 0.0;
+  landing.lower_duration_s  = ( lower_dist   > LANDING_NO_MOVE_M ) ? std::max( LANDING_MIN_LOWER_S, static_cast<double>( lower_dist / speed ) ) : 0.0;
+  landing.settle_duration_s = std::max( 0.0, static_cast<double>( config.fault_landing_settle_s ) );
+  landing.start_time_s      = time;
+
+  // The feet move by +d in the leg frames, i.e. the body moves by -d over them.
+  const Real body_x_mm = ( best_dx == 0.0f ) ? static_cast<Real>( 0.0f ) : -best_dx * 1000.0f;
+  const Real body_y_mm = ( best_dy == 0.0f ) ? static_cast<Real>( 0.0f ) : -best_dy * 1000.0f;
+
+  DOG_LOG( "RobotDog: soft landing - %d leg(s): feet from z = %0.0f mm up by %0.0f mm (asked: to %0.0f mm), body x %+0.0f y %+0.0f mm, holding torque at the bottom up to %0.0f%% of the drives' limit; plant %0.2f s, lower %0.2f s, settle %0.2f s",
+           followers, z_plane * 1000.0f, best_dz * 1000.0f, config.fault_landing_foot_z_m * 1000.0f, body_x_mm, body_y_mm, best_load * 100.0f,
+           landing.plant_duration_s, landing.lower_duration_s, landing.settle_duration_s );
+
+  return true;
+}
+
+void RobotDog::dropLandingLeg( int leg_index, char const* why )
+{
+  FaultLanding& landing = fault_landing;
+
+  if ( !landing.follows[leg_index] )
+    return;
+
+  // The others carry on, but on a new plan: the old one may be shifting the body, which would now drag this leg's foot.
+  landing.follows[leg_index] = false;
+  landing.replan             = true;
+
+  DOG_LOG_ERR( "RobotDog: soft landing - the %s leg stops following (%s); it is left as it is", legs[leg_index]->name(), why );
+}
+
+void RobotDog::updateFaultLanding( Real dt )
+{
+  FaultLanding& landing = fault_landing;
+
+  if ( !std::isfinite( dt ) || dt <= 0.0f )
+  {
+    DOG_LOG_ERR( "RobotDog: soft landing - invalid dt %0.7f, disarming", dt );
+    finishFault();
+    return;
+  }
+
+  dt_sum_s += static_cast<double>( dt );
+  const double time = myGlobalTime();
+
+  if ( time - landing.first_start_time_s > LANDING_TIMEOUT_S )
+  {
+    DOG_LOG_ERR( "RobotDog: soft landing - not finished in %0.0f s, disarming", LANDING_TIMEOUT_S );
+    finishFault();
+    return;
+  }
+
+#if defined(DOG_PLATFORM_STM32)
+  // A leg whose drive drops out on the way down is let go; the others carry on.
+  takeAllMotorsSnapshot();
+  const u32 health_now = HAL_GetTick();
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( landing.follows[i] && !legs[i]->motors().checkRuntimeHealth( health_now ) )
+      dropLandingLeg( i, "drive health" );
+#endif
+
+  if ( landing.replan )
+  {
+    landing.replan = false;
+
+    // From where everything is right now, the load included.
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+      landing.start_weight[i] = landing.cur_weight[i];
+    landing.ff_level = landing.cur_ff_level;
+
+    if ( !planFaultLanding( time ) )
+    {
+      DOG_LOG_ERR( "RobotDog: soft landing - no leg left to do it, disarming" );
+      finishFault();
+      return;
+    }
+  }
+
+  const double elapsed = time - landing.start_time_s;
+  const double t_plant = landing.plant_duration_s;
+  const double t_lower = t_plant + landing.lower_duration_s;
+  const double t_end   = t_lower + landing.settle_duration_s;
+
+  if ( elapsed >= t_end )
+  {
+    DOG_LOG( "RobotDog: soft landing finished - disarming" );
+    finishFault();
+    return;
+  }
+
+  // Where on the way: which stage, and how far through it (0..1, smooth at both ends).
+  enum { PLANT, LOWER, SETTLE } stage;
+  Real s;
+
+  if ( elapsed < t_plant )
+  {
+    stage = PLANT;
+    s     = smoothStep01( static_cast<Real>( elapsed / landing.plant_duration_s ) );
+  }
+  else if ( elapsed < t_lower )
+  {
+    stage = LOWER;
+    s     = smoothStep01( static_cast<Real>( ( elapsed - t_plant ) / landing.lower_duration_s ) );
+  }
+  else
+  {
+    stage = SETTLE;
+    s     = smoothStep01( static_cast<Real>( ( elapsed - t_lower ) / landing.settle_duration_s ) );
+  }
+
+  // The load. A foot being planted takes its share as it comes down - like a foot on its way to the stand in a mode switch;
+  // from then on every follower stands. A leg that is not following keeps what it had: it is still holding its corner up.
+  // At the bottom the whole feed-forward fades out, so the drives let go of a robot that nothing is pushing up any more.
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    const Real w0 = landing.start_weight[i];
+    landing.cur_weight[i] = !landing.follows[i]  ? w0
+                          : ( stage == PLANT )   ? w0 + ( 1.0f - w0 ) * s
+                          :                        static_cast<Real>( 1.0f );
+  }
+
+  landing.cur_ff_level = ( stage == SETTLE ) ? landing.ff_level * ( 1.0f - s ) : landing.ff_level;
+
+  applyGravityFeedForward( landing.cur_ff_level, landing.cur_weight );
+
+  // The feet.
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !landing.follows[i] )
+      continue;
+
+    RobotDog_Leg* leg = legs[i];
+
+    const Vector3 target = ( stage == PLANT ) ? landing.start_foot_m[i] + ( landing.plant_foot_m[i] - landing.start_foot_m[i] ) * s
+                         : ( stage == LOWER ) ? landing.plant_foot_m[i] + ( landing.end_foot_m[i]   - landing.plant_foot_m[i] ) * s
+                         :                      landing.end_foot_m[i];
+
+    // Seeded with the last COMMANDED pose, not with the encoders: the plan was made from commanded poses and checked along
+    // exactly this path, and a landing must not depend on feedback that may be the very thing that has just failed.
+    phys::JointAngles seed;
+    phys::JointAngles q;
+
+    if ( !leg->motors().lastCommandedJointAnglesRad( seed ) || !leg->kinematics().inverse( target, seed, q ) )
+    {
+      dropLandingLeg( i, "target out of reach" );
+      continue;
+    }
+
+    // In SETTLE the pose no longer changes, but the torque that goes with it does: the same call delivers it.
+    if ( !leg->setJointAnglesRad( q ) )
+      dropLandingLeg( i, "command not accepted" );
+  }
+
+  // Steps the simulated motors; a NO-OP on stm32.
+  for ( RobotDog_Leg* leg : legs )
+    leg->update( dt );
+
+  // A leg dropped just now: the next tick plans again for the rest - or finds that nobody is left.
 }
 
 // ------------------------------------------------------------------------------------------------- runtime mode switch

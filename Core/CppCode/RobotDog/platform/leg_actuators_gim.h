@@ -98,8 +98,12 @@ public:
   bool requestClosedLoop();    // send commands for all 3 motors without waiting
   bool confirmHold();          // resend hold after CLOSED_LOOP has been confirmed globally
   // Caller takes a coherent motors_snapshot first. Disabled legs are ignored.
-  bool checkRuntimeHealth( u32 now ) const;
+  // quiet: no error line for the drive that fails (for a second look at something that has just been reported).
+  bool checkRuntimeHealth( u32 now, bool quiet = false ) const;
   bool keepTargetsAlive();     // safe periodic keepalive, including stationary HOLD mode
+
+  // A target of this leg is still waiting for a free TX slot (see Gim6010::streamAngleDeg()): its bus is not taking frames right now.
+  bool hasUndeliveredTargets() const { return enabled && ( motor0.hasUndeliveredTarget() || motor1.hasUndeliveredTarget() || motor2.hasUndeliveredTarget() ); }
 
   // Warning only, never a fault: logs a drive that stays far from its commanded angle (a blocked joint, a drive sitting at its current limit).
   // Caller takes a coherent motors_snapshot first. leg_name is for the log line.

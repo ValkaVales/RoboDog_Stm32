@@ -235,7 +235,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
   return true;
 }
 
-bool LegActuatorsGim::checkRuntimeHealth( u32 now ) const
+bool LegActuatorsGim::checkRuntimeHealth( u32 now, bool quiet ) const
 {
   if ( !enabled )
     return true;
@@ -248,12 +248,13 @@ bool LegActuatorsGim::checkRuntimeHealth( u32 now ) const
     if ( !motorRuntimeHealthy( m, now, MAX_ENCODER_AGE_MS, MAX_HEARTBEAT_AGE_MS,
                                static_cast<uint8_t>( Gim6010_AxisState::CLOSED_LOOP_CONTROL ) ) )
     {
-      DOG_LOG_ERR( "Drive slot %u: state %u err 0x%08lX enc_age %lu hb_age %lu ms pos %g vel %g",
-                   slot, static_cast<unsigned>( m.heartbeat.axis_state ),
-                   static_cast<unsigned long>( m.heartbeat.axis_error ),
-                   static_cast<unsigned long>( now - m.encoder.last_t ),
-                   static_cast<unsigned long>( now - m.heartbeat.last_t ),
-                   static_cast<double>( m.encoder.pos ), static_cast<double>( m.encoder.vel ) );
+      if ( !quiet )
+        DOG_LOG_ERR( "Drive slot %u: state %u err 0x%08lX enc_age %lu hb_age %lu ms pos %g vel %g",
+                     slot, static_cast<unsigned>( m.heartbeat.axis_state ),
+                     static_cast<unsigned long>( m.heartbeat.axis_error ),
+                     static_cast<unsigned long>( now - m.encoder.last_t ),
+                     static_cast<unsigned long>( now - m.heartbeat.last_t ),
+                     static_cast<double>( m.encoder.pos ), static_cast<double>( m.encoder.vel ) );
       return false;
     }
   }
