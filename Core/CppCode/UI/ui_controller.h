@@ -13,7 +13,7 @@
 //    42  Gait march                       current mode (and gait)
 //    72  next (Left/Right, OK):           label
 //    84  Hold                             the item OK would switch to
-//   108  OK / last steps... / -> X ... / FAULT ...   status
+//   108  OK / last steps... / -> X ... / FAULT ... / lying down ...   status, STATUS_CHARS characters
 //   130  errors: N                        label
 //   142  8 lines of the newest errors, newest on top
 //
@@ -23,6 +23,7 @@ class UiController
 public:
   static const int ERROR_LINES     = 8;
   static const int ERROR_LINE_CHARS = 45; // 320 px / 7 px
+  static const int STATUS_CHARS     = 29; // 320 px / 11 px (FONT_11_18): what does not fit is simply not on the screen
 
 private:
   MyGraphics & gr;

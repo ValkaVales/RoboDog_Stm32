@@ -10,10 +10,32 @@ enum StatusKind
 {
   STATUS_OK        = 0,
   STATUS_SWITCHING = 1,
-  STATUS_FAULT     = 2,
+  STATUS_FAULT     = 2, // stopped by a fault, drives off
   STATUS_OVERRIDE  = 3,
   STATUS_FINISHING = 4,
+  STATUS_FAULT_LANDING = 5, // a fault, the body is still being lowered
+  STATUS_LYING_DOWN    = 6, // asked to lie down, on the way
+  STATUS_DOWN          = 7, // ... and down, drives off
+  STATUS_HOLD_ONLY     = 8, // healthy, but walking is switched off (RobotDog::restrictToHold())
 };
+
+// "Front Left" -> "FL"; "-" (not leg-specific) -> "".
+static void legInitials( char const* leg_name, char* out, int out_size )
+{
+  int n = 0;
+  bool word_start = true;
+
+  for ( char const* p = leg_name; p && *p && n < out_size - 1; ++p )
+  {
+    const bool letter = ( *p >= 'A' && *p <= 'Z' ) || ( *p >= 'a' && *p <= 'z' );
+    if ( letter && word_start )
+      out[n++] = *p;
+
+    word_start = !letter;
+  }
+
+  out[n] = '\0';
+}
 
 
 OperatorUI::OperatorUI( UiController& screen )
@@ -28,6 +50,14 @@ OperatorUI::OperatorUI( UiController& screen )
 
   for ( int i = 0; i < menu_size; ++i )
     menu[i] = MENU[i];
+}
+
+void OperatorUI::menuLabel( AppMenuItem const& item, char* out, int out_size )
+{
+  if ( item.action == AppMenuAction::LIE_DOWN )
+    snprintf( out, out_size, "Lie down" );
+  else
+    itemLabel( item.mode, item.gait, out, out_size );
 }
 
 void OperatorUI::itemLabel( RobotMovingMode mode, DogGaitType gait, char* out, int out_size )
@@ -55,7 +85,8 @@ void OperatorUI::attachRobot( RobotDog* robot )
   // The menu starts at the item the robot is in, if there is one.
   if ( robot )
     for ( int i = 0; i < menu_size; ++i )
-      if ( itemKey( menu[i].mode, menu[i].gait ) == itemKey( robot->movingMode(), robot->gaitType() ) )
+      if ( menu[i].action == AppMenuAction::SWITCH_MODE
+        && itemKey( menu[i].mode, menu[i].gait ) == itemKey( robot->movingMode(), robot->gaitType() ) )
         menu_index = i;
 
   desired_dirty    = true;
@@ -94,17 +125,35 @@ void OperatorUI::onOk_ButtonPressed()
   if ( !robot || menu_size == 0 )
     return;
 
+  // Stopped (a fault, lying down): nothing can be started, and the status line already says why.
+  if ( robot->isStopped() )
+    return;
+
   AppMenuItem const& item = menu[ menu_index ];
 
   char label[32];
-  itemLabel( item.mode, item.gait, label, sizeof(label) );
+  menuLabel( item, label, sizeof(label) );
   logg( "OperatorUi: OK -> %s", label );
 
-  // Refused when faulted; the reason is already on the screen.
-  if ( item.mode == RobotMovingMode::PHASE_BASED_PARAMETRIC )
+  // A refusal (HOLD only on a low battery) leaves an error line on the screen.
+  if ( item.action == AppMenuAction::LIE_DOWN )
+    robot->requestLieDown( "operator" );
+  else if ( item.mode == RobotMovingMode::PHASE_BASED_PARAMETRIC )
     robot->requestGait( item.gait );
   else
     robot->requestMovingMode( item.mode );
+
+  shown_status = -1;
+}
+
+// The emergency stop: any two buttons together, whatever the menu shows.
+void OperatorUI::onStop_ButtonsPressed()
+{
+  if ( !robot || robot->isStopped() )
+    return;
+
+  logg( "OperatorUi: two buttons together -> lie down NOW" );
+  robot->requestLieDown( "buttons" );
 
   shown_status = -1;
 }
@@ -115,9 +164,11 @@ int OperatorUI::currentStatus() const
 {
   if ( status_override[0] )                return STATUS_OVERRIDE;
   if ( !robot )                            return STATUS_SWITCHING;
-  if ( robot->isFaulted() )                return STATUS_FAULT;
+  if ( robot->isFaulted() )                return robot->isLanding() ? STATUS_FAULT_LANDING : STATUS_FAULT;
+  if ( robot->isLyingDown() )              return robot->isLanding() ? STATUS_LYING_DOWN    : STATUS_DOWN;
   if ( robot->isFinishingSteps() )         return STATUS_FINISHING;
   if ( robot->isChangingMode() )           return STATUS_SWITCHING;
+  if ( robot->holdOnlyReason()[0] )        return STATUS_HOLD_ONLY;
   return STATUS_OK;
 }
 
@@ -145,35 +196,63 @@ bool OperatorUI::drawOnePiece()
   const int status_key = targeted ? 1000 * status + itemKey( robot->requestedMode(), robot->requestedGait() ) : status;
   if ( status_key != shown_status )
   {
+    // The line has room for STATUS_CHARS characters: the leg's initials instead of its name, and the short causes of RobotDog::fail().
+    // Whatever is longer all the same is cut at the end of the line (below), not left to the display to deal with.
     char s[128];
-    char target[32];
+    char target[32] = "";
+    char leg[4] = "";
     if ( targeted )
       itemLabel( robot->requestedMode(), robot->requestedGait(), target, sizeof(target) );
+    if ( status == STATUS_FAULT || status == STATUS_FAULT_LANDING )
+      legInitials( robot->lastErrorLeg(), leg, sizeof(leg) );
+
+    MyColor color = STATUS_OK_COLOR;
 
     switch ( status )
     {
     case STATUS_OVERRIDE:
-      screen.redrawStatus( status_override, STATUS_FAULT_COLOR );
+      snprintf( s, sizeof(s), "%s", status_override );
+      color = STATUS_FAULT_COLOR;
+      break;
+    case STATUS_FAULT_LANDING:
+      // The drives are still on and the legs are moving: the cause can wait the few seconds (it is in the error lines already).
+      snprintf( s, sizeof(s), "FAULT%s%s - lowering...", leg[0] ? " " : "", leg );
+      color = STATUS_FAULT_COLOR;
       break;
     case STATUS_FAULT:
-      snprintf( s, sizeof(s), "FAULT: %s", robot->lastError() );
-      screen.redrawStatus( s, STATUS_FAULT_COLOR );
+      snprintf( s, sizeof(s), "FAULT%s%s %s", leg[0] ? " " : "", leg, robot->lastErrorWhat() );
+      color = STATUS_FAULT_COLOR;
+      break;
+    case STATUS_LYING_DOWN:
+      snprintf( s, sizeof(s), "lying down (%s)...", robot->lieDownReason() );
+      color = STATUS_BUSY_COLOR;
+      break;
+    case STATUS_DOWN:
+      snprintf( s, sizeof(s), "DOWN: drives off (%s)", robot->lieDownReason() );
+      color = STATUS_OK_COLOR;
+      break;
+    case STATUS_HOLD_ONLY:
+      snprintf( s, sizeof(s), "HOLD ONLY: %s", robot->holdOnlyReason() );
+      color = STATUS_BUSY_COLOR;
       break;
     case STATUS_FINISHING:
       snprintf( s, sizeof(s), "last steps -> %s", target );
-      screen.redrawStatus( s, STATUS_BUSY_COLOR );
+      color = STATUS_BUSY_COLOR;
       break;
     case STATUS_SWITCHING:
       if ( robot )
         snprintf( s, sizeof(s), "-> %s ...", target );
       else
         snprintf( s, sizeof(s), "starting..." );
-      screen.redrawStatus( s, STATUS_BUSY_COLOR );
+      color = STATUS_BUSY_COLOR;
       break;
     default:
-      screen.redrawStatus( "OK", STATUS_OK_COLOR );
+      snprintf( s, sizeof(s), "OK" );
       break;
     }
+
+    s[ UiController::STATUS_CHARS ] = '\0';
+    screen.redrawStatus( s, color );
 
     shown_status = status_key;
     return true;
@@ -200,7 +279,7 @@ bool OperatorUI::drawOnePiece()
     desired_dirty = false;
 
     char s[32];
-    itemLabel( menu[ menu_index ].mode, menu[ menu_index ].gait, s, sizeof(s) );
+    menuLabel( menu[ menu_index ], s, sizeof(s) );
     screen.redrawDesiredMode( s );
     return true;
   }

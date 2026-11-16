@@ -4,6 +4,8 @@
 #include "robot_wiring.h"
 #include "control_loop_timer.h"
 #include "Diagnostics/telemetry.h"
+#include "Guards/battery_guard.h"
+#include "Guards/motor_load_guard.h"
 #include "Diagnostics/bench_tests.h"
 #include "../Config/pin_config.h"
 #include "Dbg/dbg.h"
@@ -101,7 +103,12 @@ bool App::startCan()
 
 void App::runControlLoop()
 {
-  Telemetry telemetry( *robot, can_motors_front, can_motors_rear );
+  BatteryGuard   battery   ( *robot );
+  MotorLoadGuard motor_load( *robot );
+  battery.begin();
+  motor_load.begin();
+
+  Telemetry telemetry( *robot, can_motors_front, can_motors_rear, battery, motor_load );
   telemetry.begin();
 
   ControlLoopTimer timer;
@@ -117,9 +124,14 @@ void App::runControlLoop()
     can_motors_rear .recoverFromBusOff();
 
     // Control first: everything below only reads what it has just sent.
-    // After a fault this returns false at once, every tick - and keeps repeating IDLE to any drive that has not confirmed it
-    // (RobotDog::serviceFault()); the screen shows why, the logs keep going.
+    // After a stop (a fault, a lie down) this returns false every tick: it lowers the body if it still can, then keeps repeating IDLE
+    // to any drive that has not confirmed it (RobotDog::serviceFault()); the screen shows why, the logs keep going.
     robot->updateController( dt );
+
+    // The guards: what they ask the robot for (HOLD only, lie down) takes effect in the next tick.
+    const u32 now_ms = HAL_GetTick();
+    motor_load.update( now_ms ); // also the one Iq request of this tick
+    battery   .update( now_ms );
 
     telemetry.onTick( raw_loop_us );
     operator_ui.update( HAL_GetTick() );

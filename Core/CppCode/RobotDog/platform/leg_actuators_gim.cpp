@@ -18,7 +18,10 @@ static void armMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
 
 static MyCan& checkedCan( LegActuatorsGim::Setup const& setup )
 {
-  MyAssert( setup.can != nullptr );
+  // Not an assert: there is nothing to return instead, and without a bus the next line is a hard fault - at least say why.
+  if ( setup.can == nullptr )
+    logErr( "LegActuatorsGim: Setup::can is not set - no CAN bus for this leg" );
+
   return *setup.can;
 }
 
@@ -27,8 +30,8 @@ static u8 safeNodeId( LegActuatorsGim::Setup const& setup, int configured_node_i
   if ( !setup.enabled )
     return disabled_fallback;
 
-  MyAssert( configured_node_id >= 0 );
-  MyAssert( configured_node_id < CAN_NODES_PER_BUS );
+  MyAssertRet2( configured_node_id >= 0, disabled_fallback );
+  MyAssertRet2( configured_node_id < CAN_NODES_PER_BUS, disabled_fallback );
   return static_cast<u8>(configured_node_id);
 }
 

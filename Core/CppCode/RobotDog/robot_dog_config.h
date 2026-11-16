@@ -45,7 +45,7 @@ struct ActuatorConfig
   Real no_load_speed_deg_s; // curve: speed at zero torque, at the design bus voltage
   Real max_torque_nm;       // curve: current-limited peak torque (the flat top), short bursts
   Real stall_torque_nm;     // curve: the voltage-limited line extrapolated down to zero speed
-  Real cont_torque_nm;      // thermally sustainable torque; not enforced yet, kept for budgeting
+  Real cont_torque_nm;      // thermally sustainable torque; not enforced - on the robot the RMS torque is watched against it (MotorLoadGuard)
   Real gear_ratio;         // motor rotations / actuator-output rotation
 
   ActuatorConfig(
@@ -143,6 +143,7 @@ struct RobotDogConfig
   // A fault used to switch all twelve drives to IDLE at once: 22 kg fell from the full standing height.
   // Now the legs that still obey first lower the body - the feet are pulled up towards it - and only then the drives are released.
   // Only for a robot that was up and running: a failed start-up is disarmed at once, as before.
+  // The same way down serves a lie down that was asked for (RobotDog::requestLieDown()); with this off, that one too releases the drives at once.
   bool fault_landing_enabled;
 
   // Where the feet end up, leg frame, metres (the stand is startup_stand_foot_m.z = -0.33).

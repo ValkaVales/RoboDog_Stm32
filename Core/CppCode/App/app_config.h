@@ -14,6 +14,10 @@
 // (RobotDog::requestGait()); for the other modes write DogGaitType::CUSTOM. OK switches to the item shown - always through the stand pose,
 // and out of a walk the robot first finishes its steps (a few seconds: the screen says "finishing steps").
 //
+// APP_MENU_LIE_DOWN is the item "Lie down": OK lowers the body and releases every drive (RobotDog::requestLieDown()) -
+// the way to end a session on the floor without dropping the robot. After it only a power cycle starts the robot again.
+// The same happens AT ONCE, from anything, when any two buttons are pressed together - the emergency stop.
+//
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.9, the body moves only while all four feet are down,
 // the stand height, short steps. In the simulator: the centre of mass at least 35 mm inside the support polygon at every moment
 // (start and stop included), gravity feed-forward up to 6.2 N*m on the most loaded knee/hip for a moment, 3.5 N*m RMS.
@@ -26,6 +30,8 @@
 //                             and the jump refuses to start. Put it back once the profiles are retuned.
 //   the other gaits     - CRAWL1..4, WALK1..4, TROT, GALLOP need 10-14 N*m at the hips and knees of the 22 kg robot (the drives give 9).
 //   GOAL_POINTS             - moves one leg only: a bench test, not a robot mode.
+#define APP_MENU_LIE_DOWN  { RobotMovingMode::HOLD, DogGaitType::CUSTOM, AppMenuAction::LIE_DOWN }
+
 #define APP_MENU_ITEMS                                                    \
   {                                                                       \
     { RobotMovingMode::HOLD,                   DogGaitType::CUSTOM     }, \
@@ -33,6 +39,7 @@
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::MARCH_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_SAFE  }, \
+    APP_MENU_LIE_DOWN,                                                    \
   }
 
 
@@ -53,10 +60,29 @@
 #define APP_LOG_IQ_PEAKS    1  // per-second peak |Iq| of every joint
 #define APP_LOG_BUS_ERRORS  1  // FDCAN error counters every 3 s
 #define APP_LOG_BATTERY     1  // "V,..." row once a second: the bus voltage as one hip drive on each CAN bus measures it
+#define APP_LOG_MOTOR_LOAD  1  // "L,..." row every 5 s: the load of all 12 drives, % of their continuous torque
 
-// Below this voltage the log and the screen get a "Battery LOW" error, at most every 10 s. A warning only: nothing is switched off.
-// 0 = no warning. 10 LiFePO4 cells in series: 2.9 V per cell is close to empty even under load (the working plateau is ~3.2 V).
-#define APP_BATTERY_WARN_V  29.0f
+
+// ============================================================================================ guards
+// They work with or without the logs above. See Guards/battery_guard.h and Guards/motor_load_guard.h.
+
+// ---- battery: 10 LiFePO4 cells in series. The working plateau is ~3.2 V per cell; below ~3.1 V the voltage starts to fall fast.
+// The voltage is the lower of what two drives measure, and a level counts once it has stayed below for APP_BATTERY_CONFIRM_MS.
+// Both levels latch until power-off. 0 = that level is off.
+//   LOW      - the robot finishes its steps and holds; only HOLD and "Lie down" work.
+//   CRITICAL - the robot lies down by itself and releases the drives, before the BMS cuts the power and drops it.
+// The BMS watches every CELL, the guard only their sum: CRITICAL must stay well above 10 x the BMS cell cut-off
+// (a weak cell gets there first). Compare the "V" rows with a multimeter once - the drives are not calibrated voltmeters.
+#define APP_BATTERY_LOW_V        30.5f  // 3.05 V per cell: about the last 10 %
+#define APP_BATTERY_CRITICAL_V   29.5f  // 2.95 V per cell: the last few %
+#define APP_BATTERY_CONFIRM_MS   3000   // a load peak shorter than this does not count
+
+// ---- motor load: RMS torque of every drive over the window, relative to its continuous torque (RobotDogConfig: 5 N*m hip and knee,
+// 6 N*m abduction). 1.0 = on average at the continuous rating. In the simulator standing is ~0.57 on the hips and knees and the safe
+// gaits ~0.70; a joint well above its neighbours carries more than its share, or something binds.
+#define APP_MOTOR_LOAD_WINDOW_S  60.0f
+#define APP_MOTOR_LOAD_WARN      1.00f  // an error line in the log and on the screen, every 15 s while it lasts. 0 = off
+#define APP_MOTOR_LOAD_LIE_DOWN  0.0f   // at this load the robot lies down by itself. 0 = off: look at the real "L" rows first, then e.g. 1.3
 
 
 // ============================================================================================ main loop

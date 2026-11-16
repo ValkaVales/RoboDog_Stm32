@@ -20,13 +20,31 @@ void PhysicalUi::update()
 {
   //logg( "PhysicalUi::update()  %s", B2STR(but_right.read()) );
 
-  if ( but_left.read() )
+  const int held = (int)but_left.isPressed() + (int)but_right.isPressed() + (int)but_ok.isPressed();
+
+  // Always read, so every button keeps track of its own press - also while the presses are not passed on.
+  const bool left  = but_left .read();
+  const bool right = but_right.read();
+  const bool ok    = but_ok   .read();
+
+  // Two at once is the stop (once held long enough) and nothing else: neither button acts as itself while they are down together.
+  if ( held >= 2 )
+  {
+    if ( stop_hold_polls < STOP_HOLD_POLLS && ++stop_hold_polls == STOP_HOLD_POLLS )
+      callback.onStop_ButtonsPressed();
+
+    return;
+  }
+
+  stop_hold_polls = 0;
+
+  if ( left )
     callback.onLeft_ButtonPressed();
 
-  if ( but_right.read() )
+  if ( right )
     callback.onRight_ButtonPressed();
 
-  if ( but_ok.read() )
+  if ( ok )
     callback.onOk_ButtonPressed();
 }
 

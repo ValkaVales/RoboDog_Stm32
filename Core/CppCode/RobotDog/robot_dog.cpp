@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 
 #if defined(DOG_PLATFORM_STM32)
@@ -28,6 +29,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
   , slow_squat_controller  ( leg_fl, leg_fr, leg_rl, leg_rr )
 
+  , is_stopped ( false )
   , is_faulted ( false )
   , init_completed ( false )
   , dt_sum_s ( 0.0 )
@@ -39,6 +41,10 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
     joint_offsets_rad[i] = 0.0f;
 
   last_error[0] = '\0';
+  last_error_what[0] = '\0';
+  last_error_leg[0]  = '\0';
+  lie_down_reason[0]  = '\0';
+  hold_only_reason[0] = '\0';
 }
 
 RobotDog::~RobotDog()
@@ -65,23 +71,88 @@ bool RobotDog::fail( char const* what, char const* leg_name )
 
   // Keep the FIRST cause: everything after it is a consequence.
   if ( first_fault )
+  {
     snprintf( last_error, sizeof(last_error), "%s (leg %s)", what, leg_name );
+    snprintf( last_error_what, sizeof(last_error_what), "%s", what );
+    snprintf( last_error_leg , sizeof(last_error_leg ), "%s", leg_name );
+  }
 
-  // A robot that was up and running comes down gently first. Planned BEFORE the transition flags below are cleared:
+  // A robot that was up and running comes down gently first. Planned BEFORE the transition flags are cleared (in stop()):
   // the plan wants to know what every leg was carrying at this very moment.
-  const bool landing = first_fault && startFaultLanding();
+  // Already stopped - an earlier fault, a lie down in progress or done: whatever is going on simply goes on.
+  const bool landing = !is_stopped && startFaultLanding();
 
-  DOG_LOG_ERR( "RobotDog: %s FAILED (leg %s) - %s", what, leg_name, landing ? "lowering the body, then disarming" : "disarming everything" );
+  DOG_LOG_ERR( "RobotDog: %s FAILED (leg %s) - %s", what, leg_name,
+               landing              ? "lowering the body, then disarming"
+             : fault_landing.active ? "the body is already on its way down"
+             :                        "disarming everything" );
 
   is_faulted = true;
+  stop();
+
+  return false;
+}
+
+void RobotDog::stop()
+{
+  is_stopped = true;
   transition.active = false;
   transition.pending = false;
 
-  // Still lowering (a second failure while a landing runs changes nothing): the drives are released when it ends.
+  // Still lowering (a failure while a landing runs changes nothing): the drives are released when it ends.
   if ( !fault_landing.active )
     finishFault();
+}
 
-  return false;
+bool RobotDog::requestLieDown( char const* why )
+{
+  if ( !why )
+    why = "";
+
+  // Already down or on the way - fine. Faulted - the fault has done the same thing; said quietly: this is the button people hammer.
+  if ( is_stopped )
+    return !is_faulted;
+
+  if ( !init_completed )
+  {
+    DOG_LOG_ERR( "RobotDog::requestLieDown( %s ): refused - the robot has not been started", why );
+    return false;
+  }
+
+  snprintf( lie_down_reason, sizeof(lie_down_reason), "%s", why );
+
+  // Planned BEFORE the transition flags are cleared, exactly as after a fault (see fail()).
+  const bool landing = startFaultLanding();
+
+  if ( landing )
+    DOG_LOG( "RobotDog: lying down (%s) - lowering the body, then disarming", why );
+  else
+    DOG_LOG_ERR( "RobotDog: lying down (%s) - the body CANNOT be lowered, disarming at once", why );
+
+  stop();
+  return true;
+}
+
+void RobotDog::restrictToHold( char const* why )
+{
+  if ( !why || !why[0] )
+  {
+    if ( hold_only_reason[0] )
+      DOG_LOG( "RobotDog: every mode is allowed again (was HOLD only: %s)", hold_only_reason );
+
+    hold_only_reason[0] = '\0';
+    return;
+  }
+
+  if ( strncmp( hold_only_reason, why, sizeof(hold_only_reason) - 1 ) == 0 )
+    return; // already, for the same reason
+
+  snprintf( hold_only_reason, sizeof(hold_only_reason), "%s", why );
+  DOG_LOG( "RobotDog: HOLD only from now on (%s)", hold_only_reason );
+
+  // Out of whatever it is doing or about to do; a walk finishes its steps first.
+  if ( !is_stopped && requestedMode() != RobotMovingMode::HOLD )
+    requestMovingMode( RobotMovingMode::HOLD );
 }
 
 void RobotDog::finishFault()
@@ -102,16 +173,18 @@ void RobotDog::finishFault()
 void RobotDog::serviceFault()
 {
 #if defined(DOG_PLATFORM_STM32)
-  if ( !is_faulted || fault_landing.active ) // still lowering the body: nothing has been asked to go IDLE yet
+  if ( !is_stopped || fault_landing.active ) // still lowering the body: nothing has been asked to go IDLE yet
     return;
 
-  const u32 now = HAL_GetTick();
-  if ( now - disarm_retry_ms < DISARM_RETRY_PERIOD_MS )
+  if ( HAL_GetTick() - disarm_retry_ms < DISARM_RETRY_PERIOD_MS )
     return;
+
+  // The time is read AFTER the snapshot: a heartbeat that arrives in between would otherwise be "from the future",
+  // and its drive would be counted as silent.
+  takeAllMotorsSnapshot();
+  const u32 now = HAL_GetTick();
 
   disarm_retry_ms = now;
-
-  takeAllMotorsSnapshot();
 
   int armed  = 0;
   int silent = 0;
@@ -138,9 +211,9 @@ void RobotDog::serviceFault()
   // A drive that answers and is NOT idle is the dangerous case: an error, so it reaches the screen.
   // Silent drives are only logged: usually they are the cause of the fault itself, and repeating that would push the cause off the screen.
   if ( armed > 0 )
-    DOG_LOG_ERR( "RobotDog: %d drive(s) still NOT IDLE after the fault (%d silent) - IDLE is being repeated", armed, silent );
+    DOG_LOG_ERR( "RobotDog: %d drive(s) still NOT IDLE after the stop (%d silent) - IDLE is being repeated", armed, silent );
   else
-    DOG_LOG( "RobotDog: %d drive(s) silent after the fault, IDLE not confirmed - the request is being repeated", silent );
+    DOG_LOG( "RobotDog: %d drive(s) silent after the stop, IDLE not confirmed - the request is being repeated", silent );
 #endif
 }
 
@@ -277,7 +350,7 @@ bool RobotDog::init()
     if ( leg->isActive() && !index_search_finished[i] )
     {
       DOG_LOG_ERR( "Index timeout %s (index_search_finished: %u)", leg->name(), (unsigned)index_search_finished[i] );
-      return fail( "wait for all index searches", leg->name() );
+      return fail( "index search timeout", leg->name() );
     }
   }
 
@@ -352,7 +425,7 @@ bool RobotDog::init()
   }
 
   if ( !all_armed )
-    return fail( "wait for 12 motors closed loop", "-" );
+    return fail( "closed loop timeout", "-" );
 
   // setStateClosedLoop invalidates command caches. Refresh hold targets before moving.
   for ( RobotDog_Leg* leg : legs )
@@ -606,10 +679,15 @@ double RobotDog::myGlobalTime() const // in seconds
 
 void RobotDog::reset( double start_time_s )
 {
+  is_stopped = false;
   is_faulted = false;
   fault_landing.active = false;
   dt_sum_s   = start_time_s;
   last_error[0] = '\0';
+  last_error_what[0] = '\0';
+  last_error_leg[0]  = '\0';
+  lie_down_reason[0]  = '\0';
+  hold_only_reason[0] = '\0';
 
   transition.active = false;
   transition.pending = false;
@@ -703,7 +781,7 @@ bool RobotDog::moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_loc
 
 bool RobotDog::updateController( Real dt )
 {
-  if ( is_faulted )
+  if ( is_stopped )
   {
     if ( fault_landing.active )
       updateFaultLanding( dt ); // the body is still coming down; ends with the disarm
@@ -716,7 +794,7 @@ bool RobotDog::updateController( Real dt )
   if ( !std::isfinite( dt ) || dt <= 0.0f )
   {
     DOG_LOG_ERR( "RobotDog::updateController(): invalid dt %0.7f", dt );
-    return fail( "updateController(): invalid dt", "-" );
+    return fail( "invalid dt", "-" );
   }
 
 #ifdef DOG_PLATFORM_STM32
@@ -1620,9 +1698,16 @@ bool RobotDog::requestGait( DogGaitType type )
 
 bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gait_type )
 {
-  if ( is_faulted )
+  if ( is_stopped )
   {
-    DOG_LOG_ERR( "RobotDog::requestMovingMode( %s ): refused - the robot is faulted", modeName( mode ) );
+    // The reason first: the screen shows only the beginning of an error line.
+    DOG_LOG_ERR( "Refused, the robot is %s: mode %s", is_faulted ? "faulted" : "lying down", modeName( mode ) );
+    return false;
+  }
+
+  if ( hold_only_reason[0] && mode != RobotMovingMode::HOLD )
+  {
+    DOG_LOG_ERR( "Refused, HOLD only (%s): mode %s", hold_only_reason, modeName( mode ) );
     return false;
   }
 
@@ -1780,7 +1865,7 @@ bool RobotDog::updateModeTransition( double time )
     targets[i] = transition.start_foot_m[i] + ( config.startup_stand_foot_m - transition.start_foot_m[i] ) * s;
 
   if ( !moveLegsToFootTargets( targets ) )
-    return fail( "mode switch: move to the stand pose", "-" );
+    return fail( "mode switch to stand", "-" );
 
   if ( s_raw < 1.0 )
     return true;

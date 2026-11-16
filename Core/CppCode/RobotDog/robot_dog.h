@@ -53,12 +53,20 @@ private:
   bool disarm_confirmed    = false;
 #endif
 
+  // The controller has stopped for good: updateController() only lowers the body (fault_landing) and then keeps the drives in IDLE.
+  // Either something failed (is_faulted too) or the robot was asked to lie down (requestLieDown()).
+  bool is_stopped;
   bool is_faulted;
   bool init_completed; // init() has succeeded: the robot is armed and standing (what a soft landing needs)
   double dt_sum_s;
 
   // What latched the fault: "what (leg X)". Empty while not faulted. For the operator screen.
   char last_error[96];
+  char last_error_what[48]; // the same in two parts, for a screen line that has no room for the whole of it
+  char last_error_leg [16]; // "-" = not leg-specific
+
+  char lie_down_reason [16]; // who asked for the lie down ("operator", "battery"...); "" = nobody did
+  char hold_only_reason[24]; // see restrictToHold(); "" = no restriction
 
   // Runtime mode switch (requestMovingMode()): every switch first brings all feet to the stand pose,
   // because that is exactly where the init of every mode expects the robot to be.
@@ -82,6 +90,7 @@ private:
   } transition;
 
   // Soft landing after a run-time fault (see startFaultLanding()): the body is lowered before the drives are released.
+  // An asked-for lie down (requestLieDown()) is exactly the same way down - only nothing has failed.
   // Three stages on one clock: PLANT - a foot that was in the air comes straight down to the others;
   // LOWER - all feet are pulled up towards the body (and shifted along it, see RobotDogConfig::fault_landing_max_shift_m);
   // SETTLE - the pose is held while the gravity feed-forward fades out. Then every drive goes IDLE.
@@ -159,8 +168,27 @@ public:
 
   bool isFaulted() const { return is_faulted; }
 
-  // Faulted, but the drives are still on: the body is being lowered (RobotDogConfig::fault_landing_*). A few seconds, then IDLE.
+  // Stopped, but the drives are still on: the body is being lowered (RobotDogConfig::fault_landing_*). A few seconds, then IDLE.
   bool isLanding() const { return fault_landing.active; }
+
+  // Stopped for good, one way or the other - a fault or a lie down that was asked for.
+  // Only reset() (the simulator) or a power cycle (the real robot) starts it again.
+  bool isStopped() const { return is_stopped; }
+
+  // Asked to lie down and nothing has failed: on the way down (isLanding()) or already down, drives off.
+  bool isLyingDown() const { return is_stopped && !is_faulted; }
+  char const* lieDownReason() const { return lie_down_reason; }
+
+  // The stop for the operator and for the guards (battery, motor load): the body is lowered exactly as after a fault,
+  // then every drive goes IDLE. From any mode and AT ONCE - a walk is not finished first, so this is the emergency stop as well.
+  // If the body cannot be lowered (fault_landing_enabled is off, no leg can do it) the drives are released right away: asked to stop, it stops.
+  // 'why' is one word for the log and the screen. False if the robot is faulted or has never been started.
+  bool requestLieDown( char const* why );
+
+  // Walking and the exercises off - e.g. the battery is low: the robot goes back to HOLD (finishing its steps first)
+  // and refuses every other mode until this is lifted with nullptr. 'why' is a few words for the log and the screen.
+  void restrictToHold( char const* why );
+  char const* holdOnlyReason() const { return hold_only_reason; } // "" = not restricted
 
   RobotMovingMode movingMode() const { return moving_mode; }
 
@@ -186,6 +214,8 @@ public:
 
   // "" while healthy; after a fault - what failed and on which leg.
   char const* lastError() const { return last_error; }
+  char const* lastErrorWhat() const { return last_error_what; }
+  char const* lastErrorLeg () const { return last_error_leg; } // the leg's name; "-" = not leg-specific
   RobotDogConfig const& cfg() const { return config; }
 
   GaitGenerator      & gaitGenerator()       { return gait; }
@@ -223,10 +253,10 @@ public:
 
   void disarmAllLegs();
 
-  // After a fault the drives get their IDLE request ONCE, from fail(). If that frame is lost - the TX FIFO was full,
+  // After a stop (a fault, a lie down) the drives get their IDLE request ONCE. If that frame is lost - the TX FIFO was full,
   // the bus was in bus-off at that very moment - the drive stays in closed loop, holding its last target, while the screen says "disarmed".
   // This repeats the request a few times a second to every drive whose heartbeat does not show IDLE, and reports the outcome.
-  // updateController() calls it by itself once faulted; a loop that no longer calls updateController() (App::faultLoop) calls it directly.
+  // updateController() calls it by itself once stopped; a loop that no longer calls updateController() (App::faultLoop) calls it directly.
   // Does nothing while the robot is healthy, and nothing at all in the simulator.
   void serviceFault();
 
@@ -240,6 +270,7 @@ private:
   // A robot that was up and running is first lowered to the floor (startFaultLanding()); anything else is disarmed at once.
   bool fail( char const* what, char const* leg_name );
 
+  void stop();                           // latches is_stopped; releases the drives at once unless a landing is running
   bool startFaultLanding();              // false = nothing to lower or nobody to do it - disarm right away
   bool planFaultLanding( double time );  // the way down for the legs in fault_landing.follows[], from where they are commanded now
   void updateFaultLanding( Real dt );    // one control tick of it; ends with finishFault()

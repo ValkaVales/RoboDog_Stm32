@@ -12,6 +12,9 @@
 //   robot_wiring.cpp          - CAN ids, zero addons, directions, Kt of the 12 drives
 //   control_loop_timer.h      - the fixed 2 ms tick
 //   Diagnostics/telemetry.*   - T / H / Iq peak / bus counter logs (UART)
+//   Guards/battery_guard.*    - low battery: HOLD only, then lie down
+//   Guards/motor_load_guard.* - RMS torque of every drive against its continuous rating (and the Iq polling)
+//   robot_motors.*            - the 12 drives as one list, for the two above
 //   Diagnostics/bench_tests.* - motor tests, CAN diagnostics, graphics tests
 //   Ui/operator_ui.*          - screen + buttons, non-blocking; Ui/error_log.* - errors for the screen
 class App

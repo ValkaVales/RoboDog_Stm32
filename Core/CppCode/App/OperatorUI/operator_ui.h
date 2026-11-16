@@ -11,12 +11,21 @@
 //   - update() draws AT MOST ONE small piece per call (one text line, a few ms of SPI) and at most every MIN_DRAW_INTERVAL_MS.
 // The old app drew from inside the button callbacks, and the init-failure screen cleared all 320 x 240 pixels for every message.
 //
-// Left / Right step through the menu (APP_MENU_ITEMS), OK asks the robot to switch (RobotDog::requestMovingMode() / requestGait()).
-// The status line shows OK / finishing steps / switching / FAULT with the cause; below it - the newest error lines from logErr().
+// Left / Right step through the menu (APP_MENU_ITEMS), OK asks the robot to switch (RobotDog::requestMovingMode() / requestGait())
+// or to lie down (RobotDog::requestLieDown()). Any two buttons together: lie down at once, whatever the menu shows.
+// The status line shows OK / finishing steps / switching / HOLD only / lying down / FAULT with the leg and the cause;
+// below it - the newest error lines from logErr().
+enum class AppMenuAction : u8
+{
+  SWITCH_MODE = 0, // what an item written as { mode, gait } gets
+  LIE_DOWN,
+};
+
 struct AppMenuItem
 {
   RobotMovingMode mode;
   DogGaitType     gait; // only for PHASE_BASED_PARAMETRIC
+  AppMenuAction   action;
 };
 
 class OperatorUI : public PhysUiCallback
@@ -69,10 +78,13 @@ public:
   virtual void onLeft_ButtonPressed () override;
   virtual void onRight_ButtonPressed() override;
   virtual void onOk_ButtonPressed   () override;
+  virtual void onStop_ButtonsPressed() override;
 
 private:
   bool drawOnePiece();
-  int  currentStatus() const; // 0 ok, 1 switching, 2 fault, 3 override, 4 finishing the steps of a gait
+  int  currentStatus() const; // a StatusKind (operator_ui.cpp)
+
+  static void menuLabel( AppMenuItem const& item, char* out, int out_size );
 
   // "Hold", "Slow Squat", "Gait march"...
   static void itemLabel( RobotMovingMode mode, DogGaitType gait, char* out, int out_size );

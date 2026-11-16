@@ -162,6 +162,11 @@ public:
   ActuatorConfig const& hipConfig       () const { return cfg1; }
   ActuatorConfig const& kneeConfig      () const { return cfg2; }
 
+  // Output torque per ampere of the abduction / hip / knee drive (Setup::motorN_kt_nm_per_a): what turns a measured Iq into N*m.
+  Real abductionKtNmPerA () const { return kt0; }
+  Real hipKtNmPerA       () const { return kt1; }
+  Real kneeKtNmPerA      () const { return kt2; }
+
 private:
   bool homeAbduction();
   bool applyLimits( bool arming );

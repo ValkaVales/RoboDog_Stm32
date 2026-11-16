@@ -6,30 +6,20 @@
 
 extern "C" volatile uint32_t rx_frames_by_bus[2];
 
-static const char* const MOTOR_NAMES[MOTORS_COUNT] = {
-  "FL_A", "FL_H", "FL_K", "FR_A", "FR_H", "FR_K",
-  "RL_A", "RL_H", "RL_K", "RR_A", "RR_H", "RR_K"
-};
-
 static const char* const LEG_NAMES[LEGS_COUNT] = { "FL", "FR", "RL", "RR" };
 
 // An overrun is a tick longer than this (the loop clamps dt here as well).
 static const u32 OVERRUN_US = APP_LOOP_MAX_DT_US;
 
 
-Telemetry::Telemetry( RobotDog& robot, MyCan& can_front, MyCan& can_rear )
-  : robot     ( robot )
-  , can_front ( can_front )
-  , can_rear  ( can_rear )
+Telemetry::Telemetry( RobotDog& robot, MyCan& can_front, MyCan& can_rear, BatteryGuard const& battery, MotorLoadGuard const& motor_load )
+  : robot      ( robot )
+  , can_front  ( can_front )
+  , can_rear   ( can_rear )
+  , battery    ( battery )
+  , motor_load ( motor_load )
 {
-  RobotDog_Leg* const legs[LEGS_COUNT] = { &robot.legFL(), &robot.legFR(), &robot.legRL(), &robot.legRR() };
-
-  for ( int leg = 0; leg < LEGS_COUNT; ++leg )
-  {
-    motors[leg * 3 + 0] = &legs[leg]->abduction();
-    motors[leg * 3 + 1] = &legs[leg]->hip();
-    motors[leg * 3 + 2] = &legs[leg]->knee();
-  }
+  listRobotMotors( robot, motors );
 }
 
 void Telemetry::begin()
@@ -49,11 +39,11 @@ void Telemetry::begin()
 
   const u32 now = HAL_GetTick();
   last_trace_ms      = now;
-  last_iq_request_ms = now;
   last_peaks_log_ms  = now;
   last_health_ms     = now;
   last_bus_log_ms    = now;
   last_vbus_ms       = now;
+  last_load_log_ms   = now;
 
 #if APP_LOG_TRACE
   logg( "TRACE,v1,baud=%lu,period_ms=%lu,mode=%d", (unsigned long)baud, (unsigned long)trace_period_ms, (int)robot.movingMode() );
@@ -64,6 +54,9 @@ void Telemetry::begin()
   logg( "# H,t_ms,mode,loop_max_us,overruns (last interval). seq increments per snapshot; gaps indicate lost log rows." );
 #if APP_LOG_BATTERY
   logg( "# V,t_ms,front_bus_V,rear_bus_V: bus voltage measured by the FL hip / RL hip drive; nan = no answer within the last second." );
+#endif
+#if APP_LOG_MOTOR_LOAD
+  logg( "# L,t_ms,FL_A,FL_H,FL_K,FR_A,FR_H,FR_K,RL_A,RL_H,RL_K,RR_A,RR_H,RR_K: RMS torque over the last ~%.0f s, %% of the continuous torque.", (double)APP_MOTOR_LOAD_WINDOW_S );
 #endif
 
   if ( trace_period_ms == 0 )
@@ -80,15 +73,10 @@ void Telemetry::onTick( u32 raw_loop_us )
 
   const u32 now_ms = HAL_GetTick();
 
-  if ( trace_period_ms != 0 )
+  if ( trace_period_ms != 0 && now_ms - last_trace_ms >= trace_period_ms )
   {
-    requestNextIq( now_ms );
-
-    if ( now_ms - last_trace_ms >= trace_period_ms )
-    {
-      last_trace_ms = now_ms;
-      sampleAllMotors();
-    }
+    last_trace_ms = now_ms;
+    sampleAllMotors();
   }
 
   if ( now_ms - last_health_ms >= 1000 )
@@ -116,71 +104,31 @@ void Telemetry::onTick( u32 raw_loop_us )
 #endif
 
 #if APP_LOG_BATTERY
+  // What the BatteryGuard has read (it asks 4 times a second; the levels and what they do are its business).
   if ( now_ms - last_vbus_ms >= 1000 )
   {
     last_vbus_ms = now_ms;
-    pollBusVoltage( now_ms );
+    logg( "V,%lu,%.2f,%.2f", (unsigned long)now_ms, (double)battery.busVoltage( 0 ), (double)battery.busVoltage( 1 ) );
+  }
+#endif
+
+#if APP_LOG_MOTOR_LOAD
+  if ( now_ms - last_load_log_ms >= 5000 )
+  {
+    last_load_log_ms = now_ms;
+    logMotorLoad( now_ms );
   }
 #endif
 }
 
-// The drives measure the bus voltage themselves; nobody asked them. One hip drive per CAN bus is enough:
-// all twelve hang on the same battery, and two readings show a bad power connector on one side.
-void Telemetry::pollBusVoltage( u32 now_ms )
+void Telemetry::logMotorLoad( u32 now_ms )
 {
-  Gim6010* const probes[CAN_BUS_COUNT] = { motors[1], motors[7] }; // FL hip (front bus), RL hip (rear bus)
+  int pct[MOTORS_COUNT];
+  for ( int i = 0; i < MOTORS_COUNT; ++i )
+    pct[i] = (int)( motor_load.load( i ) * 100.0f + 0.5f );
 
-  takeAllMotorsSnapshot();
-
-  float volts[CAN_BUS_COUNT];
-  float lowest = NAN;
-
-  for ( int i = 0; i < CAN_BUS_COUNT; ++i )
-  {
-    volts[i] = NAN;
-
-    const unsigned slot = probes[i]->motorId();
-    if ( slot >= MOTORS_COUNT )
-      continue; // a leg without hardware
-
-    // The answer to the request sent one period ago (see below).
-    const BusState& bus = motors_snapshot[slot].bus;
-    const bool fresh = bus.last_t != 0 && now_ms - bus.last_t <= 1500 && std::isfinite( bus.voltage );
-
-    if ( fresh )
-    {
-      volts[i] = bus.voltage;
-      if ( !( lowest <= volts[i] ) )
-        lowest = volts[i];
-    }
-
-    probes[i]->requestBusVoltageCurrent();
-  }
-
-  logg( "V,%lu,%.2f,%.2f", (unsigned long)now_ms, volts[0], volts[1] );
-
-  const float warn_v = APP_BATTERY_WARN_V;
-  if ( warn_v > 0.0f && lowest < warn_v
-    && ( last_battery_warn_ms == 0 || now_ms - last_battery_warn_ms >= 10000 ) )
-  {
-    last_battery_warn_ms = now_ms ? now_ms : 1;
-    logErr( "Battery LOW: %.1f V (warning level %.1f V)", lowest, warn_v );
-  }
-}
-
-// One read-only request per tick, alternating the CAN buses, no waiting, no catch-up.
-// At the nominal 2 ms tick every motor is polled every 24 ms (~42 Hz).
-void Telemetry::requestNextIq( u32 now_ms )
-{
-  if ( now_ms - last_iq_request_ms < 2 )
-    return;
-
-  last_iq_request_ms = now_ms;
-
-  const u32 motor_index = (iq_cursor % 2) * 6 + iq_cursor / 2;
-  motors[motor_index]->requestIq();
-
-  iq_cursor = (iq_cursor + 1) % MOTORS_COUNT;
+  logg( "L,%lu,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", (unsigned long)now_ms,
+        pct[0], pct[1], pct[2], pct[3], pct[4], pct[5], pct[6], pct[7], pct[8], pct[9], pct[10], pct[11] );
 }
 
 void Telemetry::sampleAllMotors()
@@ -192,8 +140,12 @@ void Telemetry::sampleAllMotors()
 
   for ( int i = 0; i < MOTORS_COUNT; ++i )
   {
-    Gim6010& motor = *motors[i];
-    const MotorState& state = motors_snapshot[motor.motorId()];
+    unsigned slot;
+    if ( !motors[i].slot( slot ) )
+      continue; // a leg without hardware: there is no such entry in motors_snapshot (the index used to run past the array)
+
+    Gim6010& motor = *motors[i].drive;
+    const MotorState& state = motors_snapshot[slot];
 
     const u32 enc_t = state.encoder.last_t;
     const u32 iq_t  = state.iq.last_t;
@@ -225,7 +177,7 @@ void Telemetry::sampleAllMotors()
     logg( "T,%lu,%lu,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%ld,%ld,%u,%u,%lX,%ld",
         (unsigned long)trace_seq,
         (unsigned long)sample_ms,
-        MOTOR_NAMES[i],
+        motors[i].name,
         motor.hasTargetAngle() ? motor.targetAngleDeg() : NAN,
         enc_t ? motor.curPosDeg( false ) : NAN,
         enc_t ? motor.curVelocityDegPerSec( false ) : NAN,
