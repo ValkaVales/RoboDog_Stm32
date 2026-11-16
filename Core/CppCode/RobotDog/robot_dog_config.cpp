@@ -97,21 +97,24 @@ LegActuatorConfigs::LegActuatorConfigs()
 
 
 // Startup pose: the foot straight under the hip, at startup_stand_foot_m.z below the leg origin.
-// Links: thigh 151 mm, shin 139 mm, hip offset 60 mm. The planar hip-to-foot distance is d = |z| - 60; the leg is straight at |z| = 350.
+// Links: thigh 159 mm, shin 139 mm, hip offset 60 mm. The planar hip-to-foot distance is d = |z| - 60; the leg is straight at |z| = 358.
 // With the foot under the hip the ground force passes through the hip joint, so tau_q1 = 0 - and because the knee motor sits in the hip
 // and drives the absolute shin angle a2 = q1 + q2, the hip and the knee motor then carry the SAME torque:
-// F * (horizontal distance from the hip to the knee) = F * 151 mm * sin|q1|.
+// F * (horizontal distance from the hip to the knee) = F * 159 mm * sin|q1|.
 // At 54 N per leg (22 kg robot on four legs), knees bent backward (q1 < 0: thigh leans back, q2 > 0 is the knee bend):
 //
 //   z, mm    q1 / q2, deg       torque per motor    to full extension
-//   -300     -32.6 / +68.4      4.4 N*m             50 mm
-//   -320     -25.1 / +52.6      3.5 N*m             30 mm
-//   -330     -20.5 / +42.8      2.9 N*m             20 mm   <- current
-//   -340     -14.5 / +30.2      2.0 N*m             10 mm
+//   -300     -33.6 / +72.9      4.8 N*m             58 mm
+//   -320     -27.2 / +58.6      3.9 N*m             38 mm
+//   -330     -23.3 / +50.2      3.4 N*m             28 mm
+//   -338     -19.7 / +42.3      2.9 N*m             20 mm   <- current
+//   -350     -12.4 / +26.7      1.8 N*m              8 mm
 //
-// (This table used to be computed for two equal 151 mm links - the shins are 12 mm shorter now - and showed 32 mm of reserve at -330.)
+// The thigh was taken for 151 mm until it was measured: 159 mm. The stand was -330 then - the same joint angles as -338 now,
+// so the robot stood, squatted and marched in exactly this pose; it only took itself for 7.5 mm lower than it was.
+// -338 keeps that pose. -330 would bend the knees more: about 1 N*m more on the most loaded hip in the safe gaits.
 //
-// The GIM6010-8 continuous rating is ~5 N*m: -330 keeps the motors well inside it.
+// The GIM6010-8 continuous rating is ~5 N*m: -338 keeps the motors well inside it.
 // The price is the reserve: 20 mm to a straight leg is all a gait has for reaching down or back before the IK clamps the target.
 RobotDogConfig::RobotDogConfig()
   // q0 > 0 swings the foot toward +y = to the right (see LegAxisSigns), so +q0 is INWARD for a left leg and OUTWARD for a right one.
@@ -128,7 +131,7 @@ RobotDogConfig::RobotDogConfig()
   , rear_knee  ( KneeBend::BACKWARD )
 
   , foot_radius_mm ( 28.0f )
-  , startup_stand_foot_m ( 0.0f, 0.0f, -0.33f )
+  , startup_stand_foot_m ( 0.0f, 0.0f, -0.338f )
 
   , leg_origin_fl_mm (  304.0f, -178.5f, 380.0f )
   , leg_origin_fr_mm (  304.0f,  178.5f, 380.0f )
@@ -152,7 +155,7 @@ RobotDogConfig::RobotDogConfig()
   , fault_landing_settle_s    (  0.6f )
 {
   // leg_kinematics defaults already describe the current leg:
-  // hip_offset (0, 0, -60) mm, thigh 151 mm, shin 139 mm,
+  // hip_offset (0, 0, -60) mm, thigh 159 mm, shin 139 mm,
   // joint axis signs (+1, +1, +1), knee backward.
 }
 

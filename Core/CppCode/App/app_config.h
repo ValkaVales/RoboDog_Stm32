@@ -24,13 +24,13 @@
 //
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.9, the body moves only while all four feet are down,
 // the stand height, short steps. In the simulator: the centre of mass at least 35 mm inside the support polygon at every moment
-// (start and stop included), gravity feed-forward up to 6.2 N*m on the most loaded knee/hip for a moment, 3.5 N*m RMS.
+// (start and stop included), gravity feed-forward up to 6.3 N*m on the most loaded hip for a moment, 3.4 N*m RMS.
 //   MARCH_SAFE - stepping in place, 6 s cycle. Start with this one.
 //   CRAWL_SAFE - forward, 1.1 cm/s, 8 s cycle.
 //   WALK_SAFE  - forward, 1.9 cm/s, 6 s cycle.
 //
 // Left out on purpose:
-//   SIMPLE_JUMPING          - its profiles are tuned for the old -300 mm stand; from -330 the push target (-380 mm) is out of reach
+//   SIMPLE_JUMPING          - its profiles are tuned for a -300 mm stand; from -338 the push target (-388 mm) is out of reach
 //                             and the jump refuses to start. Put it back once the profiles are retuned.
 //   the other gaits     - CRAWL1..4, WALK1..4, TROT, GALLOP need 10-14 N*m at the hips and knees of the 22 kg robot (the drives give 9).
 //   GOAL_POINTS             - moves one leg only: a bench test, not a robot mode.

@@ -6,7 +6,7 @@
 
 
 SlowSquatParams::SlowSquatParams()
-  : stand_pos ( 0.0f, 0.0f, -0.33f )
+  : stand_pos ( 0.0f, 0.0f, -0.338f ) // RobotDogConfig::startup_stand_foot_m; RobotDog::initSlowSquat() passes that one
   , depth_m   ( 0.040f )
   , period_s  ( 5.0f )
   , cycles    ( 20 )

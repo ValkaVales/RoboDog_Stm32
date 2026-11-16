@@ -19,7 +19,7 @@ using namespace zygo;
 // the straight leg is the edge of its reach, where the inverse kinematics has nothing to stand on, and where a foot moving
 // at a steady speed means a knee starting at an infinite one. In joint space the edge is just another pose.
 // All legs have the same joint angles all the way, so the feet stay under the hips and do not move against each other;
-// the body rises by the 20 mm between the stand (-330) and the straight leg (-350).
+// the body rises by the 20 mm between the stand (-338) and the straight leg (-358).
 //
 // Leaving: returnToStand(), then wait for isAtStand() - the robot is then exactly where every other mode starts from.
 class StraightLegsController

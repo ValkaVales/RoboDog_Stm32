@@ -505,7 +505,7 @@ bool RobotDog::moveAllLegsToStand()
   } targets[LEGS_COUNT];
 
   // The neutral foot location: config.startup_stand_foot_m (see the table at RobotDogConfig::RobotDogConfig()).
-  // 151 + 139 mm segments with hip_offset.z = -60 mm, foot at -330 mm -> q1 = -20.5 deg, q2 = +42.8 deg.
+  // 159 + 139 mm segments with hip_offset.z = -60 mm, foot at -338 mm -> q1 = -19.7 deg, q2 = +42.3 deg.
   const Vector3 stand_foot = config.startup_stand_foot_m;
   const Real speed_deg_s = 40.0f;    // bound physical *actuator* speeds
   const u32 step_ms = 20;
@@ -1182,7 +1182,7 @@ void RobotDog::updateGravityFeedForward( Real dt, double time )
 // pose takes: it prefers the shift that is easiest on the drives, stops the descent where that would exceed
 // RobotDogConfig::fault_landing_max_load, and brings the body back to the middle sideways: a gait sways it over the standing legs,
 // and in the crouch the side it leans to would carry most of the weight.
-// With the defaults the feet end 80...130 mm higher than they stood, depending on where the fault caught the step.
+// With the defaults the feet end 100...140 mm higher than they stood, depending on where the fault caught the step.
 //
 // A leg that cannot take part - one of its drives is the fault, or its bus takes no frames - is left alone, holding whatever it holds,
 // and the others go without it (straight down only: shifting the body would drag its foot). Its corner stays up and the body tilts;
@@ -2123,12 +2123,10 @@ bool RobotDog::initSimpleJump()
   switch ( jump_profile )
   {
   case JumpProfile::SMALL_JUMP:
-    // NOTE: the numbers in this comment are for the OLD geometry - two 151 mm links and the -300 mm stand.
-    // With 151 / 139 mm links and the -330 mm stand the push target (-380 mm) lies beyond the straight leg (-350 mm):
-    // startSimpleJump() refuses the profile until it is retuned (see app_config.h).
-    // From the -300 mm stand, a crouch of dz pulls the foot up to z = -300 + dz; the thigh then leans acos((|z| - 60) / 302).
-    // 95 mm needs 61 deg - past the 60 deg backward limit of the FRONT hips. 80 mm needs 58 deg.
-    // The other profiles below still crouch 95 mm: startSimpleJump() refuses them until they are retuned.
+    // Tuned on the rig for a -300 mm stand. From the -338 mm stand the push target (-388 mm) lies beyond the straight leg (-358 mm):
+    // startSimpleJump() refuses every profile below until they are retuned (see app_config.h).
+    // The crouch was cut from 95 to 80 mm for the 60 deg backward limit of the FRONT hips - computed for a thigh of 151 mm.
+    // With the real 159 / 139 mm links a crouch from -300 leans the thigh 52 deg at 80 mm and 54 deg at 95 mm.
     jump.crouch     .set(  0.080f, 500 ); // was 0.095f
     jump.push       .set( -0.050f, 405 );
     jump.tuck       .set(  0.070f, 220 );
@@ -2180,18 +2178,18 @@ bool RobotDog::initSimpleJump()
   return true;
 }
 
-// Depth sets the load. With the foot under the hip BOTH the hip and the knee motor carry F * 151 mm * sin(thigh lean),
-// and the lean grows as the feet come up. At 54 N per leg (22 kg on four legs), links 151 / 139 mm,
-// starting from the -330 mm stand (2.9 N*m per motor already):
+// Depth sets the load. With the foot under the hip BOTH the hip and the knee motor carry F * 159 mm * sin(thigh lean),
+// and the lean grows as the feet come up. At 54 N per leg (22 kg on four legs), links 159 / 139 mm,
+// starting from the -338 mm stand (2.9 N*m per motor already):
 //
 //   depth    feet at    thigh lean    torque per motor at the bottom
-//    40 mm   -290 mm    35.7 deg      4.8 N*m
-//    60 mm   -270 mm    41.4 deg      5.4 N*m
-//    80 mm   -250 mm    46.4 deg      5.9 N*m
-//   110 mm   -220 mm    53.0 deg      6.5 N*m   (the front hips allow 60 deg back)
+//    40 mm   -298 mm    34.2 deg      4.8 N*m
+//    60 mm   -278 mm    39.5 deg      5.5 N*m
+//    80 mm   -258 mm    44.2 deg      6.0 N*m
+//   110 mm   -228 mm    50.2 deg      6.6 N*m   (the front hips allow 60 deg back)
 //
 // The current limit of a drive is its max_torque_nm (9 N*m) divided by its own Kt (LegActuatorsGim::applyLimits()), so it does not bind here.
-// What does is the CONTINUOUS rating, ~5 N*m (ActuatorConfig::cont_torque_nm): from about 50 mm on, the bottom of every squat is above it
+// What does is the CONTINUOUS rating, ~5 N*m (ActuatorConfig::cont_torque_nm): from about 45 mm on, the bottom of every squat is above it
 // for a moment. Start shallow, then go deeper.
 bool RobotDog::initStraightLegs()
 {

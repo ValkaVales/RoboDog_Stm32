@@ -146,11 +146,11 @@ struct RobotDogConfig
   // The same way down serves a lie down that was asked for (RobotDog::requestLieDown()); with this off, that one too releases the drives at once.
   bool fault_landing_enabled;
 
-  // Where the feet end up, leg frame, metres (the stand is startup_stand_foot_m.z = -0.33).
+  // Where the feet end up, leg frame, metres (the stand is startup_stand_foot_m.z = -0.338).
   // Ideally the height at which the belly already rests on the floor: the drives are then released with nothing left to fall.
   // If the belly touches earlier, the feet simply leave the floor; if it never does, the robot ends in a deep crouch and drops the rest.
-  // -0.20 is close to what the leg can do at all: with the foot under the hip a front thigh reaches its -60 deg limit at -0.184.
-  // The crouch costs torque: about 6.8 N*m per hip / knee motor at -0.20 with the foot under the hip (54 N per leg),
+  // With the foot under the hip a front thigh reaches its -60 deg limit only at -0.158, so what limits the depth is the torque:
+  // about 7.0 N*m per hip / knee motor at -0.20 with the foot under the hip (54 N per leg),
   // more when it is not - see fault_landing_max_load, which may stop the descent a little earlier.
   Real fault_landing_foot_z_m;
 
@@ -158,7 +158,7 @@ struct RobotDogConfig
 
   // The body may also move over the planted feet on its way down: forward / backward by up to this much, sideways by up to half of it, metres.
   // Along the body it buys depth: a front foot that happens to be behind its hip (the end of its stance) stops the descent early -
-  // the thigh cannot lean back any further - and in the worst phase of a walk the body would come down by 70 mm instead of 130.
+  // the thigh cannot lean back any further - and in the worst phase of a walk the body would come down by 80 mm instead of 140.
   // Sideways it evens out the load: the gait's body sway is taken back (the body returns to the middle), so no side carries
   // most of the weight in the deep crouch.
   // Used only while all four legs follow. 0 = straight down only.
