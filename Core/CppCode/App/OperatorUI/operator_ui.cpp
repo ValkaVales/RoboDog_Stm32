@@ -149,6 +149,8 @@ void OperatorUI::onOk_ButtonPressed()
 // The emergency stop: any two buttons together, whatever the menu shows.
 void OperatorUI::onStop_ButtonsPressed()
 {
+  stop_request = true;
+
   if ( !robot || robot->isStopped() )
     return;
 

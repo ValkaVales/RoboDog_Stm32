@@ -16,8 +16,8 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_fl.motor0_node_id = 0;
   s.leg_fl.motor1_node_id = 2;
   s.leg_fl.motor2_node_id = 3;
-  s.leg_fl.motor0_angle_addon_deg =  12.0f;
-  s.leg_fl.motor1_angle_addon_deg =  35.0f;
+  s.leg_fl.motor0_angle_addon_deg =  14.5f;
+  s.leg_fl.motor1_angle_addon_deg =  37.0f;
   s.leg_fl.motor2_angle_addon_deg =  10.0f;
   s.leg_fl.motor0_inverted = false;
   s.leg_fl.motor1_inverted = true;
@@ -31,8 +31,8 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_fr.motor0_node_id = 1;
   s.leg_fr.motor1_node_id = 4;
   s.leg_fr.motor2_node_id = 5;
-  s.leg_fr.motor0_angle_addon_deg = -12.0f;
-  s.leg_fr.motor1_angle_addon_deg = -11.0f;
+  s.leg_fr.motor0_angle_addon_deg = -11.5f;
+  s.leg_fr.motor1_angle_addon_deg =  -9.0f;
   s.leg_fr.motor2_angle_addon_deg =   1.0f;
   s.leg_fr.motor0_inverted = false;
   s.leg_fr.motor1_inverted = true;
@@ -46,8 +46,8 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rl.motor0_node_id = 1;
   s.leg_rl.motor1_node_id = 2;
   s.leg_rl.motor2_node_id = 3;
-  s.leg_rl.motor0_angle_addon_deg =  17.0f;
-  s.leg_rl.motor1_angle_addon_deg = -22.0f;
+  s.leg_rl.motor0_angle_addon_deg =  18.0f;
+  s.leg_rl.motor1_angle_addon_deg = -20.0f;
   s.leg_rl.motor2_angle_addon_deg = -54.0f;
   s.leg_rl.motor0_inverted = true;
   s.leg_rl.motor1_inverted = false;
@@ -61,9 +61,9 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rr.motor0_node_id = 0;
   s.leg_rr.motor1_node_id = 4;
   s.leg_rr.motor2_node_id = 5;
-  s.leg_rr.motor0_angle_addon_deg =  14.0f;
+  s.leg_rr.motor0_angle_addon_deg =  13.0f;
   s.leg_rr.motor1_angle_addon_deg =  13.0f;
-  s.leg_rr.motor2_angle_addon_deg = -46.0f;
+  s.leg_rr.motor2_angle_addon_deg = -48.0f;
   s.leg_rr.motor0_inverted = true;
   s.leg_rr.motor1_inverted = false;
   s.leg_rr.motor2_inverted = true;

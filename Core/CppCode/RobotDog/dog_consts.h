@@ -33,6 +33,7 @@ enum class RobotMovingMode
   PHASE_BASED_PARAMETRIC,
   SIMPLE_JUMPING,
   SLOW_SQUAT, // slow squats on all legs: a load test of the joints on the real robot
+  STRAIGHT_LEGS, // every joint at zero: the legs straight and vertical. For checking the zeros and for weighing the robot.
 };
 
 

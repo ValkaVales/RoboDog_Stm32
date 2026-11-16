@@ -5,6 +5,7 @@
 #include "gait_generator.h"
 #include "simple_jump.h"
 #include "slow_squat.h"
+#include "straight_legs.h"
 #include <array>
 
 using namespace zygo;
@@ -41,6 +42,7 @@ private:
 
   SimpleJumpController simple_jump_controller;
   SlowSquatController  slow_squat_controller;
+  StraightLegsController straight_legs_controller;
 
 #if defined(DOG_PLATFORM_STM32)
   // Motor currents sampled at the bottom of every squat (see sampleSquatCurrents()).
@@ -74,6 +76,7 @@ private:
   {
     // Leaving a running gait (see beginGaitStop()): the stride fades out, every foot steps to its neutral point,
     // and the feet go to the stand only right after a touchdown - all four feet down, the body still.
+    // Leaving the straight legs: the knees bend back to the stand pose first (StraightLegsController::returnToStand()).
     bool            pending = false;
     double          pending_deadline_s = 0.0;    // no such moment by then (a gait without a four-feet window) - go anyway
     bool            leg_settled  [LEGS_COUNT];   // the leg has landed since the stride reached zero
@@ -185,6 +188,11 @@ public:
   // 'why' is one word for the log and the screen. False if the robot is faulted or has never been started.
   bool requestLieDown( char const* why );
 
+  // Stops AT ONCE, without lowering the body: every drive to IDLE (repeated until confirmed), latched as a fault with 'why' as its cause.
+  // For bench code that moves the legs itself, with the robot in the air (TestMotors/joint_sweep_test) - there a leg that hit something
+  // must be let go, not moved any further. On the floor this is the old hard drop: use requestLieDown() there.
+  void abortNow( char const* why );
+
   // Walking and the exercises off - e.g. the battery is low: the robot goes back to HOLD (finishing its steps first)
   // and refuses every other mode until this is lifted with nullptr. 'why' is a few words for the log and the screen.
   void restrictToHold( char const* why );
@@ -198,7 +206,8 @@ public:
 
   // Safe switch at run time (buttons, a remote): all feet first move to the stand pose (HOLD meanwhile),
   // then the new mode is started exactly as init() would start it - the squat and the jump from the stand, the gait blended in.
-  // Out of a running gait the robot first finishes its steps (see beginGaitStop()), which takes up to ~2.5 step periods.
+  // Out of a running gait the robot first finishes its steps (see beginGaitStop()), which takes up to ~2.5 step periods;
+  // out of the straight legs it first bends the knees back to the stand pose (about 2 s).
   // A request during a transition retargets it. Refused when faulted.
   //
   // requestMovingMode( PHASE_BASED_PARAMETRIC ) starts the gait with the params the generator already has;
@@ -206,7 +215,7 @@ public:
   bool requestMovingMode( RobotMovingMode mode );
   bool requestGait( DogGaitType type );
   bool isChangingMode() const { return transition.pending || transition.active; }
-  bool isFinishingSteps() const { return transition.pending; } // leaving a gait, still walking (see beginGaitStop())
+  bool isFinishingSteps() const { return transition.pending && moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC; } // leaving a gait, still walking (see beginGaitStop())
   RobotMovingMode requestedMode() const { return isChangingMode() ? transition.target : moving_mode; }
 
   DogGaitType gaitType() const { return gait.targetParams().gait_type; }
@@ -292,6 +301,7 @@ private:
 
   bool initSimpleJump();
   bool initSlowSquat();
+  bool initStraightLegs();
 
   // Splits the weight between the standing legs and hands every leg its share; fades in and out with the mode.
   void updateGravityFeedForward( Real dt, double time );

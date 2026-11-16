@@ -3,8 +3,7 @@
 #include "Dbg/dbg.h"
 #include "TestMotors/test_motors_config.h"
 #include "TestMotors/one_motor_test.h"
-#include "TestMotors/three_motors_test.h"
-#include "TestMotors/two_legs_test.h"
+#include "TestMotors/joint_sweep_test.h"
 
 
 extern "C" volatile uint32_t rx_frames_by_bus[2];
@@ -72,31 +71,28 @@ bool runBenchTestsBeforeRobot( MyCan& can_front, MyCan& can_rear, MyGraphics& gr
 
 #ifdef ONE_MOTOR_TEST
   {
-    OneMotorTest test( can_front, 2, config );
-    test.runTests0_zeroPosition();
-  }
-#endif
-
-#ifdef THREE_MOTORS_TEST
-  {
-    ThreeMotorsTest test( can_front, 1, 2, 3, config );
-    test.runTests0_zeroPosition();
-    //test.runTests();
-    //test.runTests2();
-  }
-#endif
-
-#ifdef TWO_LEGS_TEST
-  {
-#ifdef TEST_FRONT_MOTORS
-    TwoLegsTest test( can_front, 0, 2, 3,  1, 4, 5,  config );
-#else
-    TwoLegsTest test( can_rear,  0, 2, 3,  1, 4, 5,  config );
-#endif
-    test.runTests0_zeroPosition( true );
-    //test.runTests( true );
+    OneMotorTest test( ONE_MOTOR_TEST_FRONT_BUS ? can_front : can_rear, ONE_MOTOR_TEST_NODE_ID, config );
+    test.run( ONE_MOTOR_TEST_ANGLE_DEG );
+    return false; // a drive on the bench: there is no robot to start
   }
 #endif
 
   return true;
+}
+
+bool runBenchTestsAfterInit( RobotDog& robot, OperatorUI& ui )
+{
+  (void)robot; (void)ui;
+
+#ifdef JOINT_SWEEP_TEST
+  ui.setStatusOverride( "joint sweep: legs in air!" );
+
+  JointSweepTest test( robot, ui );
+  const bool ok = test.run();
+
+  ui.setStatusOverride( "" );
+  return ok;
+#else
+  return true;
+#endif
 }

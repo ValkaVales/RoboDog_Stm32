@@ -54,6 +54,8 @@ private:
 
   char status_override[40] = "";   // a fixed message (start-up, init failure) instead of the robot's state
 
+  bool stop_request = false;       // two buttons were held together (see takeStopRequest())
+
   u32 last_buttons_ms = 0;
   u32 last_draw_ms    = 0;
 
@@ -73,6 +75,10 @@ public:
 
   // From the main loop, every tick: polls the buttons, draws at most one piece.
   void update( u32 now_ms );
+
+  // True once after any two buttons were held together. With a robot attached that already makes it lie down;
+  // this is for code that runs while no robot is attached and moves the legs itself (the bench sweep): it must stop by itself.
+  bool takeStopRequest() { const bool r = stop_request; stop_request = false; return r; }
 
   // PhysUiCallback
   virtual void onLeft_ButtonPressed () override;

@@ -18,6 +18,10 @@
 // the way to end a session on the floor without dropping the robot. After it only a power cycle starts the robot again.
 // The same happens AT ONCE, from anything, when any two buttons are pressed together - the emergency stop.
 //
+// STRAIGHT_LEGS: every joint to zero - the legs straight and vertical, each foot right under its hip; the body rises by 20 mm.
+// For checking the zeros (in the air or on the floor) and for weighing the robot: on straight legs the drives carry next to no torque.
+// OK on another item bends the knees back to the stand pose first.
+//
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.9, the body moves only while all four feet are down,
 // the stand height, short steps. In the simulator: the centre of mass at least 35 mm inside the support polygon at every moment
 // (start and stop included), gravity feed-forward up to 6.2 N*m on the most loaded knee/hip for a moment, 3.5 N*m RMS.
@@ -35,12 +39,22 @@
 #define APP_MENU_ITEMS                                                    \
   {                                                                       \
     { RobotMovingMode::HOLD,                   DogGaitType::CUSTOM     }, \
+    { RobotMovingMode::STRAIGHT_LEGS,          DogGaitType::CUSTOM     }, \
     { RobotMovingMode::SLOW_SQUAT,             DogGaitType::CUSTOM     }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::MARCH_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_SAFE  }, \
     APP_MENU_LIE_DOWN,                                                    \
   }
+
+
+// The legs that take part. A leg set to 0 is left alone completely - its three drives are never addressed, it may not even be connected:
+// for bench work with one leg on the rig or a pair on a stand. The start-up, the menu and the guards work as usual for the legs that are on
+// (each leg's CAN ids, zeros and directions come from robot_wiring.cpp either way). All four = 1 for a robot that stands on the floor.
+#define APP_LEG_FL_ENABLED  1
+#define APP_LEG_FR_ENABLED  1
+#define APP_LEG_RL_ENABLED  1
+#define APP_LEG_RR_ENABLED  1
 
 
 // ============================================================================================ bench shortcuts
@@ -51,8 +65,8 @@
 // Motors are never commanded. Loops forever.
 #define APP_CAN_DIAGNOSTICS_ONLY   0
 
-// The motor bench tests (OneMotorTest / ThreeMotorsTest / TwoLegsTest) are still chosen in TestMotors/test_motors_config.h.
-// If one is enabled it runs before the robot starts (see Diagnostics/bench_tests.cpp).
+// The motor bench tests (one drive on the bench, the joint sweep) are chosen in TestMotors/test_motors_config.h;
+// when and how they run - Diagnostics/bench_tests.cpp.
 
 
 // ============================================================================================ telemetry (UART)

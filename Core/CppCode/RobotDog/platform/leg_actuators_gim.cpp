@@ -71,9 +71,9 @@ LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& conf
   , q1_min_deg ( joints.hip      .min_angle_deg ),   q1_max_deg ( joints.hip      .max_angle_deg )
   , q2_min_deg ( joints.knee     .min_angle_deg ),   q2_max_deg ( joints.knee     .max_angle_deg )
 
-  , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, 255), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, setup.motor0_inverted ) // abduction
-  , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, 255), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, setup.motor1_inverted ) // hip
-  , motor2 ( checkedCan(setup), safeNodeId(setup, setup.motor2_node_id, 255), cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, setup.motor2_inverted ) // knee
+  , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, Gim6010::NO_NODE_ID), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, setup.motor0_inverted ) // abduction
+  , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, Gim6010::NO_NODE_ID), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, setup.motor1_inverted ) // hip
+  , motor2 ( checkedCan(setup), safeNodeId(setup, setup.motor2_node_id, Gim6010::NO_NODE_ID), cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, setup.motor2_inverted ) // knee
 {
   last_commanded_q.q0 = 0.0f;
   last_commanded_q.q1 = 0.0f;

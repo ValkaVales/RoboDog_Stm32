@@ -11,6 +11,20 @@
 #include "Dbg/dbg.h"
 
 
+// robot_wiring.cpp says how every leg is connected; app_config.h - which of them are there.
+static RobotDogSetup wiringOfEnabledLegs( MyCan& can_front, MyCan& can_rear )
+{
+  RobotDogSetup setup = makeRobotWiring( can_front, can_rear );
+
+  setup.leg_fl.enabled = APP_LEG_FL_ENABLED;
+  setup.leg_fr.enabled = APP_LEG_FR_ENABLED;
+  setup.leg_rl.enabled = APP_LEG_RL_ENABLED;
+  setup.leg_rr.enabled = APP_LEG_RR_ENABLED;
+
+  return setup;
+}
+
+
 App::App(
     SPI_HandleTypeDef * hspi_lcd,
     SPI_HandleTypeDef * hspi_mt6701,
@@ -37,7 +51,7 @@ App::App(
   // Errors from here on reach the screen too (once it is drawn).
   operator_ui.begin();
 
-  robot = new RobotDog( makeRobotWiring( can_motors_front, can_motors_rear ), robot_dog_config, APP_INITIAL_MODE );
+  robot = new RobotDog( wiringOfEnabledLegs( can_motors_front, can_motors_rear ), robot_dog_config, APP_INITIAL_MODE );
 }
 
 App::~App()
@@ -57,7 +71,7 @@ void App::run()
     haltWithMessage( "CAN start FAILED" );
 
   if ( !runBenchTestsBeforeRobot( can_motors_front, can_motors_rear, gr, robot_dog_config ) )
-    haltWithMessage( "bench test - robot not started" );
+    haltWithMessage( "bench test - no robot start" );
 
   operator_ui.setStatusOverride( "init..." );
   operator_ui.update( HAL_GetTick() ); // show it: init() blocks for several seconds
@@ -65,11 +79,21 @@ void App::run()
   const bool init_ok = robot->init();
 
   operator_ui.setStatusOverride( "" );
+
+  // The robot is not attached to the screen yet: while a bench test moves the legs, the menu must not be able to start a mode.
+  const bool bench_ok = init_ok && runBenchTestsAfterInit( *robot, operator_ui );
+
   operator_ui.attachRobot( robot );
 
   if ( !init_ok )
   {
     DOG_LOG_ERR( "App: robot NOT initialized - entering FAULT loop" );
+    faultLoop();
+  }
+
+  if ( !bench_ok )
+  {
+    DOG_LOG_ERR( "App: stopped by a bench test - entering FAULT loop" );
     faultLoop();
   }
 

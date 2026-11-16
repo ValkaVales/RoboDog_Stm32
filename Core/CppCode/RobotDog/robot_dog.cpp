@@ -28,6 +28,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
 
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
   , slow_squat_controller  ( leg_fl, leg_fr, leg_rl, leg_rr )
+  , straight_legs_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
 
   , is_stopped ( false )
   , is_faulted ( false )
@@ -131,6 +132,25 @@ bool RobotDog::requestLieDown( char const* why )
 
   stop();
   return true;
+}
+
+void RobotDog::abortNow( char const* why )
+{
+  if ( !why )
+    why = "";
+
+  if ( !is_faulted )
+  {
+    snprintf( last_error, sizeof(last_error), "%s", why );
+    snprintf( last_error_what, sizeof(last_error_what), "%s", why );
+    snprintf( last_error_leg , sizeof(last_error_leg ), "-" );
+  }
+
+  DOG_LOG_ERR( "RobotDog: %s - disarming everything at once", why );
+
+  is_faulted = true;
+  fault_landing.active = false; // a landing in progress included: asked to let go, it lets go
+  stop();
 }
 
 void RobotDog::restrictToHold( char const* why )
@@ -466,6 +486,9 @@ bool RobotDog::init()
 
   if ( moving_mode == RobotMovingMode::SLOW_SQUAT && !initSlowSquat() )
     return fail( "initSlowSquat()", "-" );
+
+  if ( moving_mode == RobotMovingMode::STRAIGHT_LEGS && !initStraightLegs() )
+    return fail( "initStraightLegs()", "-" );
 
   init_completed = true;
   return true;
@@ -840,6 +863,14 @@ bool RobotDog::updateController( Real dt )
     if ( !slow_squat_controller.update( time ) )
       return fail( "slow squat", "-" );
     break;
+  case RobotMovingMode::STRAIGHT_LEGS:
+    if ( !straight_legs_controller.update( time ) )
+      return fail( "straight legs", "-" );
+
+    // Asked for another mode: the knees are back at the stand pose - from here the switch goes on as from any other mode.
+    if ( transition.pending && straight_legs_controller.isAtStand() )
+      startModeTransition( time );
+    break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
     Vector3 p[LEGS_COUNT];
@@ -890,7 +921,7 @@ bool RobotDog::updateController( Real dt )
   }
 
   // Leaving the gait: it runs on (stride fading out) until the moment to go to the stand.
-  if ( transition.pending && !transition.active )
+  if ( transition.pending && !transition.active && moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC )
     updateGaitStop( time );
 
 #if defined(DOG_PLATFORM_STM32)
@@ -1092,8 +1123,11 @@ void RobotDog::applyGravityFeedForward( Real level, Real const weights[LEGS_COUN
 
 void RobotDog::updateGravityFeedForward( Real dt, double time )
 {
+  // STRAIGHT_LEGS: it matters on the way between the stand and the straight leg; on the straight leg itself
+  // the same formula gives next to nothing - the load passes through the joints.
   const bool feet_down = moving_mode == RobotMovingMode::HOLD
                       || moving_mode == RobotMovingMode::SLOW_SQUAT
+                      || moving_mode == RobotMovingMode::STRAIGHT_LEGS
                       || moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC;
 
   const Real target_level = ( feet_down && config.gravity_ff_scale > 0.0f ) ? 1.0f : 0.0f;
@@ -1731,6 +1765,22 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
     return true;
   }
 
+  const bool straight = moving_mode == RobotMovingMode::STRAIGHT_LEGS && !transition.active;
+
+  if ( straight && mode == RobotMovingMode::STRAIGHT_LEGS )
+  {
+    // Already there - or bending back for another mode: then the legs straighten again from where they are.
+    if ( transition.pending )
+    {
+      if ( !straight_legs_controller.straighten( time ) )
+        return false; // it has said why; the knees keep bending back, the switch goes on
+
+      transition.pending = false;
+      DOG_LOG( "RobotDog: switch cancelled - back to the straight legs" );
+    }
+    return true;
+  }
+
   transition.target      = mode;
   transition.set_gait    = set_gait;
   transition.target_gait = gait_type;
@@ -1740,6 +1790,21 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
     if ( !transition.pending )
       beginGaitStop( time );
     // else: already stopping, only the target has changed
+    return true;
+  }
+
+  if ( straight )
+  {
+    // Not straight to the stand in foot space, as from the other modes: see the note in straight_legs.h.
+    if ( !transition.pending )
+    {
+      if ( !straight_legs_controller.returnToStand( time ) )
+        return false; // it has said why; the robot stays on its straight legs
+
+      transition.pending = true;
+      DOG_LOG( "RobotDog: leaving the straight legs for %s - the knees bend back to the stand pose first", modeName( mode ) );
+    }
+    // else: already bending back, only the target has changed
     return true;
   }
 
@@ -1886,6 +1951,10 @@ bool RobotDog::enterMode( RobotMovingMode mode, double time )
   {
   case RobotMovingMode::SLOW_SQUAT:
     started = initSlowSquat();
+    break;
+
+  case RobotMovingMode::STRAIGHT_LEGS:
+    started = initStraightLegs();
     break;
 
   case RobotMovingMode::SIMPLE_JUMPING:
@@ -2124,6 +2193,12 @@ bool RobotDog::initSimpleJump()
 // The current limit of a drive is its max_torque_nm (9 N*m) divided by its own Kt (LegActuatorsGim::applyLimits()), so it does not bind here.
 // What does is the CONTINUOUS rating, ~5 N*m (ActuatorConfig::cont_torque_nm): from about 50 mm on, the bottom of every squat is above it
 // for a moment. Start shallow, then go deeper.
+bool RobotDog::initStraightLegs()
+{
+  // init() and every mode switch leave the robot standing exactly at the stand pose: the ramp starts there.
+  return straight_legs_controller.start( config.startup_stand_foot_m, myGlobalTime() );
+}
+
 bool RobotDog::initSlowSquat()
 {
   SlowSquatParams squat;
