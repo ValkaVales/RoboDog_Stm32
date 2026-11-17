@@ -49,6 +49,7 @@ void Telemetry::begin()
   logg( "TRACE,v1,baud=%lu,period_ms=%lu,mode=%d", (unsigned long)baud, (unsigned long)trace_period_ms, (int)robot.movingMode() );
   logg( "# T,seq,t_ms,motor,target_deg,actual_deg,vel_deg_s,iq_set_A,iq_A,enc_age_ms,iq_age_ms,new_mask,state,axis_error_hex,hb_age_ms" );
   logg( "# Angles: actuator OUTPUT coordinates; knee=a2=q1+q2, NOT relative knee q2. Iq: native motor sign." );
+  logg( "# Hip and knee angles are those of the DRIVES: with the wind-up compensation on, target and actual both lead the link by torque_ff / stiffness." );
   logg( "# new_mask: bit0=encoder changed, bit1=Iq changed; age=-1 means never received; target=nan means no target." );
 #endif
   logg( "# H,t_ms,mode,loop_max_us,overruns (last interval). seq increments per snapshot; gaps indicate lost log rows." );

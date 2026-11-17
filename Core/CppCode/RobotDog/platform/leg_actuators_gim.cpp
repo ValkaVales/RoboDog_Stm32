@@ -55,6 +55,14 @@ static const u32  TRACKING_WARN_REPEAT_MS = 2000;
 static const Real MIN_PLAUSIBLE_KT_NM_PER_A = 0.2f;
 static const Real MAX_PLAUSIBLE_KT_NM_PER_A = 3.0f;
 
+// Wind-up compensation. A transmission softer than this is a mistyped Setup value: the legs measured so far are at 40...75 N*m/rad,
+// and at 20 a standing leg would already hide 8 deg in each joint.
+static const Real MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD = 20.0f;
+
+// A drive is never sent further than this ahead of its link. The largest feed-forward that can leave this class
+// (FF_MAX_TORQUE_FRACTION of 9 N*m) on the softest plausible leg asks for 18 deg; 5 N*m on a real one for 4...7.
+static const Real MAX_WINDUP_RAD = DEG2RAD( 10.0f );
+
 
 LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints )
   : enabled ( setup.enabled )
@@ -74,6 +82,9 @@ LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& conf
   , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, Gim6010::NO_NODE_ID), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, setup.motor0_inverted ) // abduction
   , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, Gim6010::NO_NODE_ID), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, setup.motor1_inverted ) // hip
   , motor2 ( checkedCan(setup), safeNodeId(setup, setup.motor2_node_id, Gim6010::NO_NODE_ID), cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, setup.motor2_inverted ) // knee
+
+  , stiffness_nm_per_rad ( setup.hip_knee_stiffness_nm_per_rad )
+  , windup_rad_per_nm    ( setup.hip_knee_stiffness_nm_per_rad >= MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD ? 1.0f / setup.hip_knee_stiffness_nm_per_rad : 0.0f )
 {
   last_commanded_q.q0 = 0.0f;
   last_commanded_q.q1 = 0.0f;
@@ -222,6 +233,14 @@ bool LegActuatorsGim::applyLimits( bool arming )
     current_A[i] = cfgs[i]->max_torque_nm / kts[i];
   }
 
+  // 0 = no compensation, on purpose. Anything else below the plausible range would send the drives degrees ahead of their links.
+  if ( stiffness_nm_per_rad != 0.0f && !( stiffness_nm_per_rad >= MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD ) )
+  {
+    DOG_LOG_ERR( "LegActuatorsGim: hip / knee stiffness %0.1f N*m/rad is implausible (0 = off, otherwise at least %0.0f) - check Setup::hip_knee_stiffness_nm_per_rad",
+                 stiffness_nm_per_rad, MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD );
+    return false;
+  }
+
   for ( int i = 0; i < 3; ++i )
   {
     const bool ok = arming
@@ -235,6 +254,11 @@ bool LegActuatorsGim::applyLimits( bool arming )
   DOG_LOG( "LegActuatorsGim: %s limits  abduction %0.1f A (%0.1f N*m)  hip %0.1f A (%0.1f N*m)  knee %0.1f A (%0.1f N*m)",
            arming ? "arming" : "run",
            current_A[0], cfgs[0]->max_torque_nm, current_A[1], cfgs[1]->max_torque_nm, current_A[2], cfgs[2]->max_torque_nm );
+
+  if ( !arming && windup_rad_per_nm > 0.0f )
+    DOG_LOG( "LegActuatorsGim: wind-up compensation  hip / knee %0.0f N*m/rad - targets lead by %0.2f deg per N*m of feed-forward",
+             stiffness_nm_per_rad, RAD2DEG( windup_rad_per_nm ) );
+
   return true;
 }
 
@@ -268,6 +292,19 @@ bool LegActuatorsGim::keepTargetsAlive()
 {
   if ( !enabled )
     return true;
+
+  // With the wind-up compensation the drive target of a hold depends on the load as well: the pose stays, the feed-forward
+  // fades in, and the hip and the knee drive go ahead of their links together with it.
+  if ( windup_rad_per_nm > 0.0f && has_commanded_q )
+  {
+    LegActuatorAngles const a = driveAnglesFor( last_commanded_q );
+
+    bool ok = true;
+    if ( !motor0.streamAngleRad( a.a0, 0.0f, torque_ff.t0, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+    if ( !motor1.streamAngleRad( a.a1, 0.0f, torque_ff.t1, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+    if ( !motor2.streamAngleRad( a.a2, 0.0f, torque_ff.t2, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
+    return ok;
+  }
 
   // Targets are always set before CLOSED_LOOP, so cache should be non-empty.
   // The SAME targets go out with the CURRENT feed-forward: in a HOLD the pose never changes, but the load fades in -
@@ -450,12 +487,30 @@ bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
     return false;
   }
 
+  // The hip and the knee drive stand ahead of their links by the wind-up they were sent with (see driveAnglesFor()).
   const Real a0 = motor0.motorTurnsToJointRad( m0.encoder.pos );
-  const Real a1 = motor1.motorTurnsToJointRad( m1.encoder.pos );
-  const Real a2 = motor2.motorTurnsToJointRad( m2.encoder.pos );
+  const Real a1 = motor1.motorTurnsToJointRad( m1.encoder.pos ) - windupRad( torque_ff.t1 );
+  const Real a2 = motor2.motorTurnsToJointRad( m2.encoder.pos ) - windupRad( torque_ff.t2 );
 
   q = LegTransmission::actuatorToJointRad( LegActuatorAngles{ a0, a1, a2 } );
   return true;
+}
+
+Real LegActuatorsGim::windupRad( Real torque_ff_nm ) const
+{
+  const Real lead = torque_ff_nm * windup_rad_per_nm;
+  return ( lead > MAX_WINDUP_RAD ) ? MAX_WINDUP_RAD : ( lead < -MAX_WINDUP_RAD ) ? -MAX_WINDUP_RAD : lead;
+}
+
+// The drive pushes its link through a spring: to hold the link at q against the torque t, the drive itself must stand at q + t / stiffness.
+// The torque is the feed-forward - what the plan expects this leg to carry at this pose - so a foot in the air (no load, no feed-forward)
+// gets no lead, and a straight leg (the load passes through the joints, no torque) gets none either.
+LegActuatorAngles LegActuatorsGim::driveAnglesFor( phys::JointAngles const& q ) const
+{
+  LegActuatorAngles a = LegTransmission::jointToActuatorRad( q );
+  a.a1 += windupRad( torque_ff.t1 );
+  a.a2 += windupRad( torque_ff.t2 );
+  return a;
 }
 
 bool LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
@@ -467,7 +522,7 @@ bool LegActuatorsGim::setJointAnglesRad( phys::JointAngles const& q )
     return true;
   }
 
-  LegActuatorAngles const a = LegTransmission::jointToActuatorRad( q );
+  LegActuatorAngles const a = driveAnglesFor( q );
 
   // Send all commands and report any partial failure.
   // A frame that found the TX FIFO full is NOT a failure yet: the drive object remembers the target and the next call -

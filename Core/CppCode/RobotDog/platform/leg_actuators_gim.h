@@ -48,6 +48,17 @@ public:
     Real motor1_kt_nm_per_a = 0.0f; // hip
     Real motor2_kt_nm_per_a = 0.0f; // knee
 
+    // Stiffness of everything between the hip / knee MOTOR and the link it turns - the belt with its pulleys and pins,
+    // the printed motor mounts - in N*m per radian at the output. 0 = rigid: no compensation.
+    // Under load a link lags behind its motor by torque / stiffness, and the drive's encoder cannot see it: the leg is shorter
+    // than the kinematics believes. Measured 2026-11: 5...8 mm in the stand pose, and on three legs the body corner over
+    // the lifted foot came down by 20...35 mm - most of a 40 mm step.
+    // With a stiffness set, every hip / knee target is sent AHEAD of the link by (torque feed-forward) / stiffness - the wind-up
+    // the planned load is about to cause - and readJointAnglesRad() takes the same amount back. Everything above this class
+    // keeps working with LINK angles. The telemetry shows the drives: their targets and positions include the lead.
+    // One value for both drives of a leg: what can be measured is the height of the body, and that does not tell them apart.
+    Real hip_knee_stiffness_nm_per_rad = 0.0f;
+
     // false = the leg exists in code but has no hardware yet:
     // commands are swallowed, readJointAnglesRad() returns the last commanded pose.
     bool enabled = true;
@@ -80,6 +91,10 @@ private:
 
   // Torque feed-forward sent with every position target, actuator frame, N*m at the output (see setTorqueFeedForwardNm()).
   LegActuatorTorques torque_ff;
+
+  // Wind-up compensation: Setup::hip_knee_stiffness_nm_per_rad as given, and the radians of lead per N*m of feed-forward it means (0 = off).
+  Real stiffness_nm_per_rad;
+  Real windup_rad_per_nm;
 
   // Tracking watch (see monitorTracking()): since when each drive is far from its target (0 = it is not), and the last warning.
   u32 tracking_bad_since_ms[3] = { 0, 0, 0 };
@@ -132,7 +147,7 @@ public:
   // so the knee cannot run into its stop en route.
   bool moveToJointAnglesSlowly( phys::JointAngles const& target_q, Real velocity_deg_s = 50.0f );
 
-  // Current joint angles (model frame of LegKinematics).
+  // Current joint angles (model frame of LegKinematics): where the LINKS are, as far as the encoders and the planned load tell.
   // Returns false if the encoder data is older than MAX_ENCODER_AGE_MS.
   bool readJointAnglesRad( phys::JointAngles& q );
 
@@ -140,7 +155,8 @@ public:
   bool setJointAnglesRad( phys::JointAngles const& q );
 
   // Torque feed-forward for the position targets: N*m at the actuator OUTPUT, actuator frame (a0, a1, a2 - see LegTransmission).
-  // Only stored; it leaves with the next setJointAnglesRad() or keepTargetsAlive(), whichever comes first.
+  // Only stored; it leaves with the next setJointAnglesRad() or keepTargetsAlive(), whichever comes first -
+  // and with it the wind-up lead of the hip and knee targets, which follows the same torque.
   // Each value is clamped to FF_MAX_TORQUE_FRACTION of that actuator's max_torque_nm.
   void setTorqueFeedForwardNm( LegActuatorTorques const& tau );
   LegActuatorTorques const& torqueFeedForwardNm() const { return torque_ff; }
@@ -170,6 +186,12 @@ public:
 private:
   bool homeAbduction();
   bool applyLimits( bool arming );
+
+  // How far a hip / knee drive is sent ahead of its link while it carries this feed-forward torque.
+  Real windupRad( Real torque_ff_nm ) const;
+
+  // Drive targets (actuator frame) for the LINK pose q under the current feed-forward.
+  LegActuatorAngles driveAnglesFor( phys::JointAngles const& q ) const;
 
   static bool encoderIsFresh( u32 now, MotorState const& m );
 };
