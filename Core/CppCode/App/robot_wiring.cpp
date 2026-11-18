@@ -28,6 +28,13 @@ static const Real STIFFNESS_FR = 47.0f;
 static const Real STIFFNESS_RL = 47.0f;
 static const Real STIFFNESS_RR = 47.0f;
 
+// Leg length trims, mm, + = longer (RobotDogSetup::leg_length_trim_mm): what the leg calibration on the floor finds
+// (the menu item "Leg Calibration"; it prints these numbers at the end). Redo it after the zeros of any hip or knee change.
+static const Real LENGTH_TRIM_FL = 0.0f;
+static const Real LENGTH_TRIM_FR = 0.0f;
+static const Real LENGTH_TRIM_RL = 0.0f;
+static const Real LENGTH_TRIM_RR = 0.0f;
+
 
 RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
 {
@@ -70,9 +77,9 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rl.motor0_node_id = 1;
   s.leg_rl.motor1_node_id = 2;
   s.leg_rl.motor2_node_id = 3;
-  s.leg_rl.motor0_angle_addon_deg =  18.0f;
-  s.leg_rl.motor1_angle_addon_deg = -22.0f;
-  s.leg_rl.motor2_angle_addon_deg = -67.5f;
+  s.leg_rl.motor0_angle_addon_deg =  17.0f;
+  s.leg_rl.motor1_angle_addon_deg = -21.5f;
+  s.leg_rl.motor2_angle_addon_deg = -83.0f;
   s.leg_rl.motor0_inverted = true;
   s.leg_rl.motor1_inverted = false;
   s.leg_rl.motor2_inverted = true;
@@ -88,7 +95,7 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rr.motor2_node_id = 5;
   s.leg_rr.motor0_angle_addon_deg =  12.6f;
   s.leg_rr.motor1_angle_addon_deg =  13.0f;
-  s.leg_rr.motor2_angle_addon_deg = -48.0f;
+  s.leg_rr.motor2_angle_addon_deg = -61.0f;
   s.leg_rr.motor0_inverted = true;
   s.leg_rr.motor1_inverted = false;
   s.leg_rr.motor2_inverted = true;
@@ -96,6 +103,11 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rr.motor1_kt_nm_per_a = KT_GIM_HIGHTORQUE;
   s.leg_rr.motor2_kt_nm_per_a = KT_GIM_STANDARD;
   s.leg_rr.hip_knee_stiffness_nm_per_rad = STIFFNESS_RR;
+
+  s.leg_length_trim_mm[0] = LENGTH_TRIM_FL;
+  s.leg_length_trim_mm[1] = LENGTH_TRIM_FR;
+  s.leg_length_trim_mm[2] = LENGTH_TRIM_RL;
+  s.leg_length_trim_mm[3] = LENGTH_TRIM_RR;
 
   return s;
 }

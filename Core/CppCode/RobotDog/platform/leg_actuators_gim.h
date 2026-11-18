@@ -154,6 +154,14 @@ public:
   // Command all three joints at once. Each target carries the current torque feed-forward.
   bool setJointAnglesRad( phys::JointAngles const& q );
 
+  // The torques the three drives produce right now, N*m at the output: their last measured Iq times their Kt.
+  // The SIGN is the drive's own: whether its positive current pushes the actuator angle up or down depends on how the motor
+  // was calibrated, not only on Setup::motorN_inverted (in the logs of November 2026 it differs drive by drive) - the caller
+  // finds it against a known load (see LegCalibrationController). Iq comes in only when asked for: on the robot MotorLoadGuard
+  // asks every drive every 24 ms. False for a disabled leg, or when any of the three answers is older than max_age_ms.
+  // Caller takes a coherent motors_snapshot first.
+  bool readDriveTorquesNm( LegActuatorTorques& out_tau, u32 max_age_ms ) const;
+
   // Torque feed-forward for the position targets: N*m at the actuator OUTPUT, actuator frame (a0, a1, a2 - see LegTransmission).
   // Only stored; it leaves with the next setJointAnglesRad() or keepTargetsAlive(), whichever comes first -
   // and with it the wind-up lead of the hip and knee targets, which follows the same torque.

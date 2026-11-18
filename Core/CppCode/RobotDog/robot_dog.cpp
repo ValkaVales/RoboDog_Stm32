@@ -29,6 +29,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , simple_jump_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
   , slow_squat_controller  ( leg_fl, leg_fr, leg_rl, leg_rr )
   , straight_legs_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
+  , leg_calibration_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
 
   , is_stopped ( false )
   , is_faulted ( false )
@@ -46,6 +47,19 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   last_error_leg[0]  = '\0';
   lie_down_reason[0]  = '\0';
   hold_only_reason[0] = '\0';
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    const Real trim_mm = setup.leg_length_trim_mm[i];
+
+    if ( !std::isfinite( trim_mm ) || std::fabs( trim_mm ) > MAX_LEG_LENGTH_TRIM_MM )
+    {
+      DOG_LOG_ERR( "RobotDog: length trim %0.1f mm of %s is implausible (at most +-%0.0f) - ignored", trim_mm, legs[i]->name(), MAX_LEG_LENGTH_TRIM_MM );
+      continue;
+    }
+
+    legs[i]->setLengthTrimMm( trim_mm );
+  }
 }
 
 RobotDog::~RobotDog()
@@ -481,6 +495,13 @@ bool RobotDog::init()
   }
 #endif
 
+  // It needs the robot on the floor, and init() runs on the stand.
+  if ( moving_mode == RobotMovingMode::LEG_CALIBRATION )
+  {
+    DOG_LOG( "RobotDog: the leg calibration is started from the menu, with the robot on the floor - starting in Hold" );
+    moving_mode = RobotMovingMode::HOLD;
+  }
+
   if ( moving_mode == RobotMovingMode::SIMPLE_JUMPING && !initSimpleJump() )
     return fail( "initSimpleJump()", "-" );
 
@@ -871,6 +892,22 @@ bool RobotDog::updateController( Real dt )
     if ( transition.pending && straight_legs_controller.isAtStand() )
       startModeTransition( time );
     break;
+  case RobotMovingMode::LEG_CALIBRATION:
+    if ( !leg_calibration_controller.update( time ) )
+      return fail( "leg calibration", "-" );
+
+    // Over (done, stopped, or it found something wrong - it has said what): every foot is at the stand pose.
+    if ( leg_calibration_controller.isFinished() )
+    {
+      if ( transition.pending )
+        startModeTransition( time );
+      else
+      {
+        moving_mode = RobotMovingMode::HOLD;
+        DOG_LOG( "RobotDog: mode %s (the leg calibration is over)", modeName( moving_mode ) );
+      }
+    }
+    break;
   case RobotMovingMode::PHASE_BASED_PARAMETRIC:
     {
     Vector3 p[LEGS_COUNT];
@@ -1065,6 +1102,9 @@ Real RobotDog::legSupportWeight( DogLegId leg_id, double time ) const
     return w0 + ( 1.0f - w0 ) * transitionProgress( time );
   }
 
+  if ( moving_mode == RobotMovingMode::LEG_CALIBRATION )
+    return leg_calibration_controller.supportWeight( static_cast<int>( leg_id ) );
+
   if ( moving_mode != RobotMovingMode::PHASE_BASED_PARAMETRIC )
     return 1.0f;
 
@@ -1128,6 +1168,7 @@ void RobotDog::updateGravityFeedForward( Real dt, double time )
   const bool feet_down = moving_mode == RobotMovingMode::HOLD
                       || moving_mode == RobotMovingMode::SLOW_SQUAT
                       || moving_mode == RobotMovingMode::STRAIGHT_LEGS
+                      || moving_mode == RobotMovingMode::LEG_CALIBRATION
                       || moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC;
 
   const Real target_level = ( feet_down && config.gravity_ff_scale > 0.0f ) ? 1.0f : 0.0f;
@@ -1781,9 +1822,33 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
     return true;
   }
 
+  const bool calibrating = moving_mode == RobotMovingMode::LEG_CALIBRATION && !transition.active;
+
+  if ( calibrating && mode == RobotMovingMode::LEG_CALIBRATION )
+  {
+    if ( transition.pending )
+    {
+      DOG_LOG_ERR( "Refused, the leg calibration is stopping: start it again once it has stopped" );
+      return false;
+    }
+    return true; // already running
+  }
+
   transition.target      = mode;
   transition.set_gait    = set_gait;
   transition.target_gait = gait_type;
+
+  if ( calibrating )
+  {
+    // A foot may be in the air and the body over the other three, or the feet half way through a turn: that is finished first.
+    if ( !transition.pending )
+    {
+      leg_calibration_controller.requestStop();
+      transition.pending = true;
+      DOG_LOG( "RobotDog: leaving the leg calibration for %s - the step it is in is finished first", modeName( mode ) );
+    }
+    return true;
+  }
 
   if ( walking )
   {
@@ -1955,6 +2020,10 @@ bool RobotDog::enterMode( RobotMovingMode mode, double time )
 
   case RobotMovingMode::STRAIGHT_LEGS:
     started = initStraightLegs();
+    break;
+
+  case RobotMovingMode::LEG_CALIBRATION:
+    started = initLegCalibration();
     break;
 
   case RobotMovingMode::SIMPLE_JUMPING:
@@ -2195,6 +2264,12 @@ bool RobotDog::initStraightLegs()
 {
   // init() and every mode switch leave the robot standing exactly at the stand pose: the ramp starts there.
   return straight_legs_controller.start( config.startup_stand_foot_m, myGlobalTime() );
+}
+
+bool RobotDog::initLegCalibration()
+{
+  // Like the others it starts from the stand pose, where every mode switch leaves the robot.
+  return leg_calibration_controller.start( config.startup_stand_foot_m, myGlobalTime() );
 }
 
 bool RobotDog::initSlowSquat()

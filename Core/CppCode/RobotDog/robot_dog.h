@@ -6,6 +6,7 @@
 #include "simple_jump.h"
 #include "slow_squat.h"
 #include "straight_legs.h"
+#include "leg_calibration.h"
 #include <array>
 
 using namespace zygo;
@@ -19,6 +20,10 @@ struct RobotDogSetup
   LegActuators::Setup leg_fr; // front-right
   LegActuators::Setup leg_rl; // rear-left
   LegActuators::Setup leg_rr; // rear-right
+
+  // Leg length trims, mm, + = longer, order FL, FR, RL, RR (see RobotDog_Leg::setLengthTrimMm()).
+  // What the leg calibration on the floor (RobotMovingMode::LEG_CALIBRATION) finds and prints; plausible up to +-MAX_LEG_LENGTH_TRIM_MM.
+  Real leg_length_trim_mm[LEGS_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
 
@@ -43,6 +48,7 @@ private:
   SimpleJumpController simple_jump_controller;
   SlowSquatController  slow_squat_controller;
   StraightLegsController straight_legs_controller;
+  LegCalibrationController leg_calibration_controller;
 
 #if defined(DOG_PLATFORM_STM32)
   // Motor currents sampled at the bottom of every squat (see sampleSquatCurrents()).
@@ -215,7 +221,8 @@ public:
   bool requestMovingMode( RobotMovingMode mode );
   bool requestGait( DogGaitType type );
   bool isChangingMode() const { return transition.pending || transition.active; }
-  bool isFinishingSteps() const { return transition.pending && moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC; } // leaving a gait, still walking (see beginGaitStop())
+  // Leaving a gait, still walking (see beginGaitStop()) - or leaving the leg calibration, which finishes the step it is in.
+  bool isFinishingSteps() const { return transition.pending && ( moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC || moving_mode == RobotMovingMode::LEG_CALIBRATION ); }
   RobotMovingMode requestedMode() const { return isChangingMode() ? transition.target : moving_mode; }
 
   DogGaitType gaitType() const { return gait.targetParams().gait_type; }
@@ -302,6 +309,7 @@ private:
   bool initSimpleJump();
   bool initSlowSquat();
   bool initStraightLegs();
+  bool initLegCalibration();
 
   // Splits the weight between the standing legs and hands every leg its share; fades in and out with the mode.
   void updateGravityFeedForward( Real dt, double time );

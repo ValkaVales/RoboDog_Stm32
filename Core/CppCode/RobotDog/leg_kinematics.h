@@ -109,7 +109,8 @@ private:
   LegKinematicsConfig config; // original values, mm / deg
 
   // the same, converted to meters / radians
-  Vector3 hip_offset;
+  Vector3 hip_offset;   // config.hip_offset_mm, its z moved by length_trim_m
+  Real length_trim_m;   // see setLengthTrimM()
   Real thigh_len;   // L2
   Real shin_len;    // L3
 
@@ -131,6 +132,15 @@ public:
 
   Vector3 const& hipOffset() const { return hip_offset; }
   Real thighLen() const { return thigh_len; }
+
+  // Leg length trim, metres, + = the leg is made LONGER: the foot of every pose is that much further from the body.
+  // For what the joint zeros cannot give: in the stand pose a degree of a hip or knee zero is ~0.9 mm of leg length,
+  // so four legs calibrated with a plumb line differ by millimetres, and the body rocks onto one diagonal when a foot lifts.
+  // Implemented as a shift of the hip point along the leg: forward() and inverse() see the same trimmed leg, so everything
+  // above the kinematics - foot targets, read-backs, the gravity feed-forward - works with it unchanged.
+  // Straight Legs (every joint at zero) is a joint-space pose: the trim does not change it.
+  void setLengthTrimM( Real trim_m );
+  Real lengthTrimM() const { return length_trim_m; }
   Real shinLen () const { return shin_len; }
 
   Vector3 hipOffsetMm() const { return hip_offset * MILLIMETERS_IN_METER; }

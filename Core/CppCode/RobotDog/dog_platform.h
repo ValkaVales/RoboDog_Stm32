@@ -71,6 +71,9 @@ void dogDelayMs( unsigned ms );
 //
 //   void setTorqueFeedForwardNm( LegActuatorTorques const& tau ); // gravity feed-forward, actuator frame, N*m at the output;
 //                                                                 // stored and sent with the targets on hw, stored only in sim
+//   bool readDriveTorquesNm( LegActuatorTorques& tau, u32 max_age_ms ) const;
+//                                                    // what the drives produce now, N*m at the output; the sign per drive may be
+//                                                    // either way round (hw: Iq * Kt, the drive's own sign; sim: the actuator frame)
 //
 //   bool waitForTargetAngles();                      // blocking on hw; immediate true in sim
 //

@@ -22,9 +22,15 @@
 // For checking the zeros (in the air or on the floor) and for weighing the robot: on straight legs the drives carry next to no torque.
 // OK on another item bends the knees back to the stand pose first.
 //
+// LEG_CALIBRATION: on the floor only (it refuses a robot that does not carry its weight). Every foot in turn is lifted and lowered slowly
+// until the floor takes it, a few rounds on a few places, the robot turning by 30 deg between them; ends with the leg length trims
+// applied and the line for robot_wiring.cpp in the log (see RobotDog/leg_calibration.h). About 11 minutes with the defaults.
+// OK on another item finishes the step it is in first; the two buttons stop it at once, as anything else.
+//
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.9, the body moves only while all four feet are down,
-// the stand height, short steps. In the simulator: the centre of mass at least 35 mm inside the support polygon at every moment
-// (start and stop included), gravity feed-forward up to 6.3 N*m on the most loaded hip for a moment, 3.4 N*m RMS.
+// the stand height, short steps. In the simulator: the centre of mass at least ~19 mm inside the support polygon at every moment
+// (start and stop included; with the sideways sway SAFE_SWAY_LATERAL_M = 15 mm, the minimum tried - the old 35 mm kept 35 mm),
+// gravity feed-forward up to ~8 N*m on the most loaded hip for a moment in crawl-s / walk-s (6.4 with the old 35 mm), 3.8 N*m RMS.
 //   MARCH_SAFE - stepping in place, 6 s cycle. Start with this one.
 //   CRAWL_SAFE - forward, 1.1 cm/s, 8 s cycle.
 //   WALK_SAFE  - forward, 1.9 cm/s, 6 s cycle.
@@ -40,6 +46,7 @@
   {                                                                       \
     { RobotMovingMode::HOLD,                   DogGaitType::CUSTOM     }, \
     { RobotMovingMode::STRAIGHT_LEGS,          DogGaitType::CUSTOM     }, \
+    { RobotMovingMode::LEG_CALIBRATION,        DogGaitType::CUSTOM     }, \
     { RobotMovingMode::SLOW_SQUAT,             DogGaitType::CUSTOM     }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::MARCH_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_SAFE }, \

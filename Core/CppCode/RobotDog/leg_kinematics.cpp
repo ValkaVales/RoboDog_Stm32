@@ -37,6 +37,7 @@ LegKinematics::LegKinematics( LegKinematicsConfig const& config, phys::JointLimi
   : config ( config )
 
   , hip_offset  ( config.hip_offset_mm / MILLIMETERS_IN_METER )
+  , length_trim_m ( 0.0f )
   , thigh_len   ( config.thigh_len_mm  / MILLIMETERS_IN_METER )
   , shin_len    ( config.shin_len_mm   / MILLIMETERS_IN_METER )
 
@@ -48,6 +49,14 @@ LegKinematics::LegKinematics( LegKinematicsConfig const& config, phys::JointLimi
   , lim1 ( lim1 )
   , lim2 ( lim2 )
 {
+}
+
+// The hip point sits BELOW the abduction axis (hip_offset.z < 0) and the chain hangs from it: moving the point UP by t (z less negative)
+// makes the chain reach t further for the same foot, i.e. the real leg - whose hip point has not moved - ends t lower: longer by t.
+void LegKinematics::setLengthTrimM( Real trim_m )
+{
+  length_trim_m = std::isfinite( trim_m ) ? trim_m : 0.0f;
+  hip_offset.z  = config.hip_offset_mm.z / MILLIMETERS_IN_METER + length_trim_m;
 }
 
 static LegKinematicsConfig makeConfigFromGeometry( Vector3 const& hip_offset_mm, Real thigh_len_mm, Real shin_len_mm )

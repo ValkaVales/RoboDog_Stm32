@@ -142,6 +142,11 @@ public:
 
   LegKinematics const& kinematics() const { return leg_kinematics; }
 
+  // Leg length trim, millimetres, + = longer (see LegKinematics::setLengthTrimM()). Every later foot target uses it;
+  // the pose already commanded stays where it is until the next one.
+  void setLengthTrimMm( Real trim_mm ) { leg_kinematics.setLengthTrimM( trim_mm / MILLIMETERS_IN_METER ); }
+  Real lengthTrimMm() const { return leg_kinematics.lengthTrimM() * MILLIMETERS_IN_METER; }
+
   std::vector<GoalPoint> const& goalPoints() const { return goal_points; }
 
   bool isActive() const { return actuators.isEnabled(); }

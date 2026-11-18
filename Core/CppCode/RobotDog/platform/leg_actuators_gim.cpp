@@ -496,6 +496,28 @@ bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
   return true;
 }
 
+bool LegActuatorsGim::readDriveTorquesNm( LegActuatorTorques& out_tau, u32 max_age_ms ) const
+{
+  if ( !enabled )
+    return false;
+
+  const u32 now = HAL_GetTick();
+
+  IqState const& i0 = motors_snapshot[motor0.motorId()].iq;
+  IqState const& i1 = motors_snapshot[motor1.motorId()].iq;
+  IqState const& i2 = motors_snapshot[motor2.motorId()].iq;
+
+  auto fresh = [now, max_age_ms]( IqState const& s ) { return s.last_t != 0 && now - s.last_t <= max_age_ms && std::isfinite( s.measured ); };
+
+  if ( !fresh( i0 ) || !fresh( i1 ) || !fresh( i2 ) )
+    return false;
+
+  out_tau.t0 = i0.measured * kt0;
+  out_tau.t1 = i1.measured * kt1;
+  out_tau.t2 = i2.measured * kt2;
+  return true;
+}
+
 Real LegActuatorsGim::windupRad( Real torque_ff_nm ) const
 {
   const Real lead = torque_ff_nm * windup_rad_per_nm;
