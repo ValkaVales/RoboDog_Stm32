@@ -1,6 +1,6 @@
 #include "physical_ui.h"
 #include "Config/pin_config.h"
-#include "zygo/debug/useful_macros.h"
+#include "zygo/dbg/useful_macros.h"
 
 
 PhysicalUi::PhysicalUi( PhysUiCallback & callback )
