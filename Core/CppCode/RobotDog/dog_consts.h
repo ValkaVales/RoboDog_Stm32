@@ -27,14 +27,24 @@ constexpr Real MAX_LEG_LENGTH_TRIM_MM = 10.0f;
 // heaviest leg of the three (that is set by the forward shift); it only sets how much the third one keeps - the reserve against
 // tipping onto the lifted foot.
 // The minimum tried (2026-11-18, was 35 mm): 15 mm sideways. Quasi-static simulation, the centre of mass inside the triangle by
-//   march and leg calibration ~28 mm (35 mm sideways: 45), crawl-s and walk-s ~19 mm (35: 36);
-//   with the centre of mass 10 mm off where the firmware thinks: down to ~20 mm in the march, ~10 mm in crawl-s / walk-s.
+//   march and leg calibration ~28 mm (35 mm sideways: 45); crawl-s and walk-s ~27 mm while walking, ~16...18 mm at the worst moment
+//   of a stop (the feet stop wherever they are in their stride, then step to neutral one by one);
+//   with the centre of mass 10 mm off where the firmware thinks: ~20 mm in the march, ~18 mm walking, 7...10 mm at the worst stop.
 // Below ~10 mm sideways the walking gaits keep only a few mm with such an error.
 // The price: the closer the centre of mass to the support diagonal, the more of the weight its two legs share. Peak gravity torque,
 // hip / knee, N*m, 35 -> 25 -> 20 -> 15 mm sideways: march 6.3/6.1 -> 6.4/6.2 -> 6.5/6.2 -> 6.7/6.4,
 // crawl-s and walk-s 6.4/6.0 -> 7.2/6.6 -> 7.6/6.9 -> 8.0/7.3 (RMS 3.4 -> 3.8). The knee belts skipped at ~8 N*m peaks (2026-11-17).
 constexpr Real SAFE_SWAY_LATERAL_M      = 0.015;
 constexpr Real SAFE_SWAY_LONGITUDINAL_M = 0.030;
+
+// How much longer the body takes over that shift in the safe gaits. It moves only while all four feet are down (the windows between
+// the swings), so this stretches those windows and nothing else: the swings keep their time, the legs move as fast as before.
+// The acceleration of the body falls a little faster than with the square (the sway also holds still a moment around every swing):
+//   1:   period 6 s (crawl-s 8 s), body acceleration sideways 0.40 m/s^2, fore-aft 0.80 m/s^2 (crawl-s 0.22 / 0.45);
+//   2:   period 9.6 s (crawl-s 12.8 s), sideways 0.09, fore-aft 0.17 m/s^2 (crawl-s 0.05 / 0.10) - about 4.6 times less.
+// The walking speed falls with the period: walk-s 1.85 -> 1.16 cm/s, crawl-s 1.1 -> 0.69 cm/s.
+// The leg calibration has its own, already slower shift (1.5 s, LegCalibrationController).
+constexpr Real SAFE_SWAY_SLOWDOWN = 2.0;
 
 
 enum class DogLegId

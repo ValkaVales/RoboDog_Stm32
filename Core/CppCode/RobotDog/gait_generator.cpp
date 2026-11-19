@@ -265,6 +265,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   //     (SAFE_SWAY_LATERAL_M = 15 mm; 35 mm gave 45 / 36 mm; the old linear sway: 7...15 mm);
   //   - long periods: the shift has to happen within 15 % of the period - at 6 s that is 0.9 s, body acceleration about 1.3 m/s^2,
   //     at 4 s it is already 6 m/s^2, and a 22 kg body thrown around like that loads the feet far more than the gravity does;
+  //     SAFE_SWAY_SLOWDOWN stretches those four-feet windows further (and only them - the swing keeps its time), see dog_consts.h;
   //   - body_height 0.338 = the stand height (RobotDogConfig::startup_stand_foot_m), so the start and the stop move the body only sideways;
   //     one centimetre lower costs 1.2 N*m more on the most loaded hip (three-leg support, gravity feed-forward 6.3 -> 7.5 N*m);
   //   - the stride is limited by the knee: at 0.12 m the leg at the back of its stride is only ~19 degrees from straight,
@@ -272,8 +273,16 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   case DogGaitType::MARCH_SAFE:
   case DogGaitType::CRAWL_SAFE:
   case DogGaitType::WALK_SAFE:
-    p.period      = 6.0;
-    p.duty_factor = 0.9;
+    {
+      // At SAFE_SWAY_SLOWDOWN = 1: the period 6 s (crawl-s 8 s), duty 0.9 - each swing 10 % of the period, each four-feet window 15 %.
+      // The slowdown stretches the windows, where the body shifts, and leaves the swings as they are.
+      const Real base_period_s = ( type == DogGaitType::CRAWL_SAFE ) ? 8.0 : 6.0;
+      const Real swing_s       = 0.10 * base_period_s;
+      const Real window_s      = 0.15 * base_period_s * SAFE_SWAY_SLOWDOWN;
+
+      p.period      = 4.0 * ( swing_s + window_s );
+      p.duty_factor = 1.0 - swing_s / p.period;
+    }
 
     p.swing_peak_pos           = 0.6;
     p.swing_front_arrive_phase = 0.85;
@@ -288,14 +297,9 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     p.sway_hold             = 1.0;
 
     if ( type == DogGaitType::CRAWL_SAFE )
-    {
-      p.period        = 8.0;  // 1.1 cm/s
-      p.step_length_x = 0.08;
-    } else if ( type == DogGaitType::WALK_SAFE )
-    {
-      p.period        = 6.0;  // 1.85 cm/s
-      p.step_length_x = 0.10;
-    }
+      p.step_length_x = 0.08; // 1.1 cm/s at the period of 8 s (SAFE_SWAY_SLOWDOWN 1), 0.69 cm/s at 12.8 s (2)
+    else if ( type == DogGaitType::WALK_SAFE )
+      p.step_length_x = 0.10; // 1.85 cm/s at 6 s, 1.16 cm/s at 9.6 s
     break;
 
   case DogGaitType::CUSTOM:

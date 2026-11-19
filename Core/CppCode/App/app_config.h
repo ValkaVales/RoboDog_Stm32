@@ -27,13 +27,14 @@
 // applied and the line for robot_wiring.cpp in the log (see RobotDog/leg_calibration.h). About 11 minutes with the defaults.
 // OK on another item finishes the step it is in first; the two buttons stop it at once, as anything else.
 //
-// The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.9, the body moves only while all four feet are down,
-// the stand height, short steps. In the simulator: the centre of mass at least ~19 mm inside the support polygon at every moment
-// (start and stop included; with the sideways sway SAFE_SWAY_LATERAL_M = 15 mm, the minimum tried - the old 35 mm kept 35 mm),
+// The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.94, the body moves only while all four feet are down,
+// the stand height, short steps. In the simulator: the centre of mass at least ~16 mm inside the support polygon at every moment
+// (start and stop included - the worst moment is a stop; with the sideways sway SAFE_SWAY_LATERAL_M = 15 mm, the minimum tried),
 // gravity feed-forward up to ~8 N*m on the most loaded hip for a moment in crawl-s / walk-s (6.4 with the old 35 mm), 3.8 N*m RMS.
-//   MARCH_SAFE - stepping in place, 6 s cycle. Start with this one.
-//   CRAWL_SAFE - forward, 1.1 cm/s, 8 s cycle.
-//   WALK_SAFE  - forward, 1.9 cm/s, 6 s cycle.
+// The cycles below are with SAFE_SWAY_SLOWDOWN = 2 (dog_consts.h; it slows the body shift, not the swings), at 1: 6 / 8 / 6 s.
+//   MARCH_SAFE - stepping in place, 9.6 s cycle. Start with this one.
+//   CRAWL_SAFE - forward, 0.7 cm/s, 12.8 s cycle.
+//   WALK_SAFE  - forward, 1.2 cm/s, 9.6 s cycle.
 //
 // Left out on purpose:
 //   SIMPLE_JUMPING          - its profiles are tuned for a -300 mm stand; from -338 the push target (-388 mm) is out of reach

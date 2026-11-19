@@ -21,11 +21,11 @@ enum class DogGaitType
   GALLOP,
 
   // Slow, statically stable gaits for the real 22 kg robot (see makeGaitParams()):
-  // duty 0.9 - three feet always down, all four between the swings; the body moves only while all four are down (sway_hold),
-  // so the centre of mass stays about 4.5 cm inside the support triangle. Everything about them is slow on purpose.
+  // duty 0.9 and more - three feet always down, all four between the swings; the body moves only while all four are down (sway_hold),
+  // so the centre of mass stays inside the support triangle (see SAFE_SWAY_* in dog_consts.h). Everything about them is slow on purpose.
   MARCH_SAFE, // stepping in place
-  CRAWL_SAFE, // forward, ~1.1 cm/s
-  WALK_SAFE,  // forward, ~1.9 cm/s - the fastest of the three
+  CRAWL_SAFE, // forward, ~0.7 cm/s (SAFE_SWAY_SLOWDOWN 2; 1.1 at 1)
+  WALK_SAFE,  // forward, ~1.2 cm/s (1.9 at 1) - the fastest of the three
 
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
