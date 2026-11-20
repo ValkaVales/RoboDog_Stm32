@@ -34,7 +34,7 @@ constexpr Real MAX_LEG_LENGTH_TRIM_MM = 10.0f;
 // The price: the closer the centre of mass to the support diagonal, the more of the weight its two legs share. Peak gravity torque,
 // hip / knee, N*m, 35 -> 25 -> 20 -> 15 mm sideways: march 6.3/6.1 -> 6.4/6.2 -> 6.5/6.2 -> 6.7/6.4,
 // crawl-s and walk-s 6.4/6.0 -> 7.2/6.6 -> 7.6/6.9 -> 8.0/7.3 (RMS 3.4 -> 3.8). The knee belts skipped at ~8 N*m peaks (2026-11-17).
-constexpr Real SAFE_SWAY_LATERAL_M      = 0.015;
+constexpr Real SAFE_SWAY_LATERAL_M      = 0.035;
 constexpr Real SAFE_SWAY_LONGITUDINAL_M = 0.030;
 
 // How much longer the body takes over that shift in the safe gaits. It moves only while all four feet are down (the windows between
