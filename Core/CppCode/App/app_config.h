@@ -36,7 +36,7 @@
 //   CRAWL_SAFE - forward, 0.8 cm/s, 12.8 s cycle (10 cm a cycle). Full speed after the first 2 cycles, the stop takes ~2.5 cycles.
 //   WALK_SAFE  - forward, 1.0 cm/s, 9.6 s cycle (10 cm a cycle). The same.
 // Two limit tests, ONLY with a hand ready to catch the robot (gait_generator.cpp, makeGaitParams(), for the numbers):
-//   WALK_MAX   - forward, 15 cm a cycle (1.6 cm/s), 9.6 s cycle, the body 4 mm lower.
+//   WALK_MAX   - forward, 15 cm a cycle (1.6 cm/s), 9.6 s cycle, the body 3 mm lower.
 //   CRAWL_LOW  - forward, 14 cm a cycle (1.1 cm/s), 12.8 s cycle, the body 10 mm lower: the hips at ~8.3 N*m in the simulator.
 //   Both sway sideways only as much as walk-s (35 mm): more than that and an abduction drive gave up within a few steps.
 //
@@ -86,6 +86,13 @@
 // ============================================================================================ telemetry (UART)
 #define APP_LOG_TRACE       1  // "T,..." rows: all 12 motors every 20 / 40 / 80 ms, depending on the log UART baud
 #define APP_LOG_IQ_PEAKS    1  // per-second peak |Iq| of every joint
+
+// "T,..." rows for every N-th snapshot only (the Iq peaks and the load still see every snapshot). 2026-11-20: at 460800 baud the
+// trace is 40 ms = ~19 kB/s, and the terminal received ~8 kB/s of it: bursts of ~0.4 s, then ~0.4 s missing, and once 1.3 s
+// missing exactly where the belts skipped. The firmware dropped nothing (it would say "[log: N bytes dropped]") - the bytes were
+// lost between the UART and the file. 2 = a row set every 80 ms (~9.5 kB/s); 3 = 120 ms (~6.5 kB/s). Raise it while holes remain.
+// seq still counts every snapshot: rows normally step by N, a bigger step = lost rows.
+#define APP_LOG_TRACE_EVERY 2
 #define APP_LOG_BUS_ERRORS  1  // FDCAN error counters every 3 s
 #define APP_LOG_BATTERY     1  // "V,..." row once a second: the bus voltage as one hip drive on each CAN bus measures it
 #define APP_LOG_MOTOR_LOAD  1  // "L,..." row every 5 s: the load of all 12 drives, % of their continuous torque

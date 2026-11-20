@@ -23,6 +23,7 @@ ActuatorConfig::ActuatorConfig(
   , max_torque_nm       ( max_torque_nm )
   , stall_torque_nm     ( stall_torque_nm )
   , cont_torque_nm      ( cont_torque_nm )
+  , run_max_torque_nm   ( max_torque_nm )
   , gear_ratio          ( gear_ratio )
 {
   // A command ceiling at or above the no-load speed means zero torque at the ceiling.
@@ -93,6 +94,15 @@ LegActuatorConfigs::LegActuatorConfigs()
   , hip       ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f ) // 120 rpm = 720 deg/s nominal,  250 rpm = 1500 deg/s,  300 rpm = 1800 deg/s,  420 rpm = 2520 deg/s max
   , knee      ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f )
 {
+  // The knees drive their shins through a belt (24-tooth pulleys: one skipped tooth = 15 deg of knee, and the leg's zero is gone).
+  // The belts skipped twice: 2026-11-17 and 2026-11-20 (the rear ones, in the last steps of walk-max after "Straight Legs"),
+  // while walk-max itself had run 15 cycles with the rear-left knee peaking at 13.3 A = 8.1 N*m every cycle. So a belt holds
+  // ~8.1 N*m and lets go somewhere below the 9 N*m the drives allowed. Once the robot stands, a knee drive gives up at 8.2 N*m:
+  // an overloaded knee then bends a little more (and the body sags) instead of jumping a tooth - that comes back, a lost zero does not.
+  // The stand-up ramp (from lying, the deepest crouch, ~7.5 N*m per leg) keeps the full 9 N*m.
+  // The landing and the feed-forward clamp are planned from max_torque_nm and stay below 8.2 (0.85 x 9 = 7.65; 0.7 x 9 = 6.3).
+  knee.run_max_torque_nm = 8.2f;
+  ZgAssert( knee.run_max_torque_nm <= knee.max_torque_nm );
 }
 
 
@@ -142,7 +152,7 @@ RobotDogConfig::RobotDogConfig()
   , gravity_ff_scale  (  1.0f )
   , gravity_ff_ramp_s (  1.0f )
 
-  , com_x_mm ( -12.0f )  // 2026-11-20: a first try, the logs say about -30 (see the header)
+  , com_x_mm ( -12.0f )  // 2026-11-20: -20 balanced the lifts by the currents, the scale says about -6; -10 felt right on the robot
   , com_y_mm ( 0.0f )
 
   , gravity_ff_stance_ramp ( 0.15f )

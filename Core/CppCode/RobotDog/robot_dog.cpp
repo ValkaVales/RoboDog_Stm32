@@ -2285,7 +2285,8 @@ bool RobotDog::initSimpleJump()
 //    80 mm   -258 mm    44.2 deg      6.0 N*m
 //   110 mm   -228 mm    50.2 deg      6.6 N*m   (the front hips allow 60 deg back)
 //
-// The current limit of a drive is its max_torque_nm (9 N*m) divided by its own Kt (LegActuatorsGim::applyLimits()), so it does not bind here.
+// The current limit of a drive is its run_max_torque_nm (9 N*m, the knees 8.2) divided by its own Kt (LegActuatorsGim::applyLimits()),
+// so it does not bind here.
 // What does is the CONTINUOUS rating, ~5 N*m (ActuatorConfig::cont_torque_nm): from about 45 mm on, the bottom of every squat is above it
 // for a moment. Start shallow, then go deeper.
 bool RobotDog::initStraightLegs()
