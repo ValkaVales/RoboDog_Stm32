@@ -92,7 +92,8 @@
 // missing exactly where the belts skipped. The firmware dropped nothing (it would say "[log: N bytes dropped]") - the bytes were
 // lost between the UART and the file. 2 = a row set every 80 ms (~9.5 kB/s); 3 = 120 ms (~6.5 kB/s). Raise it while holes remain.
 // seq still counts every snapshot: rows normally step by N, a bigger step = lost rows.
-#define APP_LOG_TRACE_EVERY 2
+// 2026-11-20 19:08: with 2 about 80 % of the rows arrived (the link takes ~7.5 kB/s) - so 3.
+#define APP_LOG_TRACE_EVERY 3
 #define APP_LOG_BUS_ERRORS  1  // FDCAN error counters every 3 s
 #define APP_LOG_BATTERY     1  // "V,..." row once a second: the bus voltage as one hip drive on each CAN bus measures it
 #define APP_LOG_MOTOR_LOAD  1  // "L,..." row every 5 s: the load of all 12 drives, % of their continuous torque

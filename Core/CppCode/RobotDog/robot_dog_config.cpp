@@ -95,13 +95,16 @@ LegActuatorConfigs::LegActuatorConfigs()
   , knee      ( 1500.0f,  2280.0f,     9.0f,     25.0f,     5.0f,   8.0f )
 {
   // The knees drive their shins through a belt (24-tooth pulleys: one skipped tooth = 15 deg of knee, and the leg's zero is gone).
-  // The belts skipped twice: 2026-11-17 and 2026-11-20 (the rear ones, in the last steps of walk-max after "Straight Legs"),
-  // while walk-max itself had run 15 cycles with the rear-left knee peaking at 13.3 A = 8.1 N*m every cycle. So a belt holds
-  // ~8.1 N*m and lets go somewhere below the 9 N*m the drives allowed. Once the robot stands, a knee drive gives up at 8.2 N*m:
-  // an overloaded knee then bends a little more (and the body sags) instead of jumping a tooth - that comes back, a lost zero does not.
+  // The belts skipped: 2026-11-17; 2026-11-20 17:4x (both rear ones, in the last steps of walk-max after "Straight Legs" - walk-max
+  // itself had run 15 cycles with the rear-left knee peaking at 13.3 A = 8.1 N*m); 2026-11-20 19:20 (the rear-right one in crawl-low,
+  // after holding 12.9 A twice: it went at 13.1 A = 8.0 N*m, the knee standing still - a static load, under the 8.2 N*m tried first).
+  // So these belts go at ~8 N*m. Once the robot stands, a knee drive gives up at 7.5 N*m: an overloaded knee then bends a little more
+  // (and the body sags) instead of jumping a tooth - that comes back, a lost zero does not. walk-max peaks at 7.3 (rear left, 0.335 m);
+  // crawl-low needs ~8...8.5 on the rear knees, so there they lean on this limit.
   // The stand-up ramp (from lying, the deepest crouch, ~7.5 N*m per leg) keeps the full 9 N*m.
-  // The landing and the feed-forward clamp are planned from max_torque_nm and stay below 8.2 (0.85 x 9 = 7.65; 0.7 x 9 = 6.3).
-  knee.run_max_torque_nm = 8.2f;
+  // The landing plans from max_torque_nm (up to 0.85 x 9 = 7.65 N*m at the bottom): at 7.5 a knee there just sinks a little more,
+  // slowly, before the disarm. The feed-forward clamp (0.7 x 9 = 6.3) stays below.
+  knee.run_max_torque_nm = 7.5f;
   ZgAssert( knee.run_max_torque_nm <= knee.max_torque_nm );
 }
 
