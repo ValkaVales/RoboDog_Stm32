@@ -36,9 +36,9 @@
 //   CRAWL_SAFE - forward, 0.8 cm/s, 12.8 s cycle (10 cm a cycle). Full speed after the first 2 cycles, the stop takes ~2.5 cycles.
 //   WALK_SAFE  - forward, 1.0 cm/s, 9.6 s cycle (10 cm a cycle). The same.
 // Two limit tests, ONLY with a hand ready to catch the robot (gait_generator.cpp, makeGaitParams(), for the numbers):
-//   WALK_MAX   - forward, 18 cm a cycle (1.9 cm/s), 9.6 s cycle, the body 8 mm lower: the longest stride the legs reach.
-//   CRAWL_LOW  - forward, 19 cm a cycle (1.5 cm/s), 12.8 s cycle, the body 23 mm lower and swaying 8 cm sideways: the drives at
-//                their peak (~8.5 N*m on the hips in the simulator); a tight knee belt is a must - a loose one skips here first.
+//   WALK_MAX   - forward, 15 cm a cycle (1.6 cm/s), 9.6 s cycle, the body 4 mm lower.
+//   CRAWL_LOW  - forward, 14 cm a cycle (1.1 cm/s), 12.8 s cycle, the body 10 mm lower: the hips at ~8.3 N*m in the simulator.
+//   Both sway sideways only as much as walk-s (35 mm): more than that and an abduction drive gave up within a few steps.
 //
 // Left out on purpose:
 //   SIMPLE_JUMPING          - its profiles are tuned for a -300 mm stand; from -338 the push target (-388 mm) is out of reach

@@ -317,33 +317,40 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
 
     // ----- the limit tests (2026-11-20): the longest stride, the lowest body - with a hand ready to catch the robot.
     // Searched in the simulator over the body height, stride, rear_feet_x and both sway amplitudes. What sets the limits:
-    //   - reach: the stride ends where a knee comes to ~14 deg from straight (the next 1 cm takes it to the IK clamp);
+    //   - the abductions (found on the robot, 2026-11-20): the first version swayed 50 / 80 mm sideways to unload the hips -
+    //     and an abduction drive gave up within a few steps both times (the ODESC axis error 0x40, the robot lay down):
+    //     walk-s with its 35 mm keeps them at 6...8.5 A, 50 mm took them to 11...18 A (18.1 A is the limit, 15 N*m),
+    //     80 mm to 15 A at once. The simulator sees only about half of that torque (the vertical load on the sideways lever);
+    //     the rest is probably the feet pushing sideways against each other on the floor. So both keep the 35 mm of walk-s;
+    //   - reach: the longest stride ends where a knee comes to ~14 deg from straight (1 cm more and the IK clamps it);
+    //     the version below stops 1...2 cm short of that (17 / 22 deg);
     //   - drive torque: on three legs the most loaded one carries ~45 % of the weight, and that leg's hip and knee motors both
     //     carry it on the horizontal distance from the hip to the knee - which grows fast as the body comes down:
     //     with the standard sway the peak is 6.7 N*m at the stand, 8.0 at 8 mm lower, 9.2 (the drives' limit) at 18 mm lower.
     //     A bigger sway brings the centre of mass deeper into the support triangle and spreads the weight more evenly over the
     //     three feet: -1.5 N*m at the same height, but every millimetre of it forward/back is a millimetre less reach.
-    //     So a crawl much lower than ~2 cm below the stand does not fit these drives at all, whatever the stride.
-    //   The numbers (simulator, true centre of mass where the firmware puts it / 10 mm behind; the real robot showed peaks
-    //   up to ~1.5 N*m above the simulator on single drives, the rear-left knee most):
-    //     walk-max   18 cm, peak hip 6.9 / 7.3, knee 6.9 / 7.3 N*m, centre of mass >= 42 / 36 mm inside the triangle, knee >= 14 deg
-    //     crawl-low  19 cm, peak hip 8.1 / 8.5, knee 7.3 / 7.5 N*m, >= 76 / 70 mm, knee >= 14 deg, RMS ~4.7 (continuous 5)
-    //   (walk-s: 10 cm, 6.5 / 5.9 N*m, 38 mm.)
+    //     So a crawl much lower than ~2 cm below the stand does not fit these drives at all, whatever the stride - and with the
+    //     sideways sway held at 35 mm (the abductions, above) not lower than ~1 cm.
+    //   The numbers (simulator, true centre of mass where the firmware puts it / 10 mm behind; on the robot the hips and knees
+    //   came out within ~0.5 N*m of the simulator in these gaits, single drives up to ~1.5 above it in walk-s):
+    //     walk-max   15 cm, peak hip 7.2, knee 6.5 N*m, abduction as walk-s, centre of mass >= 33 / 28 mm inside the triangle, knee >= 17 deg
+    //     crawl-low  14 cm, peak hip 8.3, knee 7.5 N*m, abduction as walk-s, >= 43 / 38 mm, knee >= 22 deg
+    //   (walk-s: 10 cm, 6.5 / 5.9 N*m, 38 mm. The first version: 18 cm at -8 mm and 19 cm at -23 mm - the abductions gave up.)
     if ( type == DogGaitType::WALK_MAX )
     {
-      p.body_height           = 0.330;
-      p.step_length_x         = 0.18;
-      p.rear_feet_x           = 0.030;
-      p.lateral_sway_amp      = 0.050;
-      p.longitudinal_sway_amp = 0.030;
+      p.body_height           = 0.334;
+      p.step_length_x         = 0.15;
+      p.rear_feet_x           = 0.020;
+      p.lateral_sway_amp      = SAFE_SWAY_LATERAL_M;
+      p.longitudinal_sway_amp = SAFE_SWAY_LONGITUDINAL_M;
     }
     else if ( type == DogGaitType::CRAWL_LOW )
     {
-      p.body_height           = 0.315;
-      p.step_length_x         = 0.19;
-      p.rear_feet_x           = 0.030;
-      p.lateral_sway_amp      = 0.080;
-      p.longitudinal_sway_amp = 0.045;
+      p.body_height           = 0.328;
+      p.step_length_x         = 0.14;
+      p.rear_feet_x           = 0.020;
+      p.lateral_sway_amp      = SAFE_SWAY_LATERAL_M;
+      p.longitudinal_sway_amp = 0.045; // more forward/back than walk-s: +8 mm of margin (35 -> 43), a little less on the abductions
     }
     break;
 
