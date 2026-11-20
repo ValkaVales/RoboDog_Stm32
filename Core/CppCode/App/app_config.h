@@ -24,7 +24,7 @@
 //
 // LEG_CALIBRATION: on the floor only (it refuses a robot that does not carry its weight). Every foot in turn is lifted and lowered slowly
 // until the floor takes it, a few rounds on a few places, the robot turning by 30 deg between them; ends with the leg length trims
-// applied and the line for robot_wiring.cpp in the log (see RobotDog/leg_calibration.h). About 11 minutes with the defaults.
+// applied and the line for robot_wiring.cpp in the log (see RobotDog/leg_calibration.h). About 6 minutes with the defaults.
 // OK on another item finishes the step it is in first; the two buttons stop it at once, as anything else.
 //
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.94, the body moves only while all four feet are down,

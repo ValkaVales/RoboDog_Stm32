@@ -28,9 +28,11 @@ using namespace zygo;
 // feet down, finds every sign against the gravity feed-forward. It also refuses a robot that does not carry its weight (in the air).
 struct LegCalibrationParams
 {
-  int  places           = 4;      // the robot turns between them
-  int  rounds_per_place = 2;      // every leg lifted once per round
-  int  check_rounds     = 2;      // with the new trims applied, at the last place
+  // ~6 min with these (2026-11-20, halved: was 4 places x 2 rounds + 2 check rounds, 11.4 min). Every move is as slow as before -
+  // only the repeats went: a second round at the same place puts the feet on the same spots of the floor again, so it adds little.
+  int  places           = 3;      // the robot turns between them (2 x 30 deg)
+  int  rounds_per_place = 1;      // every leg lifted once per round
+  int  check_rounds     = 1;      // with the new trims applied, at the last place
   Real turn_deg         = 30.0f;  // between two places (+ = counter-clockwise from above, - = clockwise)
   Real turn_step_deg    = 8.0f;   // at most this per turn step: every foot steps once, then the body turns over the planted feet.
                                   // A stepped foot and the body shift for the next lift add up: 11 deg left no reach to spare
