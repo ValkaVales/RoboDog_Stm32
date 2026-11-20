@@ -826,6 +826,16 @@ bool RobotDog::moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_loc
   return leg.setJointAnglesRad( q );
 }
 
+// walk-fast is walked only as a burst: the stride fades in over FAST_WALK_FADE_PERIODS, stays full for FAST_WALK_FULL_CYCLES,
+// fades out over FAST_WALK_FADE_PERIODS, the feet step to neutral, and the robot stops in HOLD - without a button.
+// With its 2.4 s cycle and 12 cm stride: ~1 s of stepping in place, 2.4 s speeding up, 4.8 s at 5 cm/s, 2.4 s slowing down,
+// the steps to neutral and the stand - ~14 s and ~40 cm in all (the simulator). Choosing it again while it runs does nothing; any other mode
+// (or a long press) ends it the usual way, at once.
+static const double FAST_WALK_FADE_PERIODS = 1.0;
+static const int    FAST_WALK_FULL_CYCLES  = 2;
+
+static bool   isBurstGait          ( DogGaitType t ) { return t == DogGaitType::WALK_FAST; }
+
 bool RobotDog::updateController( Real dt )
 {
   if ( is_stopped )
@@ -958,6 +968,17 @@ bool RobotDog::updateController( Real dt )
       return fail( "gait command failed", "-" );
     }
     break;
+  }
+
+  // A burst gait (walk-fast) has walked its cycles: the same stop as a request for HOLD.
+  if ( gait_auto_stop_s > 0.0 && time >= gait_auto_stop_s && moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC
+    && !transition.pending && !transition.active )
+  {
+    DOG_LOG( "RobotDog: %s - %d full cycles done, slowing down to Hold", GaitGenerator::gaitTypeName( gaitType() ), FAST_WALK_FULL_CYCLES );
+    transition.target      = RobotMovingMode::HOLD;
+    transition.set_gait    = false;
+    transition.target_gait = DogGaitType::CUSTOM;
+    beginGaitStop( time );
   }
 
   // Leaving the gait: it runs on (stride fading out) until the moment to go to the stand.
@@ -1773,6 +1794,10 @@ static const double GAIT_BLEND_IN_MIN_S       = 0.5;  // a shorter window is not
 static const double STRIDE_FADE_IN_PERIODS  = 2.0;
 static const double STRIDE_FADE_OUT_PERIODS = 1.5;
 
+static double strideFadeInPeriods  ( DogGaitType t ) { return isBurstGait( t ) ? FAST_WALK_FADE_PERIODS : STRIDE_FADE_IN_PERIODS; }
+static double strideFadeOutPeriods ( DogGaitType t ) { return isBurstGait( t ) ? FAST_WALK_FADE_PERIODS : STRIDE_FADE_OUT_PERIODS; }
+
+
 // A stop that finds no moment with all four feet down (a gait with duty <= 0.75 has none) goes to the stand anyway after this.
 static const double GAIT_STOP_TIMEOUT_PERIODS = 2.0;
 
@@ -1813,8 +1838,13 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
     {
       transition.pending = false;
 
-      const Real stride = gait.strideScale( time );
-      gait.fadeStride( 1.0f, time, STRIDE_FADE_IN_PERIODS * gait.targetParams().period * ( 1.0f - stride ), time );
+      const Real   stride  = gait.strideScale( time );
+      const double fade_s  = strideFadeInPeriods( gaitType() ) * gait.targetParams().period * ( 1.0f - stride );
+      gait.fadeStride( 1.0f, time, fade_s, time );
+
+      // A burst goes on as a burst: the full cycles again, then the stop by itself.
+      if ( isBurstGait( gaitType() ) )
+        gait_auto_stop_s = time + fade_s + FAST_WALK_FULL_CYCLES * gait.targetParams().period;
 
       DOG_LOG( "RobotDog: stop cancelled - %s goes on", GaitGenerator::gaitTypeName( gaitType() ) );
     }
@@ -1904,11 +1934,12 @@ void RobotDog::beginGaitStop( double time )
   const Real stride     = gait.strideScale( time );
   const bool has_stride = stride > 1e-3f && ( std::fabs( p.step_length_x ) > 1e-4f || std::fabs( p.step_length_y ) > 1e-4f );
 
-  const double fade_s = has_stride ? STRIDE_FADE_OUT_PERIODS * p.period * stride : 0.0;
+  const double fade_s = has_stride ? strideFadeOutPeriods( p.gait_type ) * p.period * stride : 0.0;
   gait.fadeStride( 0.0f, time, fade_s, time ); // also cancels a fade-in that has not started yet
 
   transition.pending            = true;
   transition.pending_deadline_s = time + fade_s + GAIT_STOP_TIMEOUT_PERIODS * p.period;
+  gait_auto_stop_s              = 0.0; // stopping already
 
   for ( int i = 0; i < LEGS_COUNT; ++i )
   {
@@ -2089,11 +2120,18 @@ bool RobotDog::enterMode( RobotMovingMode mode, double time )
     gait_blend_start_s = time;
       stride_fade.valid  = false;
       gait.fadeStride( 0.0f, time, 0.0, time );
-      gait.fadeStride( 1.0f, time + gait_blend_duration_s, STRIDE_FADE_IN_PERIODS * period, time );
+      gait.fadeStride( 1.0f, time + gait_blend_duration_s, strideFadeInPeriods( gaitType() ) * period, time );
+
+      gait_auto_stop_s = isBurstGait( gaitType() )
+        ? time + gait_blend_duration_s + ( FAST_WALK_FADE_PERIODS + FAST_WALK_FULL_CYCLES ) * period
+        : 0.0;
     }
 
     DOG_LOG( "RobotDog: gait %s - %0.1f s period, %0.0f mm stride, %0.0f mm lift", GaitGenerator::gaitTypeName( gaitType() ),
              gait.targetParams().period, gait.targetParams().step_length_x * 1000.0f, gait.targetParams().step_height * 1000.0f );
+
+    if ( gait_auto_stop_s > 0.0 )
+      DOG_LOG( "RobotDog: a burst - %d full cycles, then it slows down to HOLD by itself (in %0.0f s)", FAST_WALK_FULL_CYCLES, gait_auto_stop_s - time );
     break;
 
   case RobotMovingMode::HOLD:

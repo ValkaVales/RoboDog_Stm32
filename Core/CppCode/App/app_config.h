@@ -35,10 +35,11 @@
 //   MARCH_SAFE - stepping in place, 9.6 s cycle. Start with this one.
 //   CRAWL_SAFE - forward, 0.8 cm/s, 12.8 s cycle (10 cm a cycle). Full speed after the first 2 cycles, the stop takes ~2.5 cycles.
 //   WALK_SAFE  - forward, 1.0 cm/s, 9.6 s cycle (10 cm a cycle). The same.
-// Two limit tests, ONLY with a hand ready to catch the robot (gait_generator.cpp, makeGaitParams(), for the numbers):
-//   WALK_MAX   - forward, 15 cm a cycle (1.6 cm/s), 9.6 s cycle, the body 3 mm lower.
-//   CRAWL_LOW  - forward, 14 cm a cycle (1.1 cm/s), 12.8 s cycle, the body 10 mm lower: the hips at ~8.3 N*m in the simulator.
-//   Both sway sideways only as much as walk-s (35 mm): more than that and an abduction drive gave up within a few steps.
+//   WALK_FAST  - a burst: speeds up, 2 cycles at 5 cm/s (12 cm a 2.4 s cycle), slows down and stops in HOLD by itself, ~14 s and
+//                ~40 cm in all. Not statically stable all the time (gait_generator.cpp) - with a hand ready to catch the robot at first.
+//
+// Taken out of the menu 2026-11-20 (the types stay, for the tests): the limit tests WALK_MAX and CRAWL_LOW. Their rear knees need
+// ~8...8.5 N*m, and the knee belts skip at ~8 (three times on 2026-11-17/20); now the knees stop at 7.5 (RobotDogConfig).
 //
 // Left out on purpose:
 //   SIMPLE_JUMPING          - its profiles are tuned for a -300 mm stand; from -338 the push target (-388 mm) is out of reach
@@ -56,8 +57,7 @@
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::MARCH_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_SAFE  }, \
-    { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_MAX   }, \
-    { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_LOW  }, \
+    { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_FAST  }, \
     APP_MENU_LIE_DOWN,                                                    \
   }
 

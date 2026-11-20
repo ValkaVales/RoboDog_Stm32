@@ -128,6 +128,7 @@ private:
   bool   gait_blend_active = false;
   double gait_blend_start_s = 0.0;
   double gait_blend_duration_s = 1.5;
+  double gait_auto_stop_s = 0.0; // a burst gait (walk-fast) begins its stop at this time by itself; 0 = none
 
   // Slip-free stride fade (see correctStrideFade()): horizontal offset of every foot on top of the gait's target.
   struct StrideFadeState

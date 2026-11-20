@@ -87,6 +87,7 @@ char const* GaitGenerator::gaitTypeName( DogGaitType type )
   case DogGaitType::WALK_SAFE:  return "walk-s";
   case DogGaitType::WALK_MAX:   return "walk-max";
   case DogGaitType::CRAWL_LOW:  return "crawl-low";
+  case DogGaitType::WALK_FAST:  return "walk-fast";
   default:                  return "custom";
   }
 }
@@ -284,6 +285,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   case DogGaitType::WALK_SAFE:
   case DogGaitType::WALK_MAX:
   case DogGaitType::CRAWL_LOW:
+  case DogGaitType::WALK_FAST:
     {
       // At SAFE_SWAY_SLOWDOWN = 1: the period 6 s (the crawls 8 s), duty 0.9 - each swing 10 % of the period, each four-feet window 15 %.
       // The slowdown stretches the windows, where the body shifts, and leaves the swings as they are.
@@ -355,6 +357,30 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
       p.lateral_sway_amp      = SAFE_SWAY_LATERAL_M;
       p.longitudinal_sway_amp = 0.045; // more forward/back than walk-s: +8 mm of margin (35 -> 43), a little less on the abductions
     }
+    else if ( type == DogGaitType::WALK_FAST )
+    {
+      // 2026-11-20 evening. 12 cm a cycle of 2.4 s = 5 cm/s, about 5 times walk-s. Each swing 0.36 s, four feet down 0.24 s between them.
+      // The body sways all the time (no waiting on four feet), along a quintic smoothstep from key to key (sway_smooth): sideways 60 mm
+      // in a quarter of the period, 0.96 m/s^2 at most; forward / back 30 mm, 0.5 m/s^2. It speeds up while the leg it leaves is still
+      // in the air and slows down while the next one lifts - both push the ground reaction away from the lifted leg, so the real
+      // margin is better than the quasi-static one below (which ignores the acceleration).
+      // Simulator, quasi-static: the centre of mass >= 17 mm inside the support triangle (13 with it 10 mm behind where the firmware
+      // puts it), walk-s has 38; peak hip 6.2, knee 5.7 N*m (on the robot expect up to ~1.3 x on the most loaded rear knee - the knees
+      // stop at 7.5 N*m, RobotDogConfig); abduction 3.3; the smallest knee bend 19 deg.
+      // The body 5 mm above the stand: -0.4 N*m on the knees (and the hips) against 0.338; the feet stay under the hips.
+      // Walked only as a burst (RobotDog: speed-up over a cycle, FAST_WALK_FULL_CYCLES at full stride, slow-down over a cycle, HOLD).
+      p.period                = 2.4;
+      p.duty_factor           = 0.85;
+      p.body_height           = 0.343;
+      p.step_length_x         = 0.12;
+      p.rear_feet_x           = 0.010;
+      p.neutral_x             = 0.0;
+      p.lateral_sway_amp      = 0.030;
+      p.longitudinal_sway_amp = 0.015;
+      p.sway_hold             = 0.0;
+      p.sway_smooth           = 1.0;
+      p.step_height           = 0.04;
+    }
     break;
 
   case DogGaitType::CUSTOM:
@@ -401,6 +427,7 @@ GaitParams GaitGenerator::blendGaitParams(
   r.lateral_sway_amp      = lerpNumber( a.lateral_sway_amp,      b.lateral_sway_amp,      t );
   r.longitudinal_sway_amp = lerpNumber( a.longitudinal_sway_amp, b.longitudinal_sway_amp, t );
   r.sway_hold             = lerpNumber( a.sway_hold,             b.sway_hold,             t );
+  r.sway_smooth           = lerpNumber( a.sway_smooth,           b.sway_smooth,           t );
 
   return r;
 }
@@ -638,6 +665,7 @@ Real GaitGenerator::getPhaseOffset( DogGaitType gait_type, DogLegId leg_id )
   case DogGaitType::WALK_SAFE:
   case DogGaitType::WALK_MAX:
   case DogGaitType::CRAWL_LOW:
+  case DogGaitType::WALK_FAST:
     switch ( leg_id ) // Lateral sequence
     {
     case DogLegId::RearLeft:   return 0.75;
@@ -819,6 +847,12 @@ Real GaitGenerator::swaySwingWeight( Real lp )
   return REAL_ONE;
 }
 
+// Zero velocity AND zero acceleration at both ends; peak speed 1.875, peak acceleration 5.77 (of distance / time, / time^2).
+static Real quinticSmoothStep01( Real u )
+{
+  return u * u * u * ( u * ( u * Real( 6 ) - Real( 15 ) ) + Real( 10 ) );
+}
+
 Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd ) const
 {
   GaitParams geom = getCurrentGeomParams( global_time );
@@ -899,6 +933,10 @@ Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd 
   Real t = ( seg > EPSILON ) ? rel / seg : REAL_ZERO;
   applyMax( t, REAL_ONE );
 
+  // See GaitParams::sway_smooth. The hold below, where there is one, still takes over by its own weight.
+  if ( geom.sway_smooth > REAL_ZERO )
+    t = lerpNumber( t, quinticSmoothStep01( t ), geom.sway_smooth );
+
   // Hold the key while its leg is in the air, move on four feet only (see GaitParams::sway_hold).
   // The keys sit at the swing centres, so a swing covers +-(1 - duty) / 2 of the period around each key;
   // the extra margin makes the body arrive a little before lift-off and leave a little after touchdown.
@@ -914,7 +952,7 @@ Vector3 GaitGenerator::getBodyShift( double global_time, GaitCommand const& cmd 
       to01range( u );
 
       // Quintic smoothstep: zero velocity AND zero acceleration at both ends, so the body starts and stops the move without a jerk.
-      const Real s = u * u * u * ( u * ( u * 6.0f - 15.0f ) + 10.0f );
+      const Real s = quinticSmoothStep01( u );
       t = lerpNumber( t, s, geom.sway_hold );
     }
   }

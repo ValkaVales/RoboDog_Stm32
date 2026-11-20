@@ -46,8 +46,8 @@ struct ActuatorConfig
   Real max_torque_nm;       // curve: current-limited peak torque (the flat top), short bursts
   Real stall_torque_nm;     // curve: the voltage-limited line extrapolated down to zero speed
   Real cont_torque_nm;      // thermally sustainable torque; not enforced - on the robot the RMS torque is watched against it (MotorLoadGuard)
-  Real run_max_torque_nm;   // the current limit once the robot stands (LegActuatorsGim::applyRunLimits()); the stand-up ramp
-                            // still gets max_torque_nm. = max_torque_nm unless lowered (the knees: a fuse for the belts, see the .cpp)
+  Real run_max_torque_nm;   // the current limit set in the drive (LegActuatorsGim: the stand-up ramp and after it);
+                            // = max_torque_nm unless lowered (the knees: a fuse for the belts, see the .cpp)
   Real gear_ratio;         // motor rotations / actuator-output rotation
 
   ActuatorConfig(

@@ -31,6 +31,11 @@ enum class DogGaitType
   WALK_MAX,   // forward, 15 cm a cycle (~1.6 cm/s), the body 3 mm below the stand
   CRAWL_LOW,  // forward, 14 cm a cycle (~1.1 cm/s), the body 10 mm below the stand - as low as the hips and abductions allow
 
+  // Faster, NOT statically stable all the time: the body sways less and never waits on four feet, so for a moment the centre of mass
+  // may be on the edge of (or just outside) the support triangle. Walked as a burst (RobotDog): it speeds up, walks a few cycles,
+  // slows down and stops in HOLD by itself.
+  WALK_FAST,
+
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
 
@@ -93,6 +98,12 @@ struct GaitParams
   //   1 - hold the key while the leg is in the air (plus a small margin), move only while all four feet are down.
   //       Needs a duty factor well above 0.75, so that there IS time on four feet between the swings.
   Real sway_hold = 0.0f;
+
+  // Without a hold (or where there is no four-feet time to hold in): 0 - the body goes from key to key at a constant speed,
+  // starting and stopping with a jump of speed at every key; 1 - the same path in the same time, but with the quintic smoothstep
+  // over the whole segment: no jump of speed or acceleration at the keys, the body leaves a key slowly (the lifted leg's key -
+  // it stays away from that leg a little longer) and arrives at the next one already slow. Peak acceleration 5.8 * distance / time^2.
+  Real sway_smooth = 0.0f;
 };
 
 

@@ -230,7 +230,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
       return false;
     }
 
-    current_A[i] = ( arming ? cfgs[i]->max_torque_nm : cfgs[i]->run_max_torque_nm ) / kts[i];
+    current_A[i] = cfgs[i]->run_max_torque_nm / kts[i]; // the same for the stand-up: see RobotDogConfig (the knee belts)
   }
 
   // 0 = no compensation, on purpose. Anything else below the plausible range would send the drives degrees ahead of their links.
