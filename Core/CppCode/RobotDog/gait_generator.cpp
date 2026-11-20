@@ -85,6 +85,8 @@ char const* GaitGenerator::gaitTypeName( DogGaitType type )
   case DogGaitType::MARCH_SAFE: return "march";
   case DogGaitType::CRAWL_SAFE: return "crawl-s";
   case DogGaitType::WALK_SAFE:  return "walk-s";
+  case DogGaitType::WALK_MAX:   return "walk-max";
+  case DogGaitType::CRAWL_LOW:  return "crawl-low";
   default:                  return "custom";
   }
 }
@@ -261,26 +263,31 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   // Chosen in the simulator against the real robot's numbers (22 kg, hip/knee 9 N*m peak and 5 N*m continuous):
   //   - duty 0.9: the swing is short (10 % of the period), between two swings all four feet are down for 15 % of the period;
   //   - sway_hold 1: the body shifts only during those four-feet windows and holds still while a foot is in the air,
-  //     the centre of mass then stays inside the support triangle by ~45 mm in the march, ~43 / ~39 mm in crawl-s / walk-s
-  //     (SAFE_SWAY_LATERAL_M = 35 mm, the body centred on the centre of mass; with it 10 mm off where the firmware puts it 41 / 38 / 33 mm;
-  //     the old linear sway: 7...15 mm);
+  //     the centre of mass then stays inside the support triangle by ~40...45 mm in the march, ~38...41 mm in crawl-s / walk-s, start
+  //     and stop included (SAFE_SWAY_LATERAL_M = 35 mm, the body centred on the centre of mass; with it 10 mm behind where the firmware
+  //     puts it ~33 mm; the old linear sway: 7...15 mm);
   //   - long periods: the shift has to happen within 15 % of the period - at 6 s that is 0.9 s, body acceleration about 1.3 m/s^2,
   //     at 4 s it is already 6 m/s^2, and a 22 kg body thrown around like that loads the feet far more than the gravity does;
   //     SAFE_SWAY_SLOWDOWN stretches those four-feet windows further (and only them - the swing keeps its time), see dog_consts.h;
   //   - body_height 0.338 = the stand height (RobotDogConfig::startup_stand_foot_m), so the start and the stop move the body only sideways;
   //     one centimetre lower costs 1.2 N*m more on the most loaded hip (three-leg support, gravity feed-forward 6.3 -> 7.5 N*m);
-  //   - the stride is limited by the knee: at 0.12 m the leg at the back of its stride is only ~19 degrees from straight,
-  //     at 0.10 m ~25 degrees, at 0.08 m ~29 degrees (a few degrees less while the stride fades in) - all with the feet centred under
-  //     the hips. Centred on the centre of mass (RobotDogConfig::com_x_mm) the feet stand further back, and the rear foot at the end of
-  //     its stance is short of reach by that much: com_x -20 mm takes 2 x 20 mm off the stride (walk-s 0.10 -> 0.06, crawl-s 0.08 -> 0.04),
-  //     so the rearmost point of a step stays where it was. With 0.10 / 0.08 and -20 mm the rear knees of walk-s went straight.
+  //   - the stride is limited by the knee at the back end of it: the foot that is about to lift has the body shifted forward over it
+  //     as well (away from the lifting rear foot, and the centring on the centre of mass, RobotDogConfig::com_x_mm). With com_x -10 mm,
+  //     the smallest knee bend while walking (the simulator, 2026-11-20): stride 0.06 m 28 deg, 0.08 22 deg, 0.10 14 deg (the rear legs,
+  //     95 mm behind the hip), 0.12 straight. The front legs have ~10 degrees to spare there: rear_feet_x 10 mm gives the rear ones
+  //     the same - 0.10 m with 22 deg everywhere, as the old 0.10 m with the feet under the hips.
+  //   - a long stride costs nothing while walking (~41 mm either way), only at a stop: the feet stop wherever they are in their
+  //     stride and then step to neutral one by one - with 0.10 m and the quick fade-out the worst stop had 33 mm instead of 38;
+  //     STRIDE_FADE_OUT_PERIODS (robot_dog.cpp) of 1.5 brings it back (each foot lands closer and closer to its neutral point).
   case DogGaitType::MARCH_SAFE:
   case DogGaitType::CRAWL_SAFE:
   case DogGaitType::WALK_SAFE:
+  case DogGaitType::WALK_MAX:
+  case DogGaitType::CRAWL_LOW:
     {
-      // At SAFE_SWAY_SLOWDOWN = 1: the period 6 s (crawl-s 8 s), duty 0.9 - each swing 10 % of the period, each four-feet window 15 %.
+      // At SAFE_SWAY_SLOWDOWN = 1: the period 6 s (the crawls 8 s), duty 0.9 - each swing 10 % of the period, each four-feet window 15 %.
       // The slowdown stretches the windows, where the body shifts, and leaves the swings as they are.
-      const Real base_period_s = ( type == DogGaitType::CRAWL_SAFE ) ? 8.0 : 6.0;
+      const Real base_period_s = ( type == DogGaitType::CRAWL_SAFE || type == DogGaitType::CRAWL_LOW ) ? 8.0 : 6.0;
       const Real swing_s       = 0.10 * base_period_s;
       const Real window_s      = 0.15 * base_period_s * SAFE_SWAY_SLOWDOWN;
 
@@ -300,10 +307,44 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     p.longitudinal_sway_amp = SAFE_SWAY_LONGITUDINAL_M;
     p.sway_hold             = 1.0;
 
-    if ( type == DogGaitType::CRAWL_SAFE )
-      p.step_length_x = 0.04; // 0.5 cm/s at the period of 8 s (SAFE_SWAY_SLOWDOWN 1), 0.31 cm/s at 12.8 s (2); was 0.08 before com_x -20
-    else if ( type == DogGaitType::WALK_SAFE )
-      p.step_length_x = 0.06; // 1.0 cm/s at 6 s, 0.63 cm/s at 9.6 s; was 0.10 before com_x -20
+    if ( type == DogGaitType::CRAWL_SAFE || type == DogGaitType::WALK_SAFE )
+    {
+      // 10 cm a cycle: walk-s 1.04 cm/s (period 9.6 s), crawl-s 0.78 cm/s (12.8 s); at SAFE_SWAY_SLOWDOWN 1 1.7 / 1.25 cm/s.
+      // (2026-11-20, was 0.06 / 0.04 m: 0.63 / 0.31 cm/s, and the first 2 periods the stride only fades in - it looked like stepping in place.)
+      p.step_length_x = 0.10;
+      p.rear_feet_x   = 0.010;
+    }
+
+    // ----- the limit tests (2026-11-20): the longest stride, the lowest body - with a hand ready to catch the robot.
+    // Searched in the simulator over the body height, stride, rear_feet_x and both sway amplitudes. What sets the limits:
+    //   - reach: the stride ends where a knee comes to ~14 deg from straight (the next 1 cm takes it to the IK clamp);
+    //   - drive torque: on three legs the most loaded one carries ~45 % of the weight, and that leg's hip and knee motors both
+    //     carry it on the horizontal distance from the hip to the knee - which grows fast as the body comes down:
+    //     with the standard sway the peak is 6.7 N*m at the stand, 8.0 at 8 mm lower, 9.2 (the drives' limit) at 18 mm lower.
+    //     A bigger sway brings the centre of mass deeper into the support triangle and spreads the weight more evenly over the
+    //     three feet: -1.5 N*m at the same height, but every millimetre of it forward/back is a millimetre less reach.
+    //     So a crawl much lower than ~2 cm below the stand does not fit these drives at all, whatever the stride.
+    //   The numbers (simulator, true centre of mass where the firmware puts it / 10 mm behind; the real robot showed peaks
+    //   up to ~1.5 N*m above the simulator on single drives, the rear-left knee most):
+    //     walk-max   18 cm, peak hip 6.9 / 7.3, knee 6.9 / 7.3 N*m, centre of mass >= 42 / 36 mm inside the triangle, knee >= 14 deg
+    //     crawl-low  19 cm, peak hip 8.1 / 8.5, knee 7.3 / 7.5 N*m, >= 76 / 70 mm, knee >= 14 deg, RMS ~4.7 (continuous 5)
+    //   (walk-s: 10 cm, 6.5 / 5.9 N*m, 38 mm.)
+    if ( type == DogGaitType::WALK_MAX )
+    {
+      p.body_height           = 0.330;
+      p.step_length_x         = 0.18;
+      p.rear_feet_x           = 0.030;
+      p.lateral_sway_amp      = 0.050;
+      p.longitudinal_sway_amp = 0.030;
+    }
+    else if ( type == DogGaitType::CRAWL_LOW )
+    {
+      p.body_height           = 0.315;
+      p.step_length_x         = 0.19;
+      p.rear_feet_x           = 0.030;
+      p.lateral_sway_amp      = 0.080;
+      p.longitudinal_sway_amp = 0.045;
+    }
     break;
 
   case DogGaitType::CUSTOM:
@@ -344,6 +385,8 @@ GaitParams GaitGenerator::blendGaitParams(
 
   r.neutral_x = lerpNumber( a.neutral_x, b.neutral_x, t );
   r.neutral_y = lerpNumber( a.neutral_y, b.neutral_y, t );
+
+  r.rear_feet_x = lerpNumber( a.rear_feet_x, b.rear_feet_x, t );
 
   r.lateral_sway_amp      = lerpNumber( a.lateral_sway_amp,      b.lateral_sway_amp,      t );
   r.longitudinal_sway_amp = lerpNumber( a.longitudinal_sway_amp, b.longitudinal_sway_amp, t );
@@ -583,6 +626,8 @@ Real GaitGenerator::getPhaseOffset( DogGaitType gait_type, DogLegId leg_id )
   case DogGaitType::MARCH_SAFE:
   case DogGaitType::CRAWL_SAFE:
   case DogGaitType::WALK_SAFE:
+  case DogGaitType::WALK_MAX:
+  case DogGaitType::CRAWL_LOW:
     switch ( leg_id ) // Lateral sequence
     {
     case DogLegId::RearLeft:   return 0.75;
@@ -659,7 +704,8 @@ Real GaitGenerator::encodePhase( GaitParams const& p, GaitPhaseInfo const& info 
 Vector3 GaitGenerator::getNeutralFootPos( GaitParams const& p, DogLegId leg_id )
 {
   Vector3 res;
-  res.x = p.neutral_x;
+  const bool rear = leg_id == DogLegId::RearLeft || leg_id == DogLegId::RearRight;
+  res.x = p.neutral_x + ( rear ? p.rear_feet_x : REAL_ZERO );
 
   Real side = REAL_ZERO;
 

@@ -29,12 +29,16 @@
 //
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.94, the body moves only while all four feet are down,
 // the stand height, short steps, the body centred on the centre of mass (RobotDogConfig::com_x_mm). In the simulator: the centre of mass
-// at least ~39 mm inside the support polygon at every moment, start and stop included (~33 mm with it 10 mm off where the firmware
-// puts it), gravity feed-forward up to ~7.5 N*m on the most loaded hip for a moment, ~3.8 N*m RMS.
+// at least ~38 mm inside the support polygon at every moment, start and stop included (~33 mm with it 10 mm behind where the firmware
+// puts it), gravity feed-forward up to ~7 N*m on the most loaded hip for a moment, ~3.6 N*m RMS.
 // The cycles below are with SAFE_SWAY_SLOWDOWN = 2 (dog_consts.h; it slows the body shift, not the swings), at 1: 6 / 8 / 6 s.
 //   MARCH_SAFE - stepping in place, 9.6 s cycle. Start with this one.
-//   CRAWL_SAFE - forward, 0.3 cm/s, 12.8 s cycle.
-//   WALK_SAFE  - forward, 0.6 cm/s, 9.6 s cycle.
+//   CRAWL_SAFE - forward, 0.8 cm/s, 12.8 s cycle (10 cm a cycle). Full speed after the first 2 cycles, the stop takes ~2.5 cycles.
+//   WALK_SAFE  - forward, 1.0 cm/s, 9.6 s cycle (10 cm a cycle). The same.
+// Two limit tests, ONLY with a hand ready to catch the robot (gait_generator.cpp, makeGaitParams(), for the numbers):
+//   WALK_MAX   - forward, 18 cm a cycle (1.9 cm/s), 9.6 s cycle, the body 8 mm lower: the longest stride the legs reach.
+//   CRAWL_LOW  - forward, 19 cm a cycle (1.5 cm/s), 12.8 s cycle, the body 23 mm lower and swaying 8 cm sideways: the drives at
+//                their peak (~8.5 N*m on the hips in the simulator); a tight knee belt is a must - a loose one skips here first.
 //
 // Left out on purpose:
 //   SIMPLE_JUMPING          - its profiles are tuned for a -300 mm stand; from -338 the push target (-388 mm) is out of reach
@@ -52,6 +56,8 @@
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::MARCH_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_SAFE  }, \
+    { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_MAX   }, \
+    { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::CRAWL_LOW  }, \
     APP_MENU_LIE_DOWN,                                                    \
   }
 

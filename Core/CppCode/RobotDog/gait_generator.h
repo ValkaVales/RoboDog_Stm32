@@ -24,8 +24,12 @@ enum class DogGaitType
   // duty 0.9 and more - three feet always down, all four between the swings; the body moves only while all four are down (sway_hold),
   // so the centre of mass stays inside the support triangle (see SAFE_SWAY_* in dog_consts.h). Everything about them is slow on purpose.
   MARCH_SAFE, // stepping in place
-  CRAWL_SAFE, // forward, ~0.3 cm/s (SAFE_SWAY_SLOWDOWN 2; 0.5 at 1)
-  WALK_SAFE,  // forward, ~0.6 cm/s (1.0 at 1) - the fastest of the three
+  CRAWL_SAFE, // forward, ~0.8 cm/s (SAFE_SWAY_SLOWDOWN 2; 1.25 at 1), 10 cm a cycle
+  WALK_SAFE,  // forward, ~1.0 cm/s (1.7 at 1), 10 cm a cycle - the fastest of the three
+
+  // The same mechanics pushed to the limits of reach and drive torque - for tests with a hand ready to catch the robot:
+  WALK_MAX,   // forward, 18 cm a cycle (~1.9 cm/s), the body 8 mm below the stand
+  CRAWL_LOW,  // forward, 19 cm a cycle (~1.5 cm/s), the body 23 mm below the stand - as low as the drives carry it on three legs
 
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
@@ -74,6 +78,10 @@ struct GaitParams
 
   Real neutral_x = 0.0f; // m, base point of the foot forward/backward
   Real neutral_y = 0.0f; // m, base point of the foot to the side
+
+  // m, the rear feet stand this much in front of neutral_x (the front ones stay where they are).
+  // What it is for: a long stride on rear legs that are short of reach at the back end of it (see the safe gaits in makeGaitParams()).
+  Real rear_feet_x = 0.0f;
   
   Real lateral_sway_amp      = 0.0f; // m, amplitude of the lateral body shift
   Real longitudinal_sway_amp = 0.0f; // m, amplitude of the longitudinal body shift
