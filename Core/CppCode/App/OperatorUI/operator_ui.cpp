@@ -160,6 +160,37 @@ void OperatorUI::onStop_ButtonsPressed()
   shown_status = -1;
 }
 
+// The safe stand: any one button held for 2 s, whatever the menu shows. From a gait it is the ordinary stop (the stride fades out,
+// the feet step to neutral, then the stand); from the straight legs the knees bend back; a switch on its way is retargeted to HOLD.
+// The menu cursor goes to "Hold" too, so a hasty OK afterwards does not start again what was just left.
+void OperatorUI::onLong_ButtonHeld()
+{
+  if ( !robot || robot->isStopped() )
+    return; // lying down or faulted: there is no stand to go to, and the status line says why
+
+  for ( int i = 0; i < menu_size; ++i )
+    if ( menu[i].action == AppMenuAction::SWITCH_MODE && menu[i].mode == RobotMovingMode::HOLD )
+    {
+      if ( menu_index != i )
+      {
+        menu_index    = i;
+        desired_dirty = true;
+      }
+      break;
+    }
+
+  if ( robot->requestedMode() == RobotMovingMode::HOLD )
+  {
+    logg( "OperatorUi: long press -> Hold (already %s)", robot->isChangingMode() ? "on the way" : "there" );
+    return;
+  }
+
+  logg( "OperatorUi: long press -> Hold" );
+  robot->requestMovingMode( RobotMovingMode::HOLD );
+
+  shown_status = -1;
+}
+
 // ------------------------------------------------------------------------------------------------- drawing
 
 int OperatorUI::currentStatus() const

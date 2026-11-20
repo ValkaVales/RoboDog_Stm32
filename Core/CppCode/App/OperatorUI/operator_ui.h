@@ -85,6 +85,7 @@ public:
   virtual void onRight_ButtonPressed() override;
   virtual void onOk_ButtonPressed   () override;
   virtual void onStop_ButtonsPressed() override;
+  virtual void onLong_ButtonHeld    () override;
 
 private:
   bool drawOnePiece();

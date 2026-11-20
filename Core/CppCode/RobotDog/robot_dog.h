@@ -94,6 +94,7 @@ private:
     DogGaitType     target_gait = DogGaitType::CUSTOM;
     double          start_time_s = 0.0;
     double          duration_s   = 0.0;
+    double          settle_s     = 0.0;          // then the robot stands still in the stand this long before the target starts
     Vector3         start_foot_m[LEGS_COUNT]; // leg-local, where every foot was commanded when the switch began
     Real            start_weight[LEGS_COUNT];    // support weights at that moment; ramped to 1 together with the move
   } transition;

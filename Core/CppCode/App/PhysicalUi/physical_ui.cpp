@@ -27,12 +27,16 @@ void PhysicalUi::update()
   const bool right = but_right.read();
   const bool ok    = but_ok   .read();
 
-  // Two at once is the stop (once held long enough) and nothing else: neither button acts as itself while they are down together.
+  // Two at once is the stop (once held long enough) and nothing else: neither button acts as itself while they are down together,
+  // an OK waiting for its release is dropped, and no long press follows when one of them is let go.
   if ( held >= 2 )
   {
     if ( stop_hold_polls < STOP_HOLD_POLLS && ++stop_hold_polls == STOP_HOLD_POLLS )
       callback.onStop_ButtonsPressed();
 
+    ok_pending = false;
+    long_done  = true;
+    long_polls = 0;
     return;
   }
 
@@ -45,6 +49,29 @@ void PhysicalUi::update()
     callback.onRight_ButtonPressed();
 
   if ( ok )
-    callback.onOk_ButtonPressed();
-}
+    ok_pending = true;
 
+  if ( left || right || ok )
+    long_polls = 0; // a new press: the long press is counted from here
+
+  if ( held == 1 )
+  {
+    if ( !long_done && ++long_polls >= LONG_PRESS_POLLS )
+    {
+      long_done  = true;
+      ok_pending = false;
+      callback.onLong_ButtonHeld();
+    }
+    return;
+  }
+
+  // All buttons up.
+  if ( ok_pending )
+  {
+    ok_pending = false;
+    callback.onOk_ButtonPressed();
+  }
+
+  long_polls = 0;
+  long_done  = false;
+}

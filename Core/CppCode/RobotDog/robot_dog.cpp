@@ -1745,6 +1745,15 @@ static const double MODE_SWITCH_MIN_S          = 0.3;
 static const double MODE_SWITCH_MAX_S          = 3.0;
 static const double GAIT_BLEND_IN_S            = 1.5; // gaits without a four-feet window: blended in over this, from whatever phase
 
+// A switch that does not start from a body standing still in the stand (a gait that has just stopped, the middle of another switch,
+// a pose away from the stand) ends with the robot holding the stand this long - exactly as in HOLD - and only then the next mode
+// starts: the straight legs, the squat, the calibration, another gait never start from a body still swaying or still on its way.
+// From a quiet stand (HOLD -> anything) there is no wait. The rear knee belts that skipped on 2026-11-20 (walk-max -> Straight Legs)
+// went before the robot ever reached the stand - in the last steps of the gait - so this alone would not have saved them;
+// it only makes sure the target mode always starts the way it starts from HOLD.
+static const double MODE_SWITCH_SETTLE_S        = 1.0;
+static const Real   MODE_SWITCH_SETTLE_MIN_DIST = 0.005f; // m: a foot this far from the stand pose = not standing in it
+
 // Gaits WITH a four-feet window (duty > 0.75): the cycle is restarted right after a touchdown and the blend-in fits into the window
 // that follows, so no foot lifts before the body has shifted - started at a random phase, a foot could lift while the body was still
 // in the middle (2.7 mm from the edge of the support triangle in the crawl). The body arrives this much of a period before the next lift-off,
@@ -1755,11 +1764,14 @@ static const double GAIT_BLEND_IN_MIN_S       = 0.5;  // a shorter window is not
 // Walking starts and stops through a stride fade (GaitGenerator::fadeStride()), made slip-free by correctStrideFade().
 // In: over this many step periods. Faster is not a matter of slip but of reach: a foot that landed at the neutral point with the stride
 // at zero and then rides the whole stance at full speed ends far behind the normal back end of its stride (twice as far at an instant start).
-// Out: the feet on the ground just slow down and stop where they are, which is always inside the normal stride; at 1...2 cm/s
-// a quarter of a period is plenty (not zero: a foot in the air would jump with the stride). What makes the stop take time
-// is that every foot has to step to its neutral point once.
+// Out: the feet on the ground slow down and stop where they are, which is always inside the normal stride; then every foot steps
+// to its neutral point once. Not zero (a foot in the air would jump with the stride). A quarter of a period was enough for reach,
+// but not for the tipping margin of the safe gaits with their 10 cm stride (2026-11-20): stopped at once, the feet stand anywhere
+// in the stride, the support triangles of the steps to neutral are skewed, and the worst stop had 33 mm instead of 38.
+// Over 1.5 periods every foot lands closer and closer to its neutral point: 38 mm again. The stop takes ~2.5 periods
+// (walk-s ~24 s, crawl-s ~32 s); a gait without a stride (the march) stops at the next touchdown as before.
 static const double STRIDE_FADE_IN_PERIODS  = 2.0;
-static const double STRIDE_FADE_OUT_PERIODS = 0.25;
+static const double STRIDE_FADE_OUT_PERIODS = 1.5;
 
 // A stop that finds no moment with all four feet down (a gait with duty <= 0.75 has none) goes to the stand anyway after this.
 static const double GAIT_STOP_TIMEOUT_PERIODS = 2.0;
@@ -1968,6 +1980,12 @@ void RobotDog::startModeTransition( double time )
   double duration = max_dist_m / MODE_SWITCH_FOOT_SPEED_M_S;
   duration = std::min( MODE_SWITCH_MAX_S, std::max( MODE_SWITCH_MIN_S, duration ) );
 
+  // Before moving_mode is overwritten below: where the robot comes from.
+  const bool from_motion = moving_mode != RobotMovingMode::HOLD                       // a gait, the straight legs bent back, the squat...
+                        || ( transition.active && transition.settle_s > 0.0 )            // retargeted on the way
+                        || max_dist_m > MODE_SWITCH_SETTLE_MIN_DIST;
+
+  transition.settle_s     = ( from_motion && transition.target != RobotMovingMode::HOLD ) ? MODE_SWITCH_SETTLE_S : 0.0;
   transition.pending      = false;
   transition.active       = true;
   transition.start_time_s = time;
@@ -1981,6 +1999,9 @@ void RobotDog::startModeTransition( double time )
   gait_blend_active = false;
 
   DOG_LOG( "RobotDog: switching to %s - feet to the stand pose first (%0.0f mm, %0.1f s)", modeName( transition.target ), max_dist_m * 1000.0f, duration );
+
+  if ( transition.settle_s > 0.0 )
+    DOG_LOG( "RobotDog: ... then %0.1f s standing still before %s starts", transition.settle_s, modeName( transition.target ) );
 }
 
 Real RobotDog::transitionProgress( double time ) const
@@ -2001,6 +2022,10 @@ bool RobotDog::updateModeTransition( double time )
     return fail( "mode switch to stand", "-" );
 
   if ( s_raw < 1.0 )
+    return true;
+
+  // In the stand: holding it (the targets above stay at the stand pose) for the settle time, if any.
+  if ( time < transition.start_time_s + transition.duration_s + transition.settle_s )
     return true;
 
   transition.active = false;
