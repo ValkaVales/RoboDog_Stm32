@@ -828,8 +828,8 @@ bool RobotDog::moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_loc
 
 // walk-fast is walked only as a burst: the stride fades in over FAST_WALK_FADE_PERIODS, stays full for FAST_WALK_FULL_CYCLES,
 // fades out over FAST_WALK_FADE_PERIODS, the feet step to neutral, and the robot stops in HOLD - without a button.
-// With its 2.4 s cycle and 12 cm stride: ~1 s of stepping in place, 2.4 s speeding up, 4.8 s at 5 cm/s, 2.4 s slowing down,
-// the steps to neutral and the stand - ~14 s and ~40 cm in all (the simulator). Choosing it again while it runs does nothing; any other mode
+// With its 2.0 s cycle and 10 cm stride: ~1 s of stepping in place, 2 s speeding up, 4 s at 5 cm/s, 2 s slowing down,
+// the steps to neutral and the stand - ~11.5 s and ~30 cm in all (the simulator). Choosing it again while it runs does nothing; any other mode
 // (or a long press) ends it the usual way, at once.
 static const double FAST_WALK_FADE_PERIODS = 1.0;
 static const int    FAST_WALK_FULL_CYCLES  = 2;

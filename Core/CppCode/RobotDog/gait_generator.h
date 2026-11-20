@@ -31,8 +31,8 @@ enum class DogGaitType
   WALK_MAX,   // forward, 15 cm a cycle (~1.6 cm/s), the body 3 mm below the stand
   CRAWL_LOW,  // forward, 14 cm a cycle (~1.1 cm/s), the body 10 mm below the stand - as low as the hips and abductions allow
 
-  // Faster, NOT statically stable all the time: the body sways less and never waits on four feet, so for a moment the centre of mass
-  // may be on the edge of (or just outside) the support triangle. Walked as a burst (RobotDog): it speeds up, walks a few cycles,
+  // Faster, NOT statically stable all the time: quick swings (0.2 s), the body sways little and never waits on four feet, so the centre
+  // of mass stays only a little inside the support triangle - and with a wrong centre of mass or a push, on its edge or outside. Walked as a burst (RobotDog): it speeds up, walks a few cycles,
   // slows down and stops in HOLD by itself.
   WALK_FAST,
 

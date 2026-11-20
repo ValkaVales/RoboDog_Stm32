@@ -101,9 +101,8 @@ LegActuatorConfigs::LegActuatorConfigs()
   // So these belts go at ~8 N*m. Once the robot stands, a knee drive gives up at 7.5 N*m: an overloaded knee then bends a little more
   // (and the body sags) instead of jumping a tooth - that comes back, a lost zero does not. walk-max peaks at 7.3 (rear left, 0.335 m);
   // crawl-low needs ~8...8.5 on the rear knees, so there they lean on this limit.
-  // The stand-up ramp at power-on too: it lifts the robot from whatever pose it is in, and from lying on the belly that is ~7.5 N*m
-  // per leg on the knees (the simulator, the heavier legs more) - with these belts the robot should be switched on with its feet off
-  // the floor (or standing). From the floor it may now stall and fail the start-up instead of skipping a belt.
+  // The stand-up ramp at power-on gets the same limit; it costs nothing there: the robot is always switched on hanging on its stand
+  // (the drives search for their index), and the ramp moves unloaded legs.
   // The landing plans from max_torque_nm (up to 0.85 x 9 = 7.65 N*m at the bottom): at 7.5 a knee there just sinks a little more,
   // slowly, before the disarm. The feed-forward clamp (0.7 x 9 = 6.3) stays below.
   knee.run_max_torque_nm = 7.5f;

@@ -359,23 +359,26 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     }
     else if ( type == DogGaitType::WALK_FAST )
     {
-      // 2026-11-20 evening. 12 cm a cycle of 2.4 s = 5 cm/s, about 5 times walk-s. Each swing 0.36 s, four feet down 0.24 s between them.
-      // The body sways all the time (no waiting on four feet), along a quintic smoothstep from key to key (sway_smooth): sideways 60 mm
-      // in a quarter of the period, 0.96 m/s^2 at most; forward / back 30 mm, 0.5 m/s^2. It speeds up while the leg it leaves is still
-      // in the air and slows down while the next one lifts - both push the ground reaction away from the lifted leg, so the real
-      // margin is better than the quasi-static one below (which ignores the acceleration).
-      // Simulator, quasi-static: the centre of mass >= 17 mm inside the support triangle (13 with it 10 mm behind where the firmware
-      // puts it), walk-s has 38; peak hip 6.2, knee 5.7 N*m (on the robot expect up to ~1.3 x on the most loaded rear knee - the knees
-      // stop at 7.5 N*m, RobotDogConfig); abduction 3.3; the smallest knee bend 19 deg.
-      // The body 5 mm above the stand: -0.4 N*m on the knees (and the hips) against 0.338; the feet stay under the hips.
+      // 2026-11-20 evening, second version. 10 cm a cycle of 2.0 s = 5 cm/s, about 5 times walk-s.
+      // A lifted foot goes to its new place as fast as is sensible: the swing takes 0.2 s (10 % of the cycle; walk-s 0.6 s,
+      // the first walk-fast 0.36), up to 40 mm at the top; the drives are asked for up to ~350 deg/s (hips) / ~470 (knees),
+      // their ceiling is 1500. With three feet down only that long, the body sways little: 15 mm sideways, 15 mm forward / back
+      // (walk-s 35 / 30), all the time - no waiting on four feet - along a quintic smoothstep from key to key (sway_smooth):
+      // sideways 0.7 m/s^2 at most. It speeds up while the leg it leaves is still in the air and slows down while the next one
+      // lifts - both push the ground reaction away from the lifted leg, so the real margin is better than the quasi-static one.
+      // Simulator, quasi-static: the centre of mass >= 10 mm inside the support triangle (5 with it 10 mm behind where the firmware
+      // puts it; walk-s 38); peak hip 6.1, knee 5.6 N*m (on the robot expect up to ~1.3 x on the most loaded rear knee - the knees
+      // stop at 7.5 N*m, RobotDogConfig); abduction 1.6; the smallest knee bend 18 deg.
+      // The less the sway, the more the two legs of the support diagonal carry: 30 mm -> 15 mm cost +0.5 N*m on the knees, won back
+      // by the body 8 mm above the stand (0.346; 0.348 would bring the knee within a few degrees of straight at the end of a stride).
       // Walked only as a burst (RobotDog: speed-up over a cycle, FAST_WALK_FULL_CYCLES at full stride, slow-down over a cycle, HOLD).
-      p.period                = 2.4;
-      p.duty_factor           = 0.85;
-      p.body_height           = 0.343;
-      p.step_length_x         = 0.12;
+      p.period                = 2.0;
+      p.duty_factor           = 0.9;
+      p.body_height           = 0.346;
+      p.step_length_x         = 0.10;
       p.rear_feet_x           = 0.010;
       p.neutral_x             = 0.0;
-      p.lateral_sway_amp      = 0.030;
+      p.lateral_sway_amp      = 0.015;
       p.longitudinal_sway_amp = 0.015;
       p.sway_hold             = 0.0;
       p.sway_smooth           = 1.0;
