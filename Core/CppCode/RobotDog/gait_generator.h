@@ -28,7 +28,7 @@ enum class DogGaitType
   WALK_SAFE,  // forward, ~1.0 cm/s (1.7 at 1), 10 cm a cycle - the fastest of the three
 
   // The same mechanics pushed to the limits of reach and drive torque - for tests with a hand ready to catch the robot:
-  WALK_MAX,   // forward, 15 cm a cycle (~1.6 cm/s), the body 4 mm below the stand
+  WALK_MAX,   // forward, 15 cm a cycle (~1.6 cm/s), the body 3 mm below the stand
   CRAWL_LOW,  // forward, 14 cm a cycle (~1.1 cm/s), the body 10 mm below the stand - as low as the hips and abductions allow
 
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()

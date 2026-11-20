@@ -133,7 +133,7 @@ public:
   // Velocity and current limits of all three drives. The current limit is each actuator's max_torque_nm from the config
   // divided by THAT drive's Kt, so a standard and a high-torque GIM get the same torque ceiling.
   bool applyArmingLimits();    // arming and the stand-up ramp: slow trajectory, full torque
-  bool applyRunLimits();       // normal operation: ActuatorConfig::max_velocity_deg_s, full torque
+  bool applyRunLimits();       // normal operation: ActuatorConfig::max_velocity_deg_s, ActuatorConfig::run_max_torque_nm (the knees: 8.2 of 9)
 
   bool legacyInit();           // legacy single-leg initializer, used by manual calibration
   void update( Real dt ) { (void)dt; }  // the real motors run by themselves

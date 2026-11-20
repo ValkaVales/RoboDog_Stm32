@@ -46,6 +46,8 @@ struct ActuatorConfig
   Real max_torque_nm;       // curve: current-limited peak torque (the flat top), short bursts
   Real stall_torque_nm;     // curve: the voltage-limited line extrapolated down to zero speed
   Real cont_torque_nm;      // thermally sustainable torque; not enforced - on the robot the RMS torque is watched against it (MotorLoadGuard)
+  Real run_max_torque_nm;   // the current limit once the robot stands (LegActuatorsGim::applyRunLimits()); the stand-up ramp
+                            // still gets max_torque_nm. = max_torque_nm unless lowered (the knees: a fuse for the belts, see the .cpp)
   Real gear_ratio;         // motor rotations / actuator-output rotation
 
   ActuatorConfig(
@@ -139,6 +141,8 @@ struct RobotDogConfig
   //     x = -20: the feet 20 mm back, the body 20 mm forward over them. Hold and the stand pose itself stay where they were.
   // The logs of 2026-11-19/20 (both floors, the leg calibration): the rear-leg lifts kept only 15...26 mm inside the support triangle,
   // the front ones 46...53 mm; that fits a centre of mass about 30 mm behind the middle and 0...5 mm to the right.
+  // -20 then balanced the lifts by the drive currents (2026-11-20), but the scale says ~-6 (10.2 kg front, 10.6 rear) and the currents
+  // depend on the Kt of the high-resistance rear hips (each 0.1 N*m/A moves that estimate by ~5 mm); -10 felt right on the robot.
   Real com_x_mm;
   Real com_y_mm;
 

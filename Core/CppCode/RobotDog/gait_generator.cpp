@@ -333,12 +333,15 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     //     sideways sway held at 35 mm (the abductions, above) not lower than ~1 cm.
     //   The numbers (simulator, true centre of mass where the firmware puts it / 10 mm behind; on the robot the hips and knees
     //   came out within ~0.5 N*m of the simulator in these gaits, single drives up to ~1.5 above it in walk-s):
-    //     walk-max   15 cm, peak hip 7.2, knee 6.5 N*m, abduction as walk-s, centre of mass >= 33 / 28 mm inside the triangle, knee >= 17 deg
+    //     walk-max   15 cm, peak hip 7.0, knee 6.4 N*m, abduction as walk-s, centre of mass >= 33 / 28 mm inside the triangle, knee >= 14 deg
+    //                (0.335 since 2026-11-20 evening, was 0.334: 7.2 / 6.5 N*m, knee >= 17 deg. 16 cm at 0.335 would leave the knee 5 deg.)
+    //                On the robot the rear-left knee came out ~1.25 x the simulator (13.3 A = 8.1 N*m at 0.334) - right at what the belts hold;
+    //                crawl-low's 7.5 N*m would be ~9.3 there: its rear knees will lean on the knee limit (RobotDogConfig: 8.2 N*m).
     //     crawl-low  14 cm, peak hip 8.3, knee 7.5 N*m, abduction as walk-s, >= 43 / 38 mm, knee >= 22 deg
     //   (walk-s: 10 cm, 6.5 / 5.9 N*m, 38 mm. The first version: 18 cm at -8 mm and 19 cm at -23 mm - the abductions gave up.)
     if ( type == DogGaitType::WALK_MAX )
     {
-      p.body_height           = 0.334;
+      p.body_height           = 0.335;
       p.step_length_x         = 0.15;
       p.rear_feet_x           = 0.020;
       p.lateral_sway_amp      = SAFE_SWAY_LATERAL_M;

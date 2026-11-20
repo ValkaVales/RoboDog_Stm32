@@ -230,7 +230,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
       return false;
     }
 
-    current_A[i] = cfgs[i]->max_torque_nm / kts[i];
+    current_A[i] = ( arming ? cfgs[i]->max_torque_nm : cfgs[i]->run_max_torque_nm ) / kts[i];
   }
 
   // 0 = no compensation, on purpose. Anything else below the plausible range would send the drives degrees ahead of their links.
@@ -253,7 +253,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
 
   DOG_LOG( "LegActuatorsGim: %s limits  abduction %0.1f A (%0.1f N*m)  hip %0.1f A (%0.1f N*m)  knee %0.1f A (%0.1f N*m)",
            arming ? "arming" : "run",
-           current_A[0], cfgs[0]->max_torque_nm, current_A[1], cfgs[1]->max_torque_nm, current_A[2], cfgs[2]->max_torque_nm );
+           current_A[0], current_A[0] * kts[0], current_A[1], current_A[1] * kts[1], current_A[2], current_A[2] * kts[2] );
 
   if ( !arming && windup_rad_per_nm > 0.0f )
     DOG_LOG( "LegActuatorsGim: wind-up compensation  hip / knee %0.0f N*m/rad - targets lead by %0.2f deg per N*m of feed-forward",
