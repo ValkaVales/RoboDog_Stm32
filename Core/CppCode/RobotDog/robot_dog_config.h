@@ -130,8 +130,15 @@ struct RobotDogConfig
   Real gravity_ff_scale;   // 0 = off, 1 = the full static weight; in between - for a careful first try
   Real gravity_ff_ramp_s;  // fade-in / fade-out time: a mode change never steps a torque into the joints
 
-  // Centre of mass in the body DESIGN frame (the frame of leg_origin_*_mm), mm; only x and y matter for the weight split.
+  // Centre of mass in the body DESIGN frame (the frame of leg_origin_*_mm), mm; only x and y matter.
   // 0, 0 = the middle between the four hips. If the rear legs keep sagging a little more than the front ones, the CoM is behind: make x negative.
+  // Two things use it:
+  //   - the gravity feed-forward: the weight split between the feet;
+  //   - the gaits and the leg calibration: every foot target is moved by (x, y), so the body stands centred on its centre of mass instead
+  //     of on the middle between the hips, and the shift away from a lifted foot (SAFE_SWAY_*) is counted from there.
+  //     x = -20: the feet 20 mm back, the body 20 mm forward over them. Hold and the stand pose itself stay where they were.
+  // The logs of 2026-11-19/20 (both floors, the leg calibration): the rear-leg lifts kept only 15...26 mm inside the support triangle,
+  // the front ones 46...53 mm; that fits a centre of mass about 30 mm behind the middle and 0...5 mm to the right.
   Real com_x_mm;
   Real com_y_mm;
 

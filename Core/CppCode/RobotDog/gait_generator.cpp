@@ -261,15 +261,19 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
   // Chosen in the simulator against the real robot's numbers (22 kg, hip/knee 9 N*m peak and 5 N*m continuous):
   //   - duty 0.9: the swing is short (10 % of the period), between two swings all four feet are down for 15 % of the period;
   //   - sway_hold 1: the body shifts only during those four-feet windows and holds still while a foot is in the air,
-  //     the centre of mass then stays inside the support triangle by ~28 mm in the march, ~19 mm in crawl-s / walk-s
-  //     (SAFE_SWAY_LATERAL_M = 15 mm; 35 mm gave 45 / 36 mm; the old linear sway: 7...15 mm);
+  //     the centre of mass then stays inside the support triangle by ~45 mm in the march, ~43 / ~39 mm in crawl-s / walk-s
+  //     (SAFE_SWAY_LATERAL_M = 35 mm, the body centred on the centre of mass; with it 10 mm off where the firmware puts it 41 / 38 / 33 mm;
+  //     the old linear sway: 7...15 mm);
   //   - long periods: the shift has to happen within 15 % of the period - at 6 s that is 0.9 s, body acceleration about 1.3 m/s^2,
   //     at 4 s it is already 6 m/s^2, and a 22 kg body thrown around like that loads the feet far more than the gravity does;
   //     SAFE_SWAY_SLOWDOWN stretches those four-feet windows further (and only them - the swing keeps its time), see dog_consts.h;
   //   - body_height 0.338 = the stand height (RobotDogConfig::startup_stand_foot_m), so the start and the stop move the body only sideways;
   //     one centimetre lower costs 1.2 N*m more on the most loaded hip (three-leg support, gravity feed-forward 6.3 -> 7.5 N*m);
   //   - the stride is limited by the knee: at 0.12 m the leg at the back of its stride is only ~19 degrees from straight,
-  //     at 0.10 m ~25 degrees, at 0.08 m ~29 degrees (a few degrees less while the stride fades in).
+  //     at 0.10 m ~25 degrees, at 0.08 m ~29 degrees (a few degrees less while the stride fades in) - all with the feet centred under
+  //     the hips. Centred on the centre of mass (RobotDogConfig::com_x_mm) the feet stand further back, and the rear foot at the end of
+  //     its stance is short of reach by that much: com_x -20 mm takes 2 x 20 mm off the stride (walk-s 0.10 -> 0.06, crawl-s 0.08 -> 0.04),
+  //     so the rearmost point of a step stays where it was. With 0.10 / 0.08 and -20 mm the rear knees of walk-s went straight.
   case DogGaitType::MARCH_SAFE:
   case DogGaitType::CRAWL_SAFE:
   case DogGaitType::WALK_SAFE:
@@ -297,9 +301,9 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     p.sway_hold             = 1.0;
 
     if ( type == DogGaitType::CRAWL_SAFE )
-      p.step_length_x = 0.08; // 1.1 cm/s at the period of 8 s (SAFE_SWAY_SLOWDOWN 1), 0.69 cm/s at 12.8 s (2)
+      p.step_length_x = 0.04; // 0.5 cm/s at the period of 8 s (SAFE_SWAY_SLOWDOWN 1), 0.31 cm/s at 12.8 s (2); was 0.08 before com_x -20
     else if ( type == DogGaitType::WALK_SAFE )
-      p.step_length_x = 0.10; // 1.85 cm/s at 6 s, 1.16 cm/s at 9.6 s
+      p.step_length_x = 0.06; // 1.0 cm/s at 6 s, 0.63 cm/s at 9.6 s; was 0.10 before com_x -20
     break;
 
   case DogGaitType::CUSTOM:
@@ -884,7 +888,8 @@ Vector3 GaitGenerator::getFootTarget( DogLegId leg_id, double global_time, GaitC
 
   // The body shift is the same for all legs.
   // The supporting feet are on the ground, so shifting the target in the body frame physically moves the body itself in the desired direction.
-  Vector3 body_shift = getBodyShift( global_time, cmd );
+  // The sway is counted from the centre of mass: with it 20 mm behind the middle the feet go 20 mm back - the body 20 mm forward over them.
+  Vector3 body_shift = getBodyShift( global_time, cmd ) - com_offset_m;
   result.x -= body_shift.x;
   result.y -= body_shift.y;
 

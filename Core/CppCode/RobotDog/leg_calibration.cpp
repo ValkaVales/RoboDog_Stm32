@@ -730,6 +730,8 @@ bool LegCalibrationController::commandFeet()
 // through its two neighbours (the edge it would tip over towards the lifted foot). While turning, the feet that have already stepped
 // skew that line (a 7.5 deg step moves a foot by up to 40 mm): there the shift is corrected along the line's normal so that the margin
 // stays what it is on the nominal feet (otherwise 15 mm of sideways shift left ~7 mm instead of ~28 in the simulation).
+// All of it is counted from the centre of mass (params.com_*): the feet move by that too, so the body stands centred on it.
+// The margin below is worked out with the centre of mass at the body origin - the same thing, everything moves by it together.
 Vector3 LegCalibrationController::shiftFor( int leg, Vector3 const off[LEGS_COUNT] ) const
 {
   const Vector3 nominal( signOf( origin_m[leg].x ) * params.shift_x_m, signOf( origin_m[leg].y ) * params.shift_y_m, 0.0f );
@@ -762,7 +764,8 @@ Vector3 LegCalibrationController::shiftFor( int leg, Vector3 const off[LEGS_COUN
   Vector3 n0, n;
   const Real wanted = margin( nullptr, n0 );
   const Real now    = margin( off, n );
-  return nominal + n * ( now - wanted );   // moving every foot by -n moves the centre of mass by +n relative to them
+  const Vector3 com( params.com_x_m, params.com_y_m, 0.0f );
+  return nominal + n * ( now - wanted ) + com;   // moving every foot by -n moves the centre of mass by +n relative to them
 }
 
 bool LegCalibrationController::canReach( int i, Vector3 const& target ) const

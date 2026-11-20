@@ -38,6 +38,8 @@ struct LegCalibrationParams
 
   Real shift_x_m        = SAFE_SWAY_LONGITUDINAL_M; // the body moves away from the lifted foot, as in the safe gaits
   Real shift_y_m        = SAFE_SWAY_LATERAL_M;
+  Real com_x_m          = 0.0f;   // ... counted from the centre of mass, body frame (RobotDogConfig::com_x_mm / com_y_mm):
+  Real com_y_m          = 0.0f;   //     x = -0.020: the body goes 20 mm further forward for a rear foot, 20 mm less back for a front one
   Real lift_m           = 0.030f; // a corner may sink by up to 21 mm of this (the march of 2026-11-17: 15 mm) and still be measured
   Real search_m         = 0.015f; // how far BELOW its stance height a foot may go looking for the floor (less where the leg cannot)
   Real lower_speed_m_s  = 0.010f;

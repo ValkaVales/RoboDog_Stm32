@@ -271,6 +271,9 @@ bool RobotDog::init()
     gait.setLegOrigins( origins );
   }
 
+  // The gaits stand the body centred on its centre of mass (RobotDogConfig::com_x_mm).
+  gait.setComOffset( Vector3( config.com_x_mm, config.com_y_mm, 0.0f ) / MILLIMETERS_IN_METER );
+
 #if 0
   // The calibrations need the leg in closed loop, and the staged start below has not run yet.
   if ( !leg_fl.legacyInit() )
@@ -2269,7 +2272,11 @@ bool RobotDog::initStraightLegs()
 bool RobotDog::initLegCalibration()
 {
   // Like the others it starts from the stand pose, where every mode switch leaves the robot.
-  return leg_calibration_controller.start( config.startup_stand_foot_m, myGlobalTime() );
+  // The shift away from a lifted foot is counted from the centre of mass, as in the safe gaits.
+  LegCalibrationParams p;
+  p.com_x_m = config.com_x_mm / MILLIMETERS_IN_METER;
+  p.com_y_m = config.com_y_mm / MILLIMETERS_IN_METER;
+  return leg_calibration_controller.start( config.startup_stand_foot_m, myGlobalTime(), p );
 }
 
 bool RobotDog::initSlowSquat()

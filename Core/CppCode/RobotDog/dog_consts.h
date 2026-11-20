@@ -22,11 +22,13 @@ constexpr u32 MAX_COMMAND_TX_GAP_MS = 40;
 constexpr Real MAX_LEG_LENGTH_TRIM_MM = 10.0f;
 
 // How far the body moves away from a lifted foot - in the safe gaits (march, crawl-s, walk-s) and in the leg calibration.
+// Counted from the centre of mass (RobotDogConfig::com_x_mm / com_y_mm): the gaits and the calibration stand the body centred on it.
 // The centre of mass then stays inside the triangle of the other three feet by ~0.86 mm for every mm of the sideways shift and
 // ~0.51 mm for every mm of the forward one (the support diagonal is long and slanted). The sideways shift does not unload the
 // heaviest leg of the three (that is set by the forward shift); it only sets how much the third one keeps - the reserve against
 // tipping onto the lifted foot.
-// The minimum tried (2026-11-18, was 35 mm): 15 mm sideways. Quasi-static simulation, the centre of mass inside the triangle by
+// 15 mm sideways was tried (2026-11-18) and given up on the robot (2026-11-19): a slowly lifted leg let the body tip onto it.
+// The numbers for it, quasi-static simulation, the centre of mass inside the triangle by
 //   march and leg calibration ~28 mm (35 mm sideways: 45); crawl-s and walk-s ~27 mm while walking, ~16...18 mm at the worst moment
 //   of a stop (the feet stop wherever they are in their stride, then step to neutral one by one);
 //   with the centre of mass 10 mm off where the firmware thinks: ~20 mm in the march, ~18 mm walking, 7...10 mm at the worst stop.
@@ -42,7 +44,7 @@ constexpr Real SAFE_SWAY_LONGITUDINAL_M = 0.030;
 // The acceleration of the body falls a little faster than with the square (the sway also holds still a moment around every swing):
 //   1:   period 6 s (crawl-s 8 s), body acceleration sideways 0.40 m/s^2, fore-aft 0.80 m/s^2 (crawl-s 0.22 / 0.45);
 //   2:   period 9.6 s (crawl-s 12.8 s), sideways 0.09, fore-aft 0.17 m/s^2 (crawl-s 0.05 / 0.10) - about 4.6 times less.
-// The walking speed falls with the period: walk-s 1.85 -> 1.16 cm/s, crawl-s 1.1 -> 0.69 cm/s.
+// The walking speed falls with the period: walk-s 1.0 -> 0.63 cm/s, crawl-s 0.5 -> 0.31 cm/s (the strides for com_x -20 mm, gait_generator.cpp).
 // The leg calibration has its own, already slower shift (1.5 s, LegCalibrationController).
 constexpr Real SAFE_SWAY_SLOWDOWN = 2.0;
 

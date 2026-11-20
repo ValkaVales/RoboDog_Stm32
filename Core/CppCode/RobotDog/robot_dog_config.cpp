@@ -142,7 +142,7 @@ RobotDogConfig::RobotDogConfig()
   , gravity_ff_scale  (  1.0f )
   , gravity_ff_ramp_s (  1.0f )
 
-  , com_x_mm ( 0.0f )
+  , com_x_mm ( -20.0f )  // 2026-11-20: a first try, the logs say about -30 (see the header)
   , com_y_mm ( 0.0f )
 
   , gravity_ff_stance_ramp ( 0.15f )

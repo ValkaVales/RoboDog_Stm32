@@ -24,8 +24,8 @@ enum class DogGaitType
   // duty 0.9 and more - three feet always down, all four between the swings; the body moves only while all four are down (sway_hold),
   // so the centre of mass stays inside the support triangle (see SAFE_SWAY_* in dog_consts.h). Everything about them is slow on purpose.
   MARCH_SAFE, // stepping in place
-  CRAWL_SAFE, // forward, ~0.7 cm/s (SAFE_SWAY_SLOWDOWN 2; 1.1 at 1)
-  WALK_SAFE,  // forward, ~1.2 cm/s (1.9 at 1) - the fastest of the three
+  CRAWL_SAFE, // forward, ~0.3 cm/s (SAFE_SWAY_SLOWDOWN 2; 0.5 at 1)
+  WALK_SAFE,  // forward, ~0.6 cm/s (1.0 at 1) - the fastest of the three
 
   CUSTOM // params set directly via setParamsHard()/setParamsSmooth()
 };
@@ -132,6 +132,8 @@ private:
   std::array<Vector3, LEGS_COUNT> leg_origins_m; // in the body frame; needed to rotate about the body centre
   bool has_leg_origins = false;
 
+  Vector3 com_offset_m = Vector3( 0.0, 0.0, 0.0 ); // see setComOffset
+
   // ---------------------------------------------------------------------------------------------------------------- Touchdown handling
   // Contact flags as reported by the foot sensors (noise and all), set once per control step.
   std::array<bool, LEGS_COUNT> foot_contact{ { false, false, false, false } };
@@ -232,6 +234,13 @@ public:
   // Leg pivots in the body frame, metres, indexed by DogLegId.
   // Required for the body-attitude part of the slope adaptation (a rotation about the body centre moves each leg's origin too).
   void setLegOrigins( std::array<Vector3, LEGS_COUNT> const& origins_m ) { leg_origins_m = origins_m; has_leg_origins = true; }
+
+  // The centre of mass in the body frame, metres (RobotDogConfig::com_x_mm / com_y_mm; z is ignored).
+  // Every foot target of every gait is moved by it: the body stands centred on its centre of mass instead of on the middle between
+  // the hips, and the sway away from a lifted foot is counted from there. Constant, so it never moves a foot on its own;
+  // the blend from the stand into a gait and the move back to the stand take it in and out. Zero = as before.
+  void setComOffset( Vector3 const& com_m ) { com_offset_m = Vector3( com_m.x, com_m.y, 0.0 ); }
+  Vector3 const& comOffset() const { return com_offset_m; }
 
   // Contact flags for the current control step, indexed by DogLegId.
   // Feed the sensor flags as they are: a policy trained on perfect contacts is the one that breaks on hardware.
