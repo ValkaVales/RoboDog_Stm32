@@ -105,7 +105,7 @@ LegActuatorConfigs::LegActuatorConfigs()
   // (the drives search for their index), and the ramp moves unloaded legs.
   // The landing plans from max_torque_nm (up to 0.85 x 9 = 7.65 N*m at the bottom): at 7.5 a knee there just sinks a little more,
   // slowly, before the disarm. The feed-forward clamp (0.7 x 9 = 6.3) stays below.
-  knee.run_max_torque_nm = 7.5f;
+  knee.run_max_torque_nm = 7.8f;
   ZgAssert( knee.run_max_torque_nm <= knee.max_torque_nm );
 }
 

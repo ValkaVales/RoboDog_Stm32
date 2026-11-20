@@ -343,7 +343,7 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
     //   (walk-s: 10 cm, 6.5 / 5.9 N*m, 38 mm. The first version: 18 cm at -8 mm and 19 cm at -23 mm - the abductions gave up.)
     if ( type == DogGaitType::WALK_MAX )
     {
-      p.body_height           = 0.335;
+      p.body_height           = 0.336;
       p.step_length_x         = 0.15;
       p.rear_feet_x           = 0.020;
       p.lateral_sway_amp      = SAFE_SWAY_LATERAL_M;
@@ -372,14 +372,14 @@ GaitParams GaitGenerator::makeGaitParams( DogGaitType type )
       // The less the sway, the more the two legs of the support diagonal carry: 30 mm -> 15 mm cost +0.5 N*m on the knees, won back
       // by the body 8 mm above the stand (0.346; 0.348 would bring the knee within a few degrees of straight at the end of a stride).
       // Walked only as a burst (RobotDog: speed-up over a cycle, FAST_WALK_FULL_CYCLES at full stride, slow-down over a cycle, HOLD).
-      p.period                = 2.0;
+      p.period                = 4.0;
       p.duty_factor           = 0.9;
       p.body_height           = 0.346;
-      p.step_length_x         = 0.10;
+      p.step_length_x         = 0.20;
       p.rear_feet_x           = 0.010;
       p.neutral_x             = 0.0;
-      p.lateral_sway_amp      = 0.015;
-      p.longitudinal_sway_amp = 0.015;
+      p.lateral_sway_amp      = 0.020;
+      p.longitudinal_sway_amp = 0.001;
       p.sway_hold             = 0.0;
       p.sway_smooth           = 1.0;
       p.step_height           = 0.04;
