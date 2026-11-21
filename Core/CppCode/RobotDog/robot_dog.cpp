@@ -951,13 +951,15 @@ bool RobotDog::updateController( Real dt )
     // all, is pulled toward the hip until the knee keeps its bend (keepKneeBent(): a fraction of a millimetre short of where the
     // straight leg would end). Without it such a target ends - via the reachable IK below - exactly on the straight-knee dead point, and
     // the drives are asked to whip the knee out of it at lift-off. walk-fast (20 cm stride, 2026-11-20) in the simulator: each knee
-    // straight 10-12 % of the time and up to 1800 deg/s asked of the drives; with 5 deg: never straight, up to 760 deg/s; the same
-    // centre-of-mass margin, the knees the same, the hips +0.5 N*m at the ends of the stride.
-    if ( config.gait_min_knee_bend_deg > REAL_ZERO )
+    // straight 10-12 % of the time and up to 1800 deg/s asked of the drives; with 5 deg ahead / 12 deg behind the hip: never
+    // straighter than that, up to 560 deg/s; the same centre-of-mass margin (-0.4 mm), the knees the same, the hips +0.5 N*m.
+    // 5 deg everywhere was not enough on the robot (2026-11-21): behind the hip the load straightens the knee (keepKneeBent()).
+    if ( config.gait_min_knee_bend_deg > REAL_ZERO || config.gait_min_knee_bend_back_deg > REAL_ZERO )
     {
-      const Real bend = DEG2RAD( config.gait_min_knee_bend_deg ), soft = DEG2RAD( config.gait_knee_bend_soft_deg );
+      const Real front = DEG2RAD( config.gait_min_knee_bend_deg ), back = DEG2RAD( config.gait_min_knee_bend_back_deg );
+      const Real soft  = DEG2RAD( config.gait_knee_bend_soft_deg );
       for ( int i = 0; i < LEGS_COUNT; ++i )
-        p[i] = legs[i]->kinematics().keepKneeBent( p[i], bend, soft );
+        p[i] = legs[i]->kinematics().keepKneeBent( p[i], front, back, soft );
     }
 
     bool commands_ok = true;

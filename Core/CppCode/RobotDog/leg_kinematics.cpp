@@ -321,9 +321,9 @@ bool LegKinematics::inverse(
   return true;
 }
 
-Vector3 LegKinematics::keepKneeBent( Vector3 const& foot, Real min_bend_rad, Real soft_rad ) const
+Vector3 LegKinematics::keepKneeBent( Vector3 const& foot, Real min_front_rad, Real min_back_rad, Real soft_rad ) const
 {
-  if ( min_bend_rad <= REAL_ZERO )
+  if ( min_front_rad <= REAL_ZERO && min_back_rad <= REAL_ZERO )
     return foot;
 
   // As in inverse(): the foot in the plane of the hip.
@@ -349,6 +349,16 @@ Vector3 LegKinematics::keepKneeBent( Vector3 const& foot, Real min_bend_rad, Rea
 
   const Real z_plane = hip_offset.z - pz;
   const Real d       = std::sqrt( sqr( x_plane ) + sqr( z_plane ) );
+
+  // The leg's tilt: 0 = the foot straight under the hip, < 0 = behind it. The back minimum takes over over the first 10 deg.
+  const Real tilt_back = -std::atan2( x_plane, z_plane );
+  Real       u         = tilt_back / DEG2RAD( Real( 10 ) );
+  applyMin( u, REAL_ZERO );
+  applyMax( u, REAL_ONE );
+  const Real min_bend_rad = lerpNumber( min_front_rad, min_back_rad, u * u * ( Real( 3 ) - Real( 2 ) * u ) );
+
+  if ( min_bend_rad <= REAL_ZERO )
+    return foot;
 
   auto legLength = [this]( Real bend ) { return std::sqrt( sqr( thigh_len ) + sqr( shin_len ) + Real( 2 ) * thigh_len * shin_len * std::cos( bend ) ); };
 

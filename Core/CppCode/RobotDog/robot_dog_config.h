@@ -150,11 +150,13 @@ struct RobotDogConfig
   // The swing gets nothing - a support torque on a lifted foot would kick it into the ground.
   Real gravity_ff_stance_ramp;
 
-  // Gaits only (RobotDog::moveFootWithOffsets(), LegKinematics::keepKneeBent()): a foot target that would leave the knee straighter
-  // than this is pulled toward the hip until it does not. A straight knee under load sits on the dead point - a hair past it and the
-  // load bends it the WRONG way (walk-fast, 2026-11-20: the front knees went a little past straight at the back of every stride).
-  // Kept bent, the same load bends it the usual way, which the drive holds as in any other pose. <= 0: off.
-  Real gait_min_knee_bend_deg;
+  // Gaits only (RobotDog's gait update, LegKinematics::keepKneeBent()): a foot target that would leave the knee straighter than this
+  // is pulled toward the hip until it does not. With the foot ahead of the hip the load folds the knee the usual way, so a small
+  // minimum will do there; with the foot well behind it the load STRAIGHTENS the knee (walk-fast, 2026-11-20/21: the front legs at
+  // the back of every stride went straight and a little past it, even with 5 deg commanded), so the minimum there is larger.
+  // Both <= 0: off.
+  Real gait_min_knee_bend_deg;      // the foot under or ahead of the hip
+  Real gait_min_knee_bend_back_deg; // the foot behind the hip (from 10 deg of the leg's tilt back on; blended before that)
   Real gait_knee_bend_soft_deg; // the pull starts this many degrees before it (softly) - see keepKneeBent()
 
   // --- soft landing after a run-time fault (see RobotDog::startFaultLanding()) ---
