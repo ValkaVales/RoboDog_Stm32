@@ -321,6 +321,55 @@ bool LegKinematics::inverse(
   return true;
 }
 
+Vector3 LegKinematics::keepKneeBent( Vector3 const& foot, Real min_bend_rad, Real soft_rad ) const
+{
+  if ( min_bend_rad <= REAL_ZERO )
+    return foot;
+
+  // As in inverse(): the foot in the plane of the hip.
+  const Real x_plane = foot.x - hip_offset.x;
+  const Real py      = hip_offset.y;
+  const Real pz2     = sqr( foot.y ) + sqr( foot.z ) - sqr( py );
+
+  if ( pz2 <= REAL_ZERO )
+    return foot;
+
+  // Of the two pz branches, the one with the smaller abduction angle - the leg as it is, not turned over.
+  const Real ang_world = std::atan2( foot.y, foot.z );
+  Real pz = std::sqrt( pz2 );
+  Real q0 = normalizeAnglePi( std::atan2( py, pz ) - ang_world );
+  {
+    const Real q0_other = normalizeAnglePi( std::atan2( py, -pz ) - ang_world );
+    if ( std::fabs( q0_other ) < std::fabs( q0 ) )
+    {
+      pz = -pz;
+      q0 = q0_other;
+    }
+  }
+
+  const Real z_plane = hip_offset.z - pz;
+  const Real d       = std::sqrt( sqr( x_plane ) + sqr( z_plane ) );
+
+  auto legLength = [this]( Real bend ) { return std::sqrt( sqr( thigh_len ) + sqr( shin_len ) + Real( 2 ) * thigh_len * shin_len * std::cos( bend ) ); };
+
+  const Real d_soft = legLength( min_bend_rad + soft_rad ); // compression starts here
+  const Real d_max  = legLength( min_bend_rad );            // ... and approaches this
+  const Real w      = d_max - d_soft;
+
+  if ( d <= d_soft || w <= EPSILON || d <= EPSILON )
+    return foot;
+
+  const Real d_new = d_soft + w * std::tanh( ( d - d_soft ) / w );
+  const Real k     = d_new / d;
+
+  // Back to 3D with the same abduction angle: inverse() has atan2( y, z ) = atan2( py, pz ) - q0, so (y, z) is (py, pz) turned by -q0.
+  const Real x_new  = hip_offset.x + x_plane * k;
+  const Real pz_new = hip_offset.z - z_plane * k;
+  const Real c = std::cos( q0 ), s = std::sin( q0 );
+
+  return Vector3( x_new, c * py - s * pz_new, s * py + c * pz_new );
+}
+
 int LegKinematics::solvePlanarIK_BothBranches(
   Real x,
   Real z,

@@ -150,6 +150,13 @@ struct RobotDogConfig
   // The swing gets nothing - a support torque on a lifted foot would kick it into the ground.
   Real gravity_ff_stance_ramp;
 
+  // Gaits only (RobotDog::moveFootWithOffsets(), LegKinematics::keepKneeBent()): a foot target that would leave the knee straighter
+  // than this is pulled toward the hip until it does not. A straight knee under load sits on the dead point - a hair past it and the
+  // load bends it the WRONG way (walk-fast, 2026-11-20: the front knees went a little past straight at the back of every stride).
+  // Kept bent, the same load bends it the usual way, which the drive holds as in any other pose. <= 0: off.
+  Real gait_min_knee_bend_deg;
+  Real gait_knee_bend_soft_deg; // the pull starts this many degrees before it (softly) - see keepKneeBent()
+
   // --- soft landing after a run-time fault (see RobotDog::startFaultLanding()) ---
   // A fault used to switch all twelve drives to IDLE at once: 22 kg fell from the full standing height.
   // Now the legs that still obey first lower the body - the feet are pulled up towards it - and only then the drives are released.

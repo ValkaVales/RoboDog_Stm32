@@ -159,6 +159,14 @@ public:
 
   bool inverseSimple( Vector3 const& foot, phys::JointAngles& out_q ) const;
 
+  // The foot target pulled toward the hip pitch joint - in the leg's own plane, along the hip -> foot line, so the leg keeps its
+  // direction and only gets shorter - just enough that reaching it leaves the knee bent by at least min_bend_rad. Softly: from
+  // min_bend_rad + soft_rad of bend on, the distance is compressed (C1, tanh) so that it approaches the limit and never jumps
+  // onto it. Closer targets come back unchanged. The leg length is so flat near straight (5 deg of bend: 0.3 mm shorter than straight,
+  // 10 deg: 1.1 mm) that a target out of reach ends a fraction of a millimetre short of where the straight leg would have ended,
+  // and a reachable one moves by 0.7 mm at most: it changes where the knee is, hardly where the foot is.
+  Vector3 keepKneeBent( Vector3 const& foot, Real min_bend_rad, Real soft_rad ) const;
+
   // Joint torques, N*m, that HOLD a force applied to the foot from outside (the ground), given in the leg frame, N:
   //
   //     tau = -J(q)^T * F

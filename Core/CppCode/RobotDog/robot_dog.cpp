@@ -947,6 +947,19 @@ bool RobotDog::updateController( Real dt )
       p_rr = stand + ( p_rr - stand ) * blend;
     }
 
+    // Never a straight knee in a gait (RobotDogConfig::gait_min_knee_bend_deg): a target the leg can reach only straight, or not at
+    // all, is pulled toward the hip until the knee keeps its bend (keepKneeBent(): a fraction of a millimetre short of where the
+    // straight leg would end). Without it such a target ends - via the reachable IK below - exactly on the straight-knee dead point, and
+    // the drives are asked to whip the knee out of it at lift-off. walk-fast (20 cm stride, 2026-11-20) in the simulator: each knee
+    // straight 10-12 % of the time and up to 1800 deg/s asked of the drives; with 5 deg: never straight, up to 760 deg/s; the same
+    // centre-of-mass margin, the knees the same, the hips +0.5 N*m at the ends of the stride.
+    if ( config.gait_min_knee_bend_deg > REAL_ZERO )
+    {
+      const Real bend = DEG2RAD( config.gait_min_knee_bend_deg ), soft = DEG2RAD( config.gait_knee_bend_soft_deg );
+      for ( int i = 0; i < LEGS_COUNT; ++i )
+        p[i] = legs[i]->kinematics().keepKneeBent( p[i], bend, soft );
+    }
+
     bool commands_ok = true;
 
     if ( !has_joint_offsets )
