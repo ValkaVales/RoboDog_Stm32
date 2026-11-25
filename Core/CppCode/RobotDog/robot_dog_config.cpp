@@ -163,6 +163,7 @@ RobotDogConfig::RobotDogConfig()
   , gait_min_knee_bend_deg ( 5.0f )
   , gait_min_knee_bend_back_deg ( 12.0f )
   , gait_knee_bend_soft_deg ( 10.0f )
+  , hold_resettle_lift_m ( 0.015f )
 
   , fault_landing_enabled     ( true )
   , fault_landing_foot_z_m    ( -0.20f )

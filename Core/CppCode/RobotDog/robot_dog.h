@@ -95,9 +95,36 @@ private:
     double          start_time_s = 0.0;
     double          duration_s   = 0.0;
     double          settle_s     = 0.0;          // then the robot stands still in the stand this long before the target starts
+    bool            resettle     = false;        // HOLD after a gait: in the stand, the feet are put down once more, one by one (FootResettle)
     Vector3         start_foot_m[LEGS_COUNT]; // leg-local, where every foot was commanded when the switch began
     Real            start_weight[LEGS_COUNT];    // support weights at that moment; ramped to 1 together with the move
   } transition;
+
+  // After a gait has stopped in HOLD the feet stand where the floor caught them - not quite where the stand pose puts them - and the legs
+  // push against each other through the floor. The logs of 2026-11-25: Hold right after walk-max took 42 A in all (30 after the leg
+  // calibration), the abductions alone 12.6 A instead of 2.6...5.3 (three of them held ~2 deg off their targets: the feet ~10 mm inward),
+  // the rear-left hip and knee 3...4 deg (walk-max's rear feet stand 20 mm forward, and the move to the stand pulls them back over the
+  // floor). The leg calibration lifts every foot, and the Hold after it was quiet. So: every foot in turn - the body first moves away from it, onto the
+  // other three, as in the safe gaits - is unloaded, lifted by RobotDogConfig::hold_resettle_lift_m and put down again exactly at
+  // its stand point; in the air it springs back to where it is commanded, so it lands with nothing to push against.
+  // Part of the switch to HOLD (transition.active all the time): the screen says "last steps -> Hold". About 9.5 s.
+  // Hold asked for again on the way (a long press) cuts it short: the foot in hand is put down, the body returns to the middle.
+  // Another mode asked for: the same, then that mode starts.
+  struct FootResettle
+  {
+    enum class Phase : u8 { IDLE, SHIFT, UNLOAD, LIFT, AIR, LOWER, LOAD, CENTRE, DONE };
+    Phase   phase = Phase::IDLE;
+    double  phase_start_s = 0.0;
+    int     leg_k = 0;                 // position in the order of the legs (see RESETTLE_ORDER in robot_dog.cpp)
+    int     swing = -1;                // the leg being unloaded, lifted, put down; -1 = none
+    Vector3 shift_from_m;              // the body shift as an offset of every foot target (+x = the feet forward = the body back):
+    Vector3 shift_to_m;                //   where the move in progress starts and ends,
+    Vector3 shift_m;                   //   and where it is now
+    Real    swing_dz_m = 0.0f;         // the swing foot above its stand point
+    Real    weight[LEGS_COUNT];        // gravity feed-forward share of every leg, 0..1 (legSupportWeight())
+    bool    stop_requested = false;    // the foot in hand is put down, the body centred, and that is all
+    double  done_time_s = 0.0;
+  } resettle;
 
   // Soft landing after a run-time fault (see startFaultLanding()): the body is lowered before the drives are released.
   // An asked-for lie down (requestLieDown()) is exactly the same way down - only nothing has failed.
@@ -223,8 +250,20 @@ public:
   bool requestMovingMode( RobotMovingMode mode );
   bool requestGait( DogGaitType type );
   bool isChangingMode() const { return transition.pending || transition.active; }
-  // Leaving a gait, still walking (see beginGaitStop()) - or leaving the leg calibration, which finishes the step it is in.
-  bool isFinishingSteps() const { return transition.pending && ( moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC || moving_mode == RobotMovingMode::LEG_CALIBRATION ); }
+  // Leaving a gait, still walking (see beginGaitStop()) - or leaving the leg calibration, which finishes the step it is in -
+  // or, already in the stand after a gait, putting the feet down once more (see FootResettle).
+  bool isFinishingSteps() const
+  {
+    return ( transition.pending && ( moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC || moving_mode == RobotMovingMode::LEG_CALIBRATION ) )
+        || ( transition.active && resettle.phase != FootResettle::Phase::IDLE && resettle.phase != FootResettle::Phase::DONE );
+  }
+  // On the way into HOLD after a gait, with the feet still to be put down once more (or being put down): see FootResettle.
+  // Hold asked for once more cuts that short (and from then on this is false: the foot in hand is only being put down).
+  bool isSettlingFeet() const
+  {
+    return transition.active && transition.target == RobotMovingMode::HOLD
+        && ( transition.resettle || ( resettle.phase != FootResettle::Phase::IDLE && resettle.phase != FootResettle::Phase::DONE && !resettle.stop_requested ) );
+  }
   RobotMovingMode requestedMode() const { return isChangingMode() ? transition.target : moving_mode; }
 
   DogGaitType gaitType() const { return gait.targetParams().gait_type; }
@@ -303,6 +342,11 @@ private:
   Real transitionProgress( double time ) const;
   bool updateModeTransition( double time );
   bool enterMode( RobotMovingMode mode, double time ); // the mode-specific start, from the stand pose
+  bool startFootResettle( double time );   // false = not here (it has said why): the robot simply stays in the stand
+  bool updateFootResettle( double time );  // false = the legs could not be commanded (the caller fails)
+  void setResettlePhase( FootResettle::Phase phase, double time );
+  void startResettleMove( Vector3 const& to_m, FootResettle::Phase phase, double time ); // the body to its next place (SHIFT / CENTRE), four feet down
+  Vector3 resettleShift( int leg ) const;  // the shift for lifting this leg (the offset of every foot target)
   bool moveLegsToFootTargets( Vector3 const targets_m[LEGS_COUNT] ); // per-leg targets; all IK first, then all commands
   bool commandedFootPosition( RobotDog_Leg& leg, Vector3& out_local_m ); // FK of the last commanded pose
   Real gaitBlendIn( double time ) const; // 0 -> 1 after a runtime switch into the gait; 1 otherwise

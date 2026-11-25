@@ -42,6 +42,9 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   for ( int i = 0; i < JOINTS_COUNT; ++i )
     joint_offsets_rad[i] = 0.0f;
 
+  for ( Real& w : resettle.weight )
+    w = REAL_ONE;
+
   last_error[0] = '\0';
   last_error_what[0] = '\0';
   last_error_leg[0]  = '\0';
@@ -113,6 +116,8 @@ void RobotDog::stop()
   is_stopped = true;
   transition.active = false;
   transition.pending = false;
+  transition.resettle = false;
+  resettle.phase = FootResettle::Phase::IDLE; // the landing has already taken the support weights (legSupportWeight()) from it
 
   // Still lowering (a failure while a landing runs changes nothing): the drives are released when it ends.
   if ( !fault_landing.active )
@@ -738,6 +743,8 @@ void RobotDog::reset( double start_time_s )
 
   transition.active = false;
   transition.pending = false;
+  transition.resettle = false;
+  resettle.phase = FootResettle::Phase::IDLE;
   gait_blend_active = false;
   stride_fade.valid  = false;
 
@@ -1137,6 +1144,10 @@ Real RobotDog::legSupportWeight( DogLegId leg_id, double time ) const
   // a foot still in the air - a full share of the weight in one tick.
   if ( transition.active )
   {
+    // In the stand, the feet put down once more: the leg in hand gives its share away before it lifts and takes it back after.
+    if ( resettle.phase != FootResettle::Phase::IDLE )
+      return resettle.weight[ static_cast<int>( leg_id ) ];
+
     const Real w0 = transition.start_weight[ static_cast<int>( leg_id ) ];
     return w0 + ( 1.0f - w0 ) * transitionProgress( time );
   }
@@ -1816,6 +1827,19 @@ static double strideFadeOutPeriods ( DogGaitType t ) { return isBurstGait( t ) ?
 // A stop that finds no moment with all four feet down (a gait with duty <= 0.75 has none) goes to the stand anyway after this.
 static const double GAIT_STOP_TIMEOUT_PERIODS = 2.0;
 
+// The feet put down once more after a gait (see FootResettle in robot_dog.h). The order: from one leg to the next the body moves along
+// one axis only - 60 mm forward / back or 70 mm sideways - and never across the middle (the march order would cross it diagonally, 92 mm).
+// How far the body moves away from a foot: as in the safe gaits and the leg calibration (SAFE_SWAY_*, from the centre of mass) -
+// the centre of mass ~45 mm inside the support triangle where the firmware puts it.
+// 0.9 + 4 x 1.25 + 3 x 0.9 + 0.9 = 9.5 s. The body moves with the quintic profile: at most 0.5 m/s^2 (70 mm in 0.9 s; walk-fast 0.7).
+static const int    RESETTLE_ORDER[LEGS_COUNT] = { 3, 1, 0, 2 }; // RR, FR, FL, RL (DogLegId)
+static const double RESETTLE_SHIFT_S  = 0.9;   // the body from one place to the next, all four feet down
+static const double RESETTLE_UNLOAD_S = 0.25;  // the feed-forward of the leg about to lift goes to the other three
+static const double RESETTLE_LIFT_S   = 0.25;
+static const double RESETTLE_AIR_S    = 0.1;   // free of the floor, the foot springs back to where it is commanded
+static const double RESETTLE_LOWER_S  = 0.35;  // slowing down: it meets the floor at the end (its corner sank by 1...4 mm)
+static const double RESETTLE_LOAD_S   = 0.3;   // ... and takes its share back
+
 bool RobotDog::requestMovingMode( RobotMovingMode mode )
 {
   return requestMode( mode, false, DogGaitType::CUSTOM );
@@ -1894,9 +1918,39 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
     return true; // already running
   }
 
+  // In the stand after a gait, the feet still to be put down once more, or being put down (FootResettle).
+  if ( mode == RobotMovingMode::HOLD && isSettlingFeet() )
+  {
+    // Hold once more on the way into it (a long press, the menu): the robot simply stands. Never with a foot in the air:
+    // the one in hand is put down first, then the body comes back to the middle.
+    if ( resettle.phase != FootResettle::Phase::IDLE )
+    {
+      if ( !resettle.stop_requested )
+        DOG_LOG( "RobotDog: Hold asked for again - no more feet put down: the one in hand first, then the body to the middle" );
+      resettle.stop_requested = true;
+    }
+    else
+    {
+      transition.resettle = false;
+      DOG_LOG( "RobotDog: Hold asked for again - the feet will not be put down once more" );
+    }
+    return true;
+  }
+
+  const bool resettling = transition.active && resettle.phase != FootResettle::Phase::IDLE;
+
   transition.target      = mode;
   transition.set_gait    = set_gait;
   transition.target_gait = gait_type;
+
+  if ( resettling )
+  {
+    // The same as above, then the new mode starts (see updateModeTransition()).
+    if ( !resettle.stop_requested )
+      DOG_LOG( "RobotDog: %s asked for while the feet are put down once more - the one in hand first, then the body to the middle", modeName( mode ) );
+    resettle.stop_requested = true;
+    return true;
+  }
 
   if ( calibrating )
   {
@@ -2032,6 +2086,10 @@ void RobotDog::startModeTransition( double time )
                         || max_dist_m > MODE_SWITCH_SETTLE_MIN_DIST;
 
   transition.settle_s     = ( from_motion && transition.target != RobotMovingMode::HOLD ) ? MODE_SWITCH_SETTLE_S : 0.0;
+
+  // Into HOLD out of a gait (or retargeted to HOLD on the way): in the stand, every foot is put down once more (FootResettle).
+  transition.resettle     = config.hold_resettle_lift_m > REAL_ZERO && transition.target == RobotMovingMode::HOLD
+                         && ( moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC || ( transition.active && transition.resettle ) );
   transition.pending      = false;
   transition.active       = true;
   transition.start_time_s = time;
@@ -2048,6 +2106,9 @@ void RobotDog::startModeTransition( double time )
 
   if ( transition.settle_s > 0.0 )
     DOG_LOG( "RobotDog: ... then %0.1f s standing still before %s starts", transition.settle_s, modeName( transition.target ) );
+
+  if ( transition.resettle )
+    DOG_LOG( "RobotDog: ... then every foot is put down once more, one by one" );
 }
 
 Real RobotDog::transitionProgress( double time ) const
@@ -2057,6 +2118,24 @@ Real RobotDog::transitionProgress( double time ) const
 
 bool RobotDog::updateModeTransition( double time )
 {
+  // In the stand already, the feet being put down once more (FootResettle).
+  if ( resettle.phase != FootResettle::Phase::IDLE )
+  {
+    if ( !updateFootResettle( time ) )
+      return fail( "foot re-settle", "-" );
+
+    if ( resettle.phase != FootResettle::Phase::DONE )
+      return true;
+
+    // Cut short for another mode: the body has only just stopped - the same wait as after any switch that starts from motion.
+    if ( transition.target != RobotMovingMode::HOLD && time < resettle.done_time_s + MODE_SWITCH_SETTLE_S )
+      return true;
+
+    resettle.phase    = FootResettle::Phase::IDLE;
+    transition.active = false;
+    return enterMode( transition.target, time );
+  }
+
   const double s_raw = ( time - transition.start_time_s ) / transition.duration_s;
   const Real   s     = transitionProgress( time );
 
@@ -2074,8 +2153,192 @@ bool RobotDog::updateModeTransition( double time )
   if ( time < transition.start_time_s + transition.duration_s + transition.settle_s )
     return true;
 
+  // Out of a gait into HOLD: the feet once more, one by one; the switch is over when they are down. If that cannot be done here,
+  // the robot simply stays in the stand, as before.
+  if ( transition.resettle )
+  {
+    transition.resettle = false;
+    if ( startFootResettle( time ) )
+      return true;
+  }
+
   transition.active = false;
   return enterMode( transition.target, time );
+}
+
+// ------------------------------------------------------------------------------------------------- the feet put down once more
+
+static Real smootherStep01( Real t ) // quintic: no jump of the acceleration at either end
+{
+  if ( t <= REAL_ZERO ) return REAL_ZERO;
+  if ( t >= REAL_ONE  ) return REAL_ONE;
+  return t * t * t * ( t * ( t * Real( 6 ) - Real( 15 ) ) + Real( 10 ) );
+}
+
+Vector3 RobotDog::resettleShift( int leg ) const
+{
+  // Every foot target moves TOWARD the lifted foot, so the body moves away from it; plus the centre of mass offset, as in the gaits
+  // (RobotDogConfig::com_x_mm -12: the feet 12 mm back = the body 12 mm further forward for a rear foot, 12 mm less back for a front one).
+  Vector3 const& o = legs[leg]->legOriginBodyMm();
+  return Vector3( ( o.x >= REAL_ZERO ? SAFE_SWAY_LONGITUDINAL_M : -SAFE_SWAY_LONGITUDINAL_M ) + config.com_x_mm / MILLIMETERS_IN_METER,
+                  ( o.y >= REAL_ZERO ? SAFE_SWAY_LATERAL_M      : -SAFE_SWAY_LATERAL_M      ) + config.com_y_mm / MILLIMETERS_IN_METER,
+                  REAL_ZERO );
+}
+
+void RobotDog::setResettlePhase( FootResettle::Phase phase, double time )
+{
+  resettle.phase         = phase;
+  resettle.phase_start_s = time;
+}
+
+void RobotDog::startResettleMove( Vector3 const& to_m, FootResettle::Phase phase, double time )
+{
+  resettle.shift_from_m = resettle.shift_m;
+  resettle.shift_to_m   = to_m;
+  setResettlePhase( phase, time );
+}
+
+bool RobotDog::startFootResettle( double time )
+{
+  FootResettle& r = resettle;
+  const Real lift_m = config.hold_resettle_lift_m;
+
+  for ( RobotDog_Leg const* leg : legs )
+    if ( !leg->isActive() )
+    {
+      DOG_LOG( "RobotDog: the feet are not put down once more - the %s leg is off", leg->name() );
+      return false;
+    }
+
+  // Everything the legs will be asked for, checked before anything moves (as the leg calibration does).
+  for ( int k = 0; k < LEGS_COUNT; ++k )
+  {
+    const int     s     = RESETTLE_ORDER[k];
+    const Vector3 shift = resettleShift( s );
+
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      Vector3 target = config.startup_stand_foot_m + shift;
+      if ( i == s )
+        target.z += lift_m;
+
+      phys::JointAngles seed = phys::JointAngles::fromDeg( 0.0, 0.0, 0.0 ), q;
+      legs[i]->motors().lastCommandedJointAnglesRad( seed );
+      if ( !legs[i]->kinematics().inverse( target, seed, q ) )
+      {
+        DOG_LOG( "RobotDog: the feet are not put down once more - %s cannot reach (%0.1f, %0.1f, %0.1f) mm while %s is lifted",
+                 legs[i]->name(), target.x * MILLIMETERS_IN_METER, target.y * MILLIMETERS_IN_METER, target.z * MILLIMETERS_IN_METER, legs[s]->name() );
+        return false;
+      }
+    }
+  }
+
+  for ( Real& w : r.weight )
+    w = REAL_ONE;
+
+  r.leg_k          = 0;
+  r.swing          = -1;
+  r.swing_dz_m     = REAL_ZERO;
+  r.stop_requested = false;
+  r.shift_m        = Vector3( REAL_ZERO, REAL_ZERO, REAL_ZERO );
+
+  startResettleMove( resettleShift( RESETTLE_ORDER[0] ), FootResettle::Phase::SHIFT, time );
+
+  const double total_s = ( LEGS_COUNT + 1 ) * RESETTLE_SHIFT_S
+                       + LEGS_COUNT * ( RESETTLE_UNLOAD_S + RESETTLE_LIFT_S + RESETTLE_AIR_S + RESETTLE_LOWER_S + RESETTLE_LOAD_S );
+
+  DOG_LOG( "RobotDog: in the stand - every foot is put down once more, one by one (RR, FR, FL, RL; up by %0.0f mm), %0.1f s",
+           lift_m * MILLIMETERS_IN_METER, total_s );
+  return true;
+}
+
+bool RobotDog::updateFootResettle( double time )
+{
+  FootResettle& r = resettle;
+  const double t = time - r.phase_start_s;
+  const Real lift_m = config.hold_resettle_lift_m;
+
+  switch ( r.phase )
+  {
+  case FootResettle::Phase::SHIFT:
+  case FootResettle::Phase::CENTRE:
+    r.shift_m = r.shift_from_m + ( r.shift_to_m - r.shift_from_m ) * smootherStep01( (Real)( t / RESETTLE_SHIFT_S ) );
+
+    if ( t < RESETTLE_SHIFT_S )
+      break;
+
+    r.shift_m = r.shift_to_m;
+
+    if ( r.phase == FootResettle::Phase::CENTRE )
+    {
+      r.done_time_s = time;
+      setResettlePhase( FootResettle::Phase::DONE, time );
+      DOG_LOG( "RobotDog: the feet are down again (%d of %d put down once more)", r.leg_k, LEGS_COUNT );
+      break;
+    }
+
+    // Over three feet now. Cut short meanwhile: nothing has been lifted yet - straight back to the middle.
+    if ( r.stop_requested )
+    {
+      startResettleMove( Vector3( REAL_ZERO, REAL_ZERO, REAL_ZERO ), FootResettle::Phase::CENTRE, time );
+      break;
+    }
+
+    r.swing = RESETTLE_ORDER[ r.leg_k ];
+    setResettlePhase( FootResettle::Phase::UNLOAD, time );
+    break;
+
+  case FootResettle::Phase::UNLOAD:
+    r.weight[r.swing] = REAL_ONE - smoothStep01( (Real)( t / RESETTLE_UNLOAD_S ) );
+    if ( t >= RESETTLE_UNLOAD_S )
+      setResettlePhase( FootResettle::Phase::LIFT, time );
+    break;
+
+  case FootResettle::Phase::LIFT:
+    r.swing_dz_m = lift_m * smoothStep01( (Real)( t / RESETTLE_LIFT_S ) );
+    if ( t >= RESETTLE_LIFT_S )
+      setResettlePhase( FootResettle::Phase::AIR, time );
+    break;
+
+  case FootResettle::Phase::AIR:
+    if ( t >= RESETTLE_AIR_S )
+      setResettlePhase( FootResettle::Phase::LOWER, time );
+    break;
+
+  case FootResettle::Phase::LOWER:
+    r.swing_dz_m = lift_m * ( REAL_ONE - smoothStep01( (Real)( t / RESETTLE_LOWER_S ) ) );
+    if ( t >= RESETTLE_LOWER_S )
+      setResettlePhase( FootResettle::Phase::LOAD, time );
+    break;
+
+  case FootResettle::Phase::LOAD:
+    r.weight[r.swing] = smoothStep01( (Real)( t / RESETTLE_LOAD_S ) );
+    if ( t < RESETTLE_LOAD_S )
+      break;
+
+    r.swing = -1;
+    ++r.leg_k;
+
+    if ( r.leg_k < LEGS_COUNT && !r.stop_requested )
+      startResettleMove( resettleShift( RESETTLE_ORDER[ r.leg_k ] ), FootResettle::Phase::SHIFT, time );
+    else
+      startResettleMove( Vector3( REAL_ZERO, REAL_ZERO, REAL_ZERO ), FootResettle::Phase::CENTRE, time );
+    break;
+
+  case FootResettle::Phase::IDLE:
+  case FootResettle::Phase::DONE:
+    break;
+  }
+
+  Vector3 targets[LEGS_COUNT];
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    targets[i] = config.startup_stand_foot_m + r.shift_m;
+    if ( i == r.swing )
+      targets[i].z += r.swing_dz_m;
+  }
+
+  return moveLegsToFootTargets( targets );
 }
 
 // A mode that refuses to start (the jump checks every phase is reachable BEFORE it moves anything) is not a fault:

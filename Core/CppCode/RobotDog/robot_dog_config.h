@@ -159,6 +159,12 @@ struct RobotDogConfig
   Real gait_min_knee_bend_back_deg; // the foot behind the hip (from 10 deg of the leg's tilt back on; blended before that)
   Real gait_knee_bend_soft_deg; // the pull starts this many degrees before it (softly) - see keepKneeBent()
 
+  // After a gait has stopped in HOLD, every foot in turn is lifted by this much and put down again at its stand point, the body moved
+  // away from it first (RobotDog::FootResettle): the feet no longer push against each other through the floor. About 9.5 s.
+  // The corner of a lifted foot sinks by 1...4 mm (the leg calibration), so the foot itself leaves the floor by that much less.
+  // <= 0: off - the robot stays where the stop left its feet, as before.
+  Real hold_resettle_lift_m;
+
   // --- soft landing after a run-time fault (see RobotDog::startFaultLanding()) ---
   // A fault used to switch all twelve drives to IDLE at once: 22 kg fell from the full standing height.
   // Now the legs that still obey first lower the body - the feet are pulled up towards it - and only then the drives are released.

@@ -161,7 +161,8 @@ void OperatorUI::onStop_ButtonsPressed()
 }
 
 // The safe stand: any one button held for 2 s, whatever the menu shows. From a gait it is the ordinary stop (the stride fades out,
-// the feet step to neutral, then the stand); from the straight legs the knees bend back; a switch on its way is retargeted to HOLD.
+// the feet step to neutral, then the stand); from the straight legs the knees bend back; a switch on its way is retargeted to HOLD;
+// the feet being put down once more after a gait - that is cut short.
 // The menu cursor goes to "Hold" too, so a hasty OK afterwards does not start again what was just left.
 void OperatorUI::onLong_ButtonHeld()
 {
@@ -179,13 +180,17 @@ void OperatorUI::onLong_ButtonHeld()
       break;
     }
 
-  if ( robot->requestedMode() == RobotMovingMode::HOLD )
+  // On the way into HOLD after a gait, the feet still to be put down once more (RobotDog::FootResettle): the press cuts that short -
+  // the foot in hand is put down, the body comes back to the middle, and the robot just stands.
+  const bool settling = robot->isSettlingFeet();
+
+  if ( robot->requestedMode() == RobotMovingMode::HOLD && !settling )
   {
     logg( "OperatorUi: long press -> Hold (already %s)", robot->isChangingMode() ? "on the way" : "there" );
     return;
   }
 
-  logg( "OperatorUi: long press -> Hold" );
+  logg( "OperatorUi: long press -> Hold%s", settling ? " (no more feet put down)" : "" );
   robot->requestMovingMode( RobotMovingMode::HOLD );
 
   shown_status = -1;
