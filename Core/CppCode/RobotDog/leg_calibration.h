@@ -24,19 +24,30 @@ using namespace zygo;
 // boards and the floor averages out. Then the trims are applied (smoothly, over 2 s) and a few check rounds show what is left.
 // Everything goes to the log, ending with the line to copy into robot_wiring.cpp; the trims also stay in use until the power goes off.
 //
+// The turn (2026-11-28, was: every foot steps once with the body held still, then the body turns over the four planted feet,
+// 7.5 deg at a time - 103 s for 30 deg): the body turns while a foot is in the air, behind it. Turning about its centre (where the
+// centre of mass is, within about a centimetre) moves the centre of mass nowhere, so it costs no balance - the body shift away from the
+// lifted foot keeps the margin, as in the measuring. What it buys is reach: the feet are no longer all at the far end of the step
+// together. A stepping foot goes from up to turn_reach_deg behind its hip to up to turn_reach_deg ahead of it, and the other three
+// fall behind by the body's turn until it is their turn. The steps are planned in start() (planTurn()) and every pose of them is
+// checked there; between two feet the body goes straight from one shift to the next, not back through the middle.
+//
 // The drive currents give torques with a sign of each drive's own (see LegActuatorsGim::readDriveTorquesNm()): the first second, all
 // feet down, finds every sign against the gravity feed-forward. It also refuses a robot that does not carry its weight (in the air).
 struct LegCalibrationParams
 {
-  // ~6 min with these (2026-11-20, halved: was 4 places x 2 rounds + 2 check rounds, 11.4 min). Every move is as slow as before -
-  // only the repeats went: a second round at the same place puts the feet on the same spots of the floor again, so it adds little.
+  // ~3.5 min with these (2026-11-28, the new turn; ~6 min before it, and 11.4 min with 4 places x 2 rounds + 2 check rounds before
+  // 2026-11-20): a second round at the same place puts the feet on the same spots of the floor again, so it adds little.
+  // A turn is cheap now (30 deg in 26 s, 60 deg in 43 s): more places or bigger turns spread the feet over more of the floor.
   int  places           = 3;      // the robot turns between them (2 x 30 deg)
   int  rounds_per_place = 1;      // every leg lifted once per round
   int  check_rounds     = 1;      // with the new trims applied, at the last place
   Real turn_deg         = 30.0f;  // between two places (+ = counter-clockwise from above, - = clockwise)
-  Real turn_step_deg    = 8.0f;   // at most this per turn step: every foot steps once, then the body turns over the planted feet.
-                                  // A stepped foot and the body shift for the next lift add up: 11 deg left no reach to spare
-                                  // (a +2 mm trim already too much), 8 deg reaches with trims up to +8 mm
+  Real turn_reach_deg   = 8.0f;   // while turning, how far a foot may get from its place under the hip, as an angle about the body
+                                  // centre, ahead or behind (8 deg = 50 mm). The body turns up to 2/3 of it per step (planTurn()).
+                                  // With the body shift for a lift on top, a foot gets up to 95 mm from its place (the old turn: 102);
+                                  // the host bench (2026-11-28) still reached at 11, and with trims up to +4 mm at 8, as the old turn
+  Real step_lift_m      = 0.025f; // a turning step only has to clear the floor (a corner sinks by up to ~10 mm when its foot lifts)
 
   Real shift_x_m        = SAFE_SWAY_LONGITUDINAL_M; // the body moves away from the lifted foot, as in the safe gaits
   Real shift_y_m        = SAFE_SWAY_LATERAL_M;
@@ -55,10 +66,17 @@ struct LegCalibrationParams
 class LegCalibrationController
 {
 public:
-  static const int MAX_ROUNDS = 16;
+  static const int MAX_ROUNDS     = 16;
+  static const int MAX_TURN_STEPS = 32;
 
 private:
-  enum class Phase : u8 { IDLE, LEARN, SHIFT, UNLOAD, LIFT, AIR, LOWER, PLACE, STEP_MOVE, STEP_DOWN, LOAD, UNSHIFT, ROTATE, TRIM, DONE };
+  enum class Phase : u8
+  {
+    IDLE, LEARN,
+    SHIFT, UNLOAD, LIFT, AIR, LOWER, PLACE, UNSHIFT,                                       // measuring one leg
+    TURN_SHIFT, TURN_UNLOAD, TURN_LIFT, TURN_SWING, TURN_DOWN, TURN_LOAD, TURN_CENTRE,     // one step of a turn, and its end
+    TRIM, DONE
+  };
 
   // A straight line height = a + b * force, by least squares.
   struct LineFit
@@ -81,21 +99,35 @@ private:
   Phase  phase = Phase::IDLE;
   double phase_start_s = 0.0;
   Stage  stage = Stage::MEASURE;
-  int    place = 0, round = 0, leg_k = 0, turn_step = 0, turn_steps = 1;
-  Real   turn_step_rad = 0.0f;
+  int    place = 0, round = 0, leg_k = 0;
   bool   stop_requested = false;
   bool   aborting = false;            // something went wrong: the foot is put down, the body centred, and the calibration ends
   bool   failed   = false;
 
   // The current move.
   int     swing = -1;                  // the leg in the air (or going there), -1 = none
-  Vector3 shift_m;                     // the body shift of this leg cycle, as an offset of every foot target
-  Real    shift_k = 0.0f;              // 0..1 how much of it is applied
+  Vector3 shift_m;                     // the body shift of this leg cycle (turning: of this step), as an offset of every foot target
+  Real    shift_k = 0.0f;              // 0..1 how much of it is applied (measuring)
+  Vector3 body_shift_m;                // what every foot target is moved by now: measuring shift_m * shift_k, turning its own
+  Vector3 shift_from_m;                // turning: where the current move between two shifts started
   Real    swing_dz_m = 0.0f;           // the swing foot's height above its stance point
   Real    swing_dz_from_m = 0.0f;      // ... where the current phase started it
   Real    weight[LEGS_COUNT];          // gravity feed-forward share, 0..1
-  Vector3 turn_off_m[LEGS_COUNT];      // horizontal offset of every foot during a turn step
-  Vector3 turn_to_m[LEGS_COUNT];       // ... where a stepping foot goes
+  Vector3 turn_off_m[LEGS_COUNT];      // horizontal offset of every foot from its place under the hip, from the turn
+
+  // The turn between two places, planned in start() (planTurn()): which foot steps, where to, and the body's yaw once it is down.
+  // Angles about the body centre, rad, counted from where the turn started, all >= 0 (the direction is turn_dir).
+  int     turn_n = 0;
+  int     turn_leg  [MAX_TURN_STEPS];
+  Real    turn_alpha[MAX_TURN_STEPS];  // where the foot is put
+  Real    turn_psi  [MAX_TURN_STEPS];  // the body's yaw after the step
+  Real    turn_total_rad = 0.0f;
+  Real    turn_dir = 1.0f;
+  int     turn_j = 0;                  // the step in progress
+  Real    foot_alpha[LEGS_COUNT];      // where every foot stands now
+  Real    body_psi = 0.0f;             // the body's yaw now
+  Real    psi_from = 0.0f;             // ... where the current move started
+  Real    swing_alpha_from = 0.0f;     // where the stepping foot lifted
 
   // Sign of each hip / knee drive's torque reading (see readDriveTorquesNm()), found in LEARN.
   Real   sign_hip [LEGS_COUNT];
@@ -145,6 +177,7 @@ public:
   bool isRunning () const { return phase != Phase::IDLE && phase != Phase::DONE; }
   bool isFinished() const { return phase == Phase::DONE; }   // every foot at the stand pose, the trims (if any) applied
   bool hasFailed () const { return failed; }
+  bool isTurning () const { return isRunning() && stage == Stage::TURN; }   // between two places
 
   // How much of the weight leg i may carry now, 0..1 (RobotDog::legSupportWeight()).
   Real supportWeight( int i ) const { return weight[i]; }
@@ -155,7 +188,12 @@ private:
 
   void startLegCycle( int leg, double time );
   void endLegCycle( double time );             // after UNSHIFT: the next leg, round, place, turn - or the end
-  void startTurnStep( double time );
+  bool planTurn();                             // turn_* from params.turn_deg / turn_reach_deg; false = it does not fit MAX_TURN_STEPS
+  bool checkTurn() const;                      // every pose of the planned turn reachable (start())
+  void turnOffsets( Real const alpha[LEGS_COUNT], Real psi, Vector3 out[LEGS_COUNT] ) const;
+  void startTurn( double time );
+  void startTurnStep( double time );           // turn_leg[turn_j]
+  void endTurn( double time );                 // after TURN_CENTRE: the next place's measuring, or the end
   void computeTrims();
   void startCheck( double time );
   void finish( double time, char const* why );

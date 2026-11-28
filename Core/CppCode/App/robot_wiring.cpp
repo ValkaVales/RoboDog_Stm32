@@ -24,8 +24,8 @@ static const Real KT_GIM_HIGHTORQUE = 1.25f; // GIM6010-8, high-resistance windi
 // To retune: Hold on the floor, ruler next to each leg, 272.5 mm is the goal. A corner that is LOW by x mm: go x mm to the right
 // in the table from its present number (softer). A corner that is HIGH: to the left.
 static const Real STIFFNESS_FL = 47.0f;//60.0f
-static const Real STIFFNESS_FR = 47.0f;
-static const Real STIFFNESS_RL = 47.0f;
+static const Real STIFFNESS_FR = 47.0f;// TODO: check 40.0f;
+static const Real STIFFNESS_RL = 47.0f;// TODO: check 43.0f;
 static const Real STIFFNESS_RR = 47.0f;
 
 // Leg length trims, mm, + = longer (RobotDogSetup::leg_length_trim_mm): what the leg calibration on the floor finds

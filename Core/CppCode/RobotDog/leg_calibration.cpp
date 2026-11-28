@@ -3,11 +3,19 @@
 #include "leg_transmission.h"
 #include <cmath>
 #include <algorithm>
+#include <cstdio>
 
 
 // The legs in the order of the safe march (gait_generator.cpp): each lift is followed by the leg diagonally behind it.
 static const int ORDER[LEGS_COUNT] = { 3, 1, 2, 0 }; // RR, FR, RL, FL (DogLegId)
 static const int FL = 0, FR = 1, RL = 2, RR = 3;
+
+// Turning: round the body, as the feet put down once more after a gait (robot_dog.cpp, RESETTLE_ORDER) - from one foot to the next
+// the body moves along one axis only (60 mm forward / back or 70 mm sideways) and never across the middle as the march order does (92 mm).
+// Round the body the same way as it turns: the other way round, a clockwise turn needs ~25 mm more sideways reach (the bench, 2026-11-28:
+// it ran out at turn_reach_deg 7.5 instead of 11). The clockwise order is the mirror image of the counter-clockwise one (left <-> right).
+static const int TURN_ORDER_CCW[LEGS_COUNT] = { 3, 1, 0, 2 }; // RR, FR, FL, RL
+static const int TURN_ORDER_CW [LEGS_COUNT] = { 2, 0, 1, 3 }; // RL, FL, FR, RR
 
 static const double LEARN_S     = 1.0;
 static const double SHIFT_S     = 1.5;  // the body onto three legs and back: as gentle as the safe march (0.9 s there)
@@ -15,11 +23,20 @@ static const double UNLOAD_S    = 0.4;  // the feed-forward of the leg about to 
 static const double LIFT_S      = 0.6;
 static const double AIR_S       = 0.3;  // the foot holds still in the air for a moment before it goes down
 static const double PLACE_S     = 0.8;
-static const double STEP_MOVE_S = 0.8;
-static const double STEP_DOWN_S = 0.6;
-static const double LOAD_S      = 0.4;
-static const double ROTATE_S    = 2.5;
 static const double TRIM_S      = 2.0;
+
+// A turning step: the timings of the feet put down once more after a gait (robot_dog.cpp, RESETTLE_*), which the robot does well,
+// and a swing as long as walk-s has for its 10 cm stride. 2.8 s a step (the old turn: 5.8 s a step and 2.5 s for every 7.5 deg).
+static const double TURN_SHIFT_S  = 1.0;   // the body from one foot's shift to the next one's, all four feet down (up to 70 mm)
+static const double TURN_UNLOAD_S = 0.25;
+static const double TURN_LIFT_S   = 0.3;
+static const double TURN_SWING_S  = 0.6;   // the foot goes to its new place, the body turns behind it (up to 2/3 of turn_reach_deg)
+static const double TURN_DOWN_S   = 0.35;
+static const double TURN_LOAD_S   = 0.3;
+static const double TURN_STEP_S   = TURN_SHIFT_S + TURN_UNLOAD_S + TURN_LIFT_S + TURN_SWING_S + TURN_DOWN_S + TURN_LOAD_S;
+
+static const Real   TURN_MIN_STEP_RAD = DEG2RAD( 0.25f );  // a step shorter than this, and no turn with it: not worth a lift
+static const Real   TURN_EPS_RAD      = 1e-5f;
 
 static const u32    MAX_TORQUE_AGE_MS = 60;    // the drives are asked every 24 ms (MotorLoadGuard)
 static const double TORQUE_STALE_S    = 0.15;  // this long without a fresh reading while measuring: stop
@@ -70,7 +87,15 @@ LegCalibrationController::LegCalibrationController(
     cur_mm[i]        = 0.0f;
     trim_from_mm[i]  = 0.0f;
     trim_to_mm[i]    = 0.0f;
+    foot_alpha[i]    = 0.0f;
+    turn_off_m[i]    = Vector3( 0.0f, 0.0f, 0.0f );
   }
+  for ( int j = 0; j < MAX_TURN_STEPS; ++j )
+  {
+    turn_leg[j]   = 0;
+    turn_alpha[j] = turn_psi[j] = 0.0f;
+  }
+  body_shift_m = shift_from_m = shift_m = Vector3( 0.0f, 0.0f, 0.0f );
 }
 
 // ------------------------------------------------------------------------------------------------- start
@@ -89,7 +114,8 @@ bool LegCalibrationController::start( Vector3 const& stand_pos, double time, Leg
 
   if ( params.places < 1 || params.rounds_per_place < 1 || params.check_rounds < 0
     || params.places * params.rounds_per_place > MAX_ROUNDS || params.check_rounds > MAX_ROUNDS
-    || params.turn_step_deg <= 0.0f || params.lower_speed_m_s <= 0.0f || params.fit_to_n <= params.fit_from_n )
+    || params.turn_reach_deg <= 0.0f || params.step_lift_m <= 0.0f
+    || params.lower_speed_m_s <= 0.0f || params.fit_to_n <= params.fit_from_n )
   {
     DOG_LOG_ERR( "LegCalibration: bad parameters" );
     return false;
@@ -97,19 +123,17 @@ bool LegCalibrationController::start( Vector3 const& stand_pos, double time, Leg
 
   stance_m = stand_pos;
   for ( int i = 0; i < LEGS_COUNT; ++i )
-    origin_m[i] = legs[i]->legOriginBodyMm() / MILLIMETERS_IN_METER;
-
-  turn_steps    = std::max( 1, (int)std::ceil( std::fabs( params.turn_deg ) / params.turn_step_deg - 1e-3f ) );
-  turn_step_rad = DEG2RAD( params.turn_deg / turn_steps );
-
-  for ( int i = 0; i < LEGS_COUNT; ++i )
   {
-    Vector3 const p_body = origin_m[i] + stance_m;
-    turn_to_m [i] = rotateZ( p_body, -turn_step_rad ) - p_body;
-    turn_to_m [i].z = 0.0f;
+    origin_m  [i] = legs[i]->legOriginBodyMm() / MILLIMETERS_IN_METER;
     turn_off_m[i] = Vector3( 0.0f, 0.0f, 0.0f );
+    foot_alpha[i] = 0.0f;
     weight    [i] = 1.0f;
   }
+  body_shift_m = shift_from_m = Vector3( 0.0f, 0.0f, 0.0f );
+  body_psi = 0.0f;
+
+  if ( params.places > 1 && !planTurn() )
+    return false;
 
   // Everything the legs will be asked for, checked before anything moves.
   for ( int k = 0; k < LEGS_COUNT; ++k )
@@ -140,24 +164,23 @@ bool LegCalibrationController::start( Vector3 const& stand_pos, double time, Leg
                    legs[s]->name(), search_leg_m[s] * MILLIMETERS_IN_METER );
       return false;
     }
+  }
 
-    if ( params.places > 1 )
-      for ( int moved = 0; moved < 2; ++moved ) // the stepping foot before and after its move; the legs before it have stepped
-      {
-        Vector3 off[LEGS_COUNT];
-        for ( int i = 0; i < LEGS_COUNT; ++i )
-        {
-          int pos = 0;
-          while ( ORDER[pos] != i ) ++pos;
-          off[i] = ( pos < k || ( pos == k && moved ) ) ? turn_to_m[i] : Vector3( 0.0f, 0.0f, 0.0f );
-        }
-        const Vector3 turn_shift = shiftFor( s, off );
-        for ( int i = 0; i < LEGS_COUNT; ++i )
-          t[i] = stance_m + turn_shift + off[i];
-        t[s].z += params.lift_m;
-        if ( !reachable( t, "turning" ) )
-          return false;
-      }
+  if ( params.places > 1 && !checkTurn() )
+    return false;
+
+  if ( params.places > 1 )
+  {
+    // The plan, as foot: where it is put / the body's yaw once it is down, deg from the start of the turn.
+    char buf[ 12 * MAX_TURN_STEPS + 1 ];
+    int  len = 0;
+    for ( int j = 0; j < turn_n && len < (int)sizeof( buf ) - 16; ++j )
+    {
+      static const char* const SHORT[LEGS_COUNT] = { "FL", "FR", "RL", "RR" };
+      len += snprintf( buf + len, sizeof( buf ) - len, " %s %0.0f/%0.0f", SHORT[turn_leg[j]],
+                       RAD2DEG( turn_alpha[j] ) * turn_dir, RAD2DEG( turn_psi[j] ) * turn_dir );
+    }
+    DOG_LOG( "LegCalibration: a turn, foot where to / body yaw after, deg:%s", buf );
   }
 
   for ( int i = 0; i < LEGS_COUNT; ++i )
@@ -169,7 +192,7 @@ bool LegCalibrationController::start( Vector3 const& stand_pos, double time, Leg
   }
 
   stage = Stage::MEASURE;
-  place = round = leg_k = turn_step = 0;
+  place = round = leg_k = turn_j = 0;
   meas_rounds = check_rounds_done = 0;
   turned_deg = 0.0f;
   stop_requested = aborting = failed = false;
@@ -178,13 +201,14 @@ bool LegCalibrationController::start( Vector3 const& stand_pos, double time, Leg
   swing_dz_m = 0.0f;
 
   // A leg cycle: shift, unload, lift, air, lower (up to (lift + search) / speed), place, back.
+  // A turn: its steps, then the body back to the middle.
   const double leg_s   = SHIFT_S + UNLOAD_S + LIFT_S + AIR_S + ( params.lift_m + 0.012 ) / params.lower_speed_m_s + PLACE_S + SHIFT_S;
-  const double step_s  = SHIFT_S + UNLOAD_S + LIFT_S + STEP_MOVE_S + STEP_DOWN_S + LOAD_S + SHIFT_S;
+  const double turn_s  = params.places > 1 ? turn_n * TURN_STEP_S + TURN_SHIFT_S : 0.0;
   const double total_s = LEARN_S + LEGS_COUNT * leg_s * ( params.places * params.rounds_per_place + params.check_rounds )
-                       + ( params.places - 1 ) * turn_steps * ( LEGS_COUNT * step_s + ROTATE_S ) + TRIM_S;
+                       + ( params.places - 1 ) * turn_s + TRIM_S;
 
-  DOG_LOG( "LegCalibration: %d place(s) x %d round(s), turning %0.0f deg between places (%d step(s)), then %d check round(s) - about %0.0f min",
-           params.places, params.rounds_per_place, params.turn_deg, turn_steps, params.check_rounds, total_s / 60.0 );
+  DOG_LOG( "LegCalibration: %d place(s) x %d round(s), turning %0.0f deg between places (%d foot steps, %0.0f s), then %d check round(s) - about %0.1f min",
+           params.places, params.rounds_per_place, params.turn_deg, params.places > 1 ? turn_n : 0, turn_s, params.check_rounds, total_s / 60.0 );
   DOG_LOG( "LegCalibration: trims now FL %+0.1f  FR %+0.1f  RL %+0.1f  RR %+0.1f mm", trim_from_mm[FL], trim_from_mm[FR], trim_from_mm[RL], trim_from_mm[RR] );
   if ( *std::min_element( search_leg_m, search_leg_m + LEGS_COUNT ) < params.search_m - 1e-6f )
     DOG_LOG( "LegCalibration: the feet look for the floor down to FL %0.0f  FR %0.0f  RL %0.0f  RR %0.0f mm below their stance height",
@@ -219,11 +243,55 @@ void LegCalibrationController::startLegCycle( int leg, double time )
   setPhase( Phase::SHIFT, time );
 }
 
+void LegCalibrationController::startTurn( double time )
+{
+  stage  = Stage::TURN;
+  turn_j = 0;
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    foot_alpha[i] = 0.0f;
+    turn_off_m[i] = Vector3( 0.0f, 0.0f, 0.0f );
+  }
+  body_psi     = 0.0f;
+  body_shift_m = Vector3( 0.0f, 0.0f, 0.0f ); // the measuring cycle has just brought the body back to the middle
+  shift_k      = 0.0f;
+
+  DOG_LOG( "LegCalibration: turning %0.0f deg to place %d (%d foot steps)", params.turn_deg, place + 1, turn_n );
+  startTurnStep( time );
+}
+
 void LegCalibrationController::startTurnStep( double time )
 {
-  for ( Vector3& o : turn_off_m )
-    o = Vector3( 0.0f, 0.0f, 0.0f );
+  // All four feet down: the body goes from where it is to the shift for this foot (counted for the feet where they stand now).
+  swing = turn_leg[turn_j];
+  turnOffsets( foot_alpha, body_psi, turn_off_m );
+  shift_from_m = body_shift_m;
+  shift_m      = shiftFor( swing, turn_off_m );
+  swing_dz_m   = 0.0f;
+  setPhase( Phase::TURN_SHIFT, time );
+}
 
+void LegCalibrationController::endTurn( double time )
+{
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    foot_alpha[i] = 0.0f;
+    turn_off_m[i] = Vector3( 0.0f, 0.0f, 0.0f );
+  }
+  body_psi     = 0.0f;
+  body_shift_m = shift_m = Vector3( 0.0f, 0.0f, 0.0f );
+  shift_k      = 0.0f;
+  swing        = -1;
+  turned_deg  += params.turn_deg;
+  stage        = Stage::MEASURE;
+
+  if ( stop_requested )
+  {
+    finish( time, "stopped on request" );
+    return;
+  }
+
+  DOG_LOG( "LegCalibration: place %d (turned %0.0f deg)", place + 1, turned_deg );
   leg_k = 0;
   startLegCycle( ORDER[0], time );
 }
@@ -239,18 +307,6 @@ void LegCalibrationController::endLegCycle( double time )
   }
 
   ++leg_k;
-
-  if ( stage == Stage::TURN )
-  {
-    if ( leg_k < LEGS_COUNT )
-      startLegCycle( ORDER[leg_k], time );
-    else
-    {
-      leg_k = 0;
-      setPhase( Phase::ROTATE, time );
-    }
-    return;
-  }
 
   if ( leg_k < LEGS_COUNT )
   {
@@ -299,10 +355,7 @@ void LegCalibrationController::endLegCycle( double time )
 
   if ( ++place < params.places )
   {
-    stage = Stage::TURN;
-    turn_step = 0;
-    DOG_LOG( "LegCalibration: turning %0.0f deg to place %d", params.turn_deg, place + 1 );
-    startTurnStep( time );
+    startTurn( time );
     return;
   }
 
@@ -498,7 +551,7 @@ bool LegCalibrationController::update( double time )
   case Phase::LIFT:
     swing_dz_m = params.lift_m * smooth01( t / LIFT_S );
     if ( t >= LIFT_S )
-      setPhase( stage == Stage::TURN ? Phase::STEP_MOVE : Phase::AIR, time );
+      setPhase( Phase::AIR, time );
     break;
 
   case Phase::AIR:
@@ -608,24 +661,6 @@ bool LegCalibrationController::update( double time )
     }
     break;
 
-  case Phase::STEP_MOVE:
-    turn_off_m[swing] = turn_to_m[swing] * smooth01( t / STEP_MOVE_S );
-    if ( t >= STEP_MOVE_S )
-      setPhase( Phase::STEP_DOWN, time );
-    break;
-
-  case Phase::STEP_DOWN:
-    swing_dz_m = params.lift_m * ( 1.0f - smooth01( t / STEP_DOWN_S ) );
-    if ( t >= STEP_DOWN_S )
-      setPhase( Phase::LOAD, time );
-    break;
-
-  case Phase::LOAD:
-    weight[swing] = smooth01( t / LOAD_S );
-    if ( t >= LOAD_S )
-      setPhase( Phase::UNSHIFT, time );
-    break;
-
   case Phase::UNSHIFT:
     shift_k = 1.0f - smooth01( t / SHIFT_S );
     if ( t >= SHIFT_S )
@@ -635,40 +670,81 @@ bool LegCalibrationController::update( double time )
     }
     break;
 
-  case Phase::ROTATE:
+  // ----- a step of the turn
+  case Phase::TURN_SHIFT:
+    body_shift_m = shift_from_m + ( shift_m - shift_from_m ) * smooth01( t / TURN_SHIFT_S );
+    if ( t >= TURN_SHIFT_S )
     {
-      // All four feet down: they go back to their places under the hips by a ROTATION about the body centre (not a straight line,
-      // which would pull them towards each other on the way), so they stay put on the floor and the body turns.
-      const Real angle = turn_step_rad * ( 1.0f - smooth01( t / ROTATE_S ) );
-      for ( int i = 0; i < LEGS_COUNT; ++i )
+      body_shift_m = shift_m;
+      setPhase( Phase::TURN_UNLOAD, time );
+    }
+    break;
+
+  case Phase::TURN_UNLOAD:
+    weight[swing] = 1.0f - smooth01( t / TURN_UNLOAD_S );
+    if ( t >= TURN_UNLOAD_S )
+      setPhase( Phase::TURN_LIFT, time );
+    break;
+
+  case Phase::TURN_LIFT:
+    swing_dz_m = params.step_lift_m * smooth01( t / TURN_LIFT_S );
+    if ( t >= TURN_LIFT_S )
+    {
+      psi_from         = body_psi;
+      swing_alpha_from = foot_alpha[swing];
+      setPhase( Phase::TURN_SWING, time );
+    }
+    break;
+
+  case Phase::TURN_SWING:
+    {
+      // The foot goes round the body centre to its new place; the body turns behind it over the three planted feet, and its shift
+      // follows the edge those three feet make (shiftFor()), so the centre of mass keeps its margin all the way.
+      const Real s = t >= TURN_SWING_S ? 1.0f : smooth01( t / TURN_SWING_S );
+      body_psi          = psi_from         + ( turn_psi  [turn_j] - psi_from         ) * s;
+      foot_alpha[swing] = swing_alpha_from + ( turn_alpha[turn_j] - swing_alpha_from ) * s;
+      turnOffsets( foot_alpha, body_psi, turn_off_m );
+      body_shift_m = shift_m = shiftFor( swing, turn_off_m );
+      if ( t >= TURN_SWING_S )
+        setPhase( Phase::TURN_DOWN, time );
+    }
+    break;
+
+  case Phase::TURN_DOWN:
+    swing_dz_m = params.step_lift_m * ( 1.0f - smooth01( t / TURN_DOWN_S ) );
+    if ( t >= TURN_DOWN_S )
+    {
+      swing_dz_m = 0.0f;
+      setPhase( Phase::TURN_LOAD, time );
+    }
+    break;
+
+  case Phase::TURN_LOAD:
+    weight[swing] = smooth01( t / TURN_LOAD_S );
+    if ( t >= TURN_LOAD_S )
+    {
+      weight[swing] = 1.0f;
+      swing = -1;
+      if ( ++turn_j < turn_n )
+        startTurnStep( time );
+      else
       {
-        Vector3 const p_body = origin_m[i] + stance_m;
-        turn_off_m[i] = rotateZ( p_body, -angle ) - p_body;
-        turn_off_m[i].z = 0.0f;
+        // The last foot is down: the body back to the middle, and what is left of its turn (all four feet down), then measure.
+        shift_from_m = body_shift_m;
+        psi_from     = body_psi;
+        setPhase( Phase::TURN_CENTRE, time );
       }
+    }
+    break;
 
-      if ( t >= ROTATE_S )
-      {
-        for ( Vector3& o : turn_off_m )
-          o = Vector3( 0.0f, 0.0f, 0.0f );
-        turned_deg += RAD2DEG( turn_step_rad );
-
-        if ( stop_requested )
-        {
-          finish( time, "stopped on request" );
-          break;
-        }
-
-        if ( ++turn_step < turn_steps )
-          startTurnStep( time );
-        else
-        {
-          stage = Stage::MEASURE;
-          DOG_LOG( "LegCalibration: place %d (turned %0.0f deg)", place + 1, turned_deg );
-          leg_k = 0;
-          startLegCycle( ORDER[0], time );
-        }
-      }
+  case Phase::TURN_CENTRE:
+    {
+      const Real s = t >= TURN_SHIFT_S ? 1.0f : smooth01( t / TURN_SHIFT_S );
+      body_shift_m = shift_from_m * ( 1.0f - s );
+      body_psi     = psi_from + ( turn_total_rad - psi_from ) * s;
+      turnOffsets( foot_alpha, body_psi, turn_off_m );
+      if ( t >= TURN_SHIFT_S )
+        endTurn( time );
     }
     break;
 
@@ -692,6 +768,9 @@ bool LegCalibrationController::update( double time )
     break;
   }
 
+  if ( stage != Stage::TURN )
+    body_shift_m = shift_m * shift_k;
+
   return commandFeet(); // DONE included: the stance pose, exactly
 }
 
@@ -699,7 +778,7 @@ bool LegCalibrationController::update( double time )
 
 Vector3 LegCalibrationController::footTarget( int i ) const
 {
-  Vector3 p = stance_m + shift_m * shift_k + turn_off_m[i];
+  Vector3 p = stance_m + body_shift_m + turn_off_m[i];
   if ( i == swing )
     p.z += swing_dz_m;
   return p;
@@ -727,9 +806,10 @@ bool LegCalibrationController::commandFeet()
 }
 
 // The body shift for lifting this leg: away from it by (shift_x, shift_y), which puts the centre of mass some margin inside the line
-// through its two neighbours (the edge it would tip over towards the lifted foot). While turning, the feet that have already stepped
-// skew that line (a 7.5 deg step moves a foot by up to 40 mm): there the shift is corrected along the line's normal so that the margin
+// through its two neighbours (the edge it would tip over towards the lifted foot). While turning, the feet ahead of and behind their
+// hips skew that line (8 deg moves a foot by 50 mm): there the shift is corrected along the line's normal so that the margin
 // stays what it is on the nominal feet (otherwise 15 mm of sideways shift left ~7 mm instead of ~28 in the simulation).
+// The turn recomputes it every tick of a swing, as the body turns over the three planted feet.
 // All of it is counted from the centre of mass (params.com_*): the feet move by that too, so the body stands centred on it.
 // The margin below is worked out with the centre of mass at the body origin - the same thing, everything moves by it together.
 Vector3 LegCalibrationController::shiftFor( int leg, Vector3 const off[LEGS_COUNT] ) const
@@ -766,6 +846,147 @@ Vector3 LegCalibrationController::shiftFor( int leg, Vector3 const off[LEGS_COUN
   const Real now    = margin( off, n );
   const Vector3 com( params.com_x_m, params.com_y_m, 0.0f );
   return nominal + n * ( now - wanted ) + com;   // moving every foot by -n moves the centre of mass by +n relative to them
+}
+
+// ------------------------------------------------------------------------------------------------- the turn
+
+// Every foot's offset from its place under the hip for the feet standing at alpha[] and the body turned by psi: a foot alpha - psi
+// ahead stands where its place under the hip would be with the body turned that much further - round the body centre, as the old turn
+// put its stepped feet (rotateZ( p, -angle ): with + = counter-clockwise from above, see LegCalibrationParams::turn_deg).
+void LegCalibrationController::turnOffsets( Real const alpha[LEGS_COUNT], Real psi, Vector3 out[LEGS_COUNT] ) const
+{
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    Vector3 const p_body = origin_m[i] + stance_m;
+    out[i] = rotateZ( p_body, -turn_dir * ( alpha[i] - psi ) ) - p_body;
+    out[i].z = 0.0f;
+  }
+}
+
+// Plans one turn: the feet step round the body (TURN_ORDER_*), and with every step the body turns as far as the feet that stay down let it.
+//   - a planted foot may fall behind its hip by at most the reach: the body turns no further than the hindmost of the other three + reach;
+//   - and by at most 2/3 of the reach a step: the steady pace, where a foot put down a reach ahead is a reach behind three steps later,
+//     just when it lifts again. Without it the first steps turn in jumps (8, 0, 0, 16 deg) while the feet behind catch up;
+//   - the stepping foot goes a reach ahead of the body (never past the end of the turn).
+// 30 deg with a reach of 8: 9 steps (13, 16, 16, 21, 13, 14, 14, 9, 3 deg for the feet); what the body has left to turn after the last
+// one (with four feet down, as the old turn did all of it) is done while it goes back to the middle.
+bool LegCalibrationController::planTurn()
+{
+  turn_total_rad = DEG2RAD( std::fabs( params.turn_deg ) );
+  turn_dir       = params.turn_deg >= 0.0f ? 1.0f : -1.0f;
+  turn_n         = 0;
+
+  const Real reach = DEG2RAD( params.turn_reach_deg );
+  const Real pace  = reach * ( 2.0f / 3.0f );
+
+  Real a[LEGS_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f };
+  Real psi  = 0.0f;
+  int  idle = 0;
+
+  for ( int j = 0; ; ++j )
+  {
+    bool all_there = true;
+    for ( Real v : a )
+      all_there = all_there && v >= turn_total_rad - TURN_EPS_RAD;
+    if ( all_there )
+      return true;
+
+    if ( turn_n >= MAX_TURN_STEPS || idle >= LEGS_COUNT )
+    {
+      DOG_LOG_ERR( "LegCalibration: a turn of %0.0f deg does not fit %d steps with turn_reach_deg %0.1f - not started",
+                   params.turn_deg, MAX_TURN_STEPS, params.turn_reach_deg );
+      return false;
+    }
+
+    const int k = ( turn_dir > 0.0f ? TURN_ORDER_CCW : TURN_ORDER_CW )[j % LEGS_COUNT];
+
+    Real hindmost = turn_total_rad;
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+      if ( i != k )
+        hindmost = std::min( hindmost, a[i] );
+
+    const Real psi_next = std::max( psi, std::min( std::min( turn_total_rad, hindmost + reach ), psi + pace ) );
+    const Real a_next   = std::min( turn_total_rad, psi_next + reach );
+
+    if ( a_next - a[k] < TURN_MIN_STEP_RAD && psi_next - psi < TURN_MIN_STEP_RAD )
+    {
+      ++idle; // this foot is as far ahead as it may go already (or there): the next one
+      continue;
+    }
+
+    idle = 0;
+    turn_leg  [turn_n] = k;
+    turn_alpha[turn_n] = a_next;
+    turn_psi  [turn_n] = psi_next;
+    ++turn_n;
+
+    a[k] = a_next;
+    psi  = psi_next;
+  }
+}
+
+// Walks the planned turn as update() will and asks the legs for every pose on the way: the moves between two shifts (all feet down),
+// the lifted foot, its swing with the body turning, the foot down, and the way back to the middle.
+bool LegCalibrationController::checkTurn() const
+{
+  static const int SWING_SAMPLES = 8;
+
+  Real    a[LEGS_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f };
+  Real    psi = 0.0f;
+  Vector3 shift( 0.0f, 0.0f, 0.0f ), off[LEGS_COUNT], t[LEGS_COUNT];
+
+  auto check = [&]( int lifted ) -> bool
+  {
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      t[i] = stance_m + shift + off[i];
+      if ( i == lifted )
+        t[i].z += params.step_lift_m;
+    }
+    return reachable( t, "turning" );
+  };
+
+  for ( int j = 0; j < turn_n; ++j )
+  {
+    const int k = turn_leg[j];
+
+    turnOffsets( a, psi, off );
+    const Vector3 from = shift, to = shiftFor( k, off );
+    for ( int s = 1; s <= 2; ++s )
+    {
+      shift = from + ( to - from ) * ( 0.5f * s );
+      if ( !check( -1 ) )
+        return false;
+    }
+    if ( !check( k ) )
+      return false;
+
+    Real aa[LEGS_COUNT] = { a[0], a[1], a[2], a[3] };
+    for ( int s = 1; s <= SWING_SAMPLES; ++s )
+    {
+      const Real f = Real( s ) / SWING_SAMPLES;
+      aa[k] = a[k] + ( turn_alpha[j] - a[k] ) * f;
+      turnOffsets( aa, psi + ( turn_psi[j] - psi ) * f, off );
+      shift = shiftFor( k, off );
+      if ( !check( k ) )
+        return false;
+    }
+    if ( !check( -1 ) )
+      return false;
+
+    a[k] = turn_alpha[j];
+    psi  = turn_psi[j];
+  }
+
+  const Vector3 from = shift;
+  for ( int s = 1; s <= 2; ++s )
+  {
+    shift = from * ( 1.0f - 0.5f * s );
+    turnOffsets( a, psi + ( turn_total_rad - psi ) * ( 0.5f * s ), off );
+    if ( !check( -1 ) )
+      return false;
+  }
+  return true;
 }
 
 bool LegCalibrationController::canReach( int i, Vector3 const& target ) const
