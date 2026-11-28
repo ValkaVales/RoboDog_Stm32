@@ -30,10 +30,10 @@ static const Real STIFFNESS_RR = 47.0f;
 
 // Leg length trims, mm, + = longer (RobotDogSetup::leg_length_trim_mm): what the leg calibration on the floor finds
 // (the menu item "Leg Calibration"; it prints these numbers at the end). Redo it after the zeros of any hip or knee change.
-static const Real LENGTH_TRIM_FL = +2.1f;
-static const Real LENGTH_TRIM_FR = -2.1f;
-static const Real LENGTH_TRIM_RL = -2.1f;
-static const Real LENGTH_TRIM_RR = +2.1f;
+static const Real LENGTH_TRIM_FL = 0.0f;
+static const Real LENGTH_TRIM_FR = 0.0f;
+static const Real LENGTH_TRIM_RL = 0.0f;
+static const Real LENGTH_TRIM_RR = 0.0f;
 
 
 RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
@@ -46,8 +46,8 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_fl.motor1_node_id = 2;
   s.leg_fl.motor2_node_id = 3;
   s.leg_fl.motor0_angle_addon_deg =  13.5f;
-  s.leg_fl.motor1_angle_addon_deg =  36.0f;
-  s.leg_fl.motor2_angle_addon_deg =   7.0f;
+  s.leg_fl.motor1_angle_addon_deg =  35.0f;
+  s.leg_fl.motor2_angle_addon_deg =   7.5f;
   s.leg_fl.motor0_inverted = false;
   s.leg_fl.motor1_inverted = true;
   s.leg_fl.motor2_inverted = false;
@@ -62,7 +62,7 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_fr.motor1_node_id = 4;
   s.leg_fr.motor2_node_id = 5;
   s.leg_fr.motor0_angle_addon_deg = -11.5f;
-  s.leg_fr.motor1_angle_addon_deg = -10.0f;
+  s.leg_fr.motor1_angle_addon_deg = -11.0f;
   s.leg_fr.motor2_angle_addon_deg =  -2.5f;
   s.leg_fr.motor0_inverted = false;
   s.leg_fr.motor1_inverted = true;
@@ -77,7 +77,7 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rl.motor0_node_id = 1;
   s.leg_rl.motor1_node_id = 2;
   s.leg_rl.motor2_node_id = 3;
-  s.leg_rl.motor0_angle_addon_deg =   16.5f;//17.5f;
+  s.leg_rl.motor0_angle_addon_deg =   17.5f;//16.5f;//17.5f;
   s.leg_rl.motor1_angle_addon_deg =  -21.0f;
   s.leg_rl.motor2_angle_addon_deg = -100.0f;
   s.leg_rl.motor0_inverted = true;
@@ -93,7 +93,7 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rr.motor0_node_id = 0;
   s.leg_rr.motor1_node_id = 4;
   s.leg_rr.motor2_node_id = 5;
-  s.leg_rr.motor0_angle_addon_deg =  15.0f;//14.5f;
+  s.leg_rr.motor0_angle_addon_deg =  14.5f;//15.0f;//14.5f;
   s.leg_rr.motor1_angle_addon_deg =  13.0f;
   s.leg_rr.motor2_angle_addon_deg = -123.0f;
   s.leg_rr.motor0_inverted = true;
