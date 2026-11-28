@@ -147,10 +147,12 @@ RobotDogConfig::RobotDogConfig()
   , foot_radius_mm ( 28.0f )
   , startup_stand_foot_m ( 0.0f, 0.0f, -0.338f )
 
-  , leg_origin_fl_mm (  304.0f, -178.5f, 380.0f )
-  , leg_origin_fr_mm (  304.0f,  178.5f, 380.0f )
-  , leg_origin_rl_mm ( -304.0f, -178.5f, 380.0f )
-  , leg_origin_rr_mm ( -304.0f,  178.5f, 380.0f )
+  // 2026-11-28, after the rebuild with the front/rear stiffening plates: 618.47 mm front-to-rear, 360.02 mm left-to-right
+  // (between the abduction axes), now the same on the left and the right side. Was 608 x 357.
+  , leg_origin_fl_mm (  309.235f, -180.01f, 380.0f )
+  , leg_origin_fr_mm (  309.235f,  180.01f, 380.0f )
+  , leg_origin_rl_mm ( -309.235f, -180.01f, 380.0f )
+  , leg_origin_rr_mm ( -309.235f,  180.01f, 380.0f )
 
   , body_mass_kg      ( 22.0f )
   , gravity_ff_scale  (  1.0f )
