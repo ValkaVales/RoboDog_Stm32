@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdarg>
 #include <algorithm>
 
 #if defined(DOG_PLATFORM_STM32)
@@ -63,6 +64,16 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
 
     legs[i]->setLengthTrimMm( trim_mm );
   }
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    for ( int j = 0; j < 3; ++j )
+      init_shown[i][j] = InitMotorState::WAITING;
+
+#if defined(DOG_PLATFORM_STM32)
+  // Every drive's log lines say which leg and joint it is: "Front Left knee (CAN0 #5)" (the node ids repeat on the two buses).
+  for ( RobotDog_Leg* leg : legs )
+    leg->motors().nameDrives( leg->name() );
+#endif
 }
 
 RobotDog::~RobotDog()
@@ -256,11 +267,31 @@ void RobotDog::serviceFault()
 #endif
 }
 
-// Four-leg startup is a staged *robot* operation, not four blocking leg.init() calls.
-// The loops below do NOT require an RTOS: IRQs keep updating the 12 motor states.
 bool RobotDog::init()
 {
+  init_error_shown = false;
+
+  const bool ok = initRobot();
+
+  if ( init_progress )
+  {
+    if ( !ok && !init_error_shown )
+      init_progress->error( last_error ); // a failure after the drives (a mode's start): its cause, as the status line has it
+    init_progress->finished( ok );
+  }
+
+  return ok;
+}
+
+// Four-leg startup is a staged *robot* operation, not four blocking leg.init() calls.
+// The loops below do NOT require an RTOS: IRQs keep updating the 12 motor states.
+// Drive by drive, it says which one it is working on - in the log ("Startup: Front Left knee (CAN0 #5): reset") and on the screen
+// (init_progress): a drive that does not answer is named, so the plug or the cable to check is known.
+bool RobotDog::initRobot()
+{
   DOG_LOG( "\nRobotDog::init() -------------" );
+
+  initShowAll();
 
   init_completed = false; // until the very end: a failure in here is disarmed at once, there is nothing to lower yet
 
@@ -308,20 +339,24 @@ bool RobotDog::init()
 #endif
 
 #if defined(DOG_PLATFORM_STM32)
-  // Phase 1: reset and confirm IDLE on all 8 hip/knee motors.
-  DOG_LOG( "---- Startup 1/6: reset hip/knee on every leg" );
-  for ( RobotDog_Leg* leg : legs )
-    if ( !leg->motors().resetHipKnee() )
-      return fail( "reset hip/knee", leg->name() );
+  // Stage 1: reset and confirm IDLE on all 8 hip/knee motors, one at a time.
+  initStage( 1, "reset hip / knee" );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( legs[i]->isActive() )
+      for ( int j = 1; j <= 2; ++j )
+        if ( !initResetDrive( i, j ) )
+          return false;
 
   // Abduction controllers also need to be reset before starting calibration.
-  DOG_LOG( "---- Startup 2/6: reset all abduction motors" );
-  for ( RobotDog_Leg* leg : legs )
-    if ( !leg->motors().resetAbduction() )
-      return fail( "reset abduction", leg->name() );
+  initStage( 2, "reset abduction" );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( legs[i]->isActive() && !initResetDrive( i, 0 ) )
+      return false;
 
-  // Phase 2: *issue* all index commands, without waiting after each request.
+  // Stage 3: *issue* all index commands, without waiting after each request.
   // We require the heartbeat transition INDEX_SEARCH -> IDLE after the command.
+  initStage( 3, "abduction index search" );
+
   u32 previous_hb_time[LEGS_COUNT] = {};
   //bool index_search_seen[LEGS_COUNT] = {};
   bool index_search_finished[LEGS_COUNT] = {};
@@ -335,14 +370,19 @@ bool RobotDog::init()
       previous_hb_time[i] = motors_snapshot[leg->abduction().motorId()].heartbeat.last_t;
   }
 
-  DOG_LOG( "---- Startup 3/6: launching four abduction index searches" );
-  for ( RobotDog_Leg* leg : legs )
+  for ( int i = 0; i < LEGS_COUNT; ++i )
   {
-    if ( !leg->motors().startAbductionIndexSearch() )
-      return fail( "start index search", leg->name() );
+    if ( !legs[i]->isActive() )
+      continue;
+
+    initMotor( i, 0, InitMotorState::WORKING );
+    initNote( "%s: index search", legs[i]->abduction().tag() );
+
+    if ( !legs[i]->abduction().requestEncoderIndexSearch() )
+      return initFailed( i, 0, "start index search" );
   }
 
-  // Phase 3: a SINGLE deadline for all four axes. No serial 10s waits.
+  // A SINGLE deadline for all four axes. No serial 10s waits.
   const u32 index_t0 = HAL_GetTick();
   while ( HAL_GetTick() - index_t0 < 12000 )
   {
@@ -362,8 +402,8 @@ bool RobotDog::init()
       {
         if ( m.heartbeat.axis_error != 0 )
         {
-          DOG_LOG_ERR( "Index search %s: axis error 0x%08lX", leg->name(), m.heartbeat.axis_error );
-          return fail( "index search fault", leg->name() );
+          DOG_LOG_ERR( "Index search %s: axis error 0x%08lX", leg->abduction().tag(), m.heartbeat.axis_error );
+          return initFailed( i, 0, "index search fault" );
         }
 
         if ( m.heartbeat.last_t != previous_hb_time[i] )
@@ -371,8 +411,12 @@ bool RobotDog::init()
           //if ( m.heartbeat.axis_state == (u8)Gim6010_AxisState::ENCODER_INDEX_SEARCH )
           //  index_search_seen[i] = true;
 
-          if ( /*index_search_seen[i] &&*/ m.heartbeat.axis_state == (u8)Gim6010_AxisState::IDLE )
+          if ( /*index_search_seen[i] &&*/ m.heartbeat.axis_state == (u8)Gim6010_AxisState::IDLE && !index_search_finished[i] )
+          {
             index_search_finished[i] = true;
+            initMotor( i, 0, InitMotorState::OK );
+            DOG_LOG( "Startup: %s: index search done in %lu ms", leg->abduction().tag(), (unsigned long)( now - index_t0 ) );
+          }
         }
       }
 
@@ -386,24 +430,40 @@ bool RobotDog::init()
     HAL_Delay( 10 );
   }
 
+  // Every one that did not finish is named and shown; the first of them latches the fault.
+  int index_failed_leg = -1;
   for ( int i = 0; i < LEGS_COUNT; ++i )
   {
     RobotDog_Leg* leg = legs[i];
     if ( leg->isActive() && !index_search_finished[i] )
     {
-      DOG_LOG_ERR( "Index timeout %s (index_search_finished: %u)", leg->name(), (unsigned)index_search_finished[i] );
-      return fail( "index search timeout", leg->name() );
+      DOG_LOG_ERR( "Index timeout %s (no IDLE after the index search within 12 s)", leg->abduction().tag() );
+      initMotor( i, 0, InitMotorState::FAILED );
+      if ( index_failed_leg < 0 )
+        index_failed_leg = i;
     }
   }
+  if ( index_failed_leg >= 0 )
+    return initFailed( index_failed_leg, 0, "index search timeout" );
 
-  // Phase 4: no axis is armed yet. Set low current/speed limits, unwrap
+  // Stage 4: no axis is armed yet. Set low current/speed limits, unwrap
   // absolute GIM encoders with the appropriate FRONT/REAR limits, hold pos.
-  DOG_LOG( "---- Startup 4/6: configure 12 motors while IDLE" );
-  for ( RobotDog_Leg* leg : legs )
-    if ( !leg->motors().prepareForClosedLoop() )
-      return fail( "prepare closed loop", leg->name() );
+  initStage( 4, "configure (IDLE)" );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !legs[i]->isActive() )
+      continue;
 
-  // Phase 5: issue all 12 CLOSED_LOOP requests and wait for all collectively.
+    initLegMotors( i, InitMotorState::WORKING );
+    initNote( "%s: limits, position mode, zero", legs[i]->name() );
+
+    if ( !legs[i]->motors().prepareForClosedLoop() )
+      return initLegFailed( i, "prepare closed loop" );
+
+    initLegMotors( i, InitMotorState::OK );
+  }
+
+  // Stage 5: issue all 12 CLOSED_LOOP requests and wait for all collectively.
   takeAllMotorsSnapshot();
   u32 previous_closed_hb[MOTORS_COUNT] = {};
   for ( RobotDog_Leg* leg : legs )
@@ -414,12 +474,23 @@ bool RobotDog::init()
         previous_closed_hb[motor->motorId()] = motors_snapshot[motor->motorId()].heartbeat.last_t;
     }
 
-  DOG_LOG( "---- Startup 5/6: enabling 12 motors" );
-  for ( RobotDog_Leg* leg : legs )
-    if ( !leg->motors().requestClosedLoop() )
-      return fail( "request closed loop", leg->name() );
+  initStage( 5, "enable (closed loop)" );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !legs[i]->isActive() )
+      continue;
+
+    for ( int j = 0; j < 3; ++j )
+    {
+      initMotor( i, j, InitMotorState::WORKING );
+      if ( !legs[i]->motors().drive( j ).requestStateClosedLoop() )
+        return initFailed( i, j, "request closed loop" );
+    }
+  }
+  initNote( "waiting for %d drives to arm", activeLegsCount( legs ) * 3 );
 
   bool all_armed = false;
+  bool armed_now[LEGS_COUNT][3] = {};
   const u32 arm_t0 = HAL_GetTick();
   while ( HAL_GetTick() - arm_t0 < 3500 )
   {
@@ -428,16 +499,15 @@ bool RobotDog::init()
     const u32 now = HAL_GetTick();
     all_armed = true;
 
-    for ( RobotDog_Leg* leg : legs )
+    for ( int i = 0; i < LEGS_COUNT; ++i )
     {
-      if ( !leg->isActive() )
+      if ( !legs[i]->isActive() )
         continue;
 
-      Gim6010* motors3[3] = { &leg->abduction(), &leg->hip(), &leg->knee() };
-
-      for ( Gim6010* motor : motors3 )
+      for ( int j = 0; j < 3; ++j )
       {
-        const u8 id = motor->motorId();
+        Gim6010& motor = legs[i]->motors().drive( j );
+        const u8 id = motor.motorId();
         const auto& hb = motors_snapshot[id].heartbeat;
 
         if ( hb.last_t != 0
@@ -445,18 +515,23 @@ bool RobotDog::init()
           && hb.axis_error != 0
           )
         {
-          DOG_LOG_ERR( "Arm fault: motor slot %u error 0x%08lX", (unsigned)id, hb.axis_error );
-          return fail( "arm fault", leg->name() );
+          DOG_LOG_ERR( "Arm fault: %s error 0x%08lX", motor.tag(), hb.axis_error );
+          return initFailed( i, j, "arm fault" );
         }
 
-        if ( hb.last_t == previous_closed_hb[id]
-          || hb.last_t == 0
-          || now - hb.last_t > MAX_HEARTBEAT_AGE_MS
-          || hb.axis_state != (u8)Gim6010_AxisState::CLOSED_LOOP_CONTROL
-          )
+        const bool armed = !( hb.last_t == previous_closed_hb[id]
+                           || hb.last_t == 0
+                           || now - hb.last_t > MAX_HEARTBEAT_AGE_MS
+                           || hb.axis_state != (u8)Gim6010_AxisState::CLOSED_LOOP_CONTROL );
+
+        if ( armed != armed_now[i][j] )
         {
-          all_armed = false;
+          armed_now[i][j] = armed;
+          initMotor( i, j, armed ? InitMotorState::OK : InitMotorState::WORKING );
         }
+
+        if ( !armed )
+          all_armed = false;
       }
     }
 
@@ -467,25 +542,76 @@ bool RobotDog::init()
   }
 
   if ( !all_armed )
-    return fail( "closed loop timeout", "-" );
+  {
+    // Every drive that is not in closed loop is named, with what its heartbeat says - none at all usually means the plug or the cable.
+    takeAllMotorsSnapshot();
+    const u32 now = HAL_GetTick();
+    int first_leg = -1, first_joint = -1;
+
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      if ( !legs[i]->isActive() )
+        continue;
+
+      for ( int j = 0; j < 3; ++j )
+      {
+        if ( armed_now[i][j] )
+          continue;
+
+        Gim6010& motor = legs[i]->motors().drive( j );
+        const auto& hb = motors_snapshot[motor.motorId()].heartbeat;
+
+        if ( hb.last_t == 0 )
+          DOG_LOG_ERR( "Startup: %s - no heartbeat at all", motor.tag() );
+        else if ( now - hb.last_t > MAX_HEARTBEAT_AGE_MS )
+          DOG_LOG_ERR( "Startup: %s - silent for %lu ms", motor.tag(), (unsigned long)( now - hb.last_t ) );
+        else if ( hb.last_t == previous_closed_hb[motor.motorId()] )
+          DOG_LOG_ERR( "Startup: %s - no heartbeat since the request", motor.tag() );
+        else
+          DOG_LOG_ERR( "Startup: %s - state %u, not closed loop", motor.tag(), (unsigned)hb.axis_state );
+
+        initMotor( i, j, InitMotorState::FAILED );
+        if ( first_leg < 0 )
+        {
+          first_leg   = i;
+          first_joint = j;
+        }
+      }
+    }
+
+    return initFailed( first_leg, first_joint, "closed loop timeout" );
+  }
 
   // setStateClosedLoop invalidates command caches. Refresh hold targets before moving.
-  for ( RobotDog_Leg* leg : legs )
-    if ( !leg->motors().confirmHold() )
-      return fail( "confirm hold", leg->name() );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( !legs[i]->motors().confirmHold() )
+      return initLegFailed( i, "confirm hold" );
 
   for ( RobotDog_Leg* leg : legs )
     leg->initControllerData();
 
-  // Phase 6: ALL legs ramp TOGETHER to a non-singular standing pose, then
+  // Stage 6: ALL legs ramp TOGETHER to a non-singular standing pose, then
   // wait with a single deadline for the whole dog.
-  DOG_LOG( "---- Startup 6/6: synchronous move to stand" );
-  if ( !moveAllLegsToStand() )
-    return fail( "stand pose / arrival", "-" );
+  initStage( 6, "stand up" );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( legs[i]->isActive() )
+      initLegMotors( i, InitMotorState::WORKING );
+  initNote( "all legs to the stand pose" );
 
-  for ( RobotDog_Leg* leg : legs )
-    if ( !leg->motors().applyRunLimits() )
-      return fail( "apply run limits", leg->name() );
+  if ( !moveAllLegsToStand() )
+    return initFailed( -1, -1, "stand pose / arrival" );
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !legs[i]->isActive() )
+      continue;
+
+    if ( !legs[i]->motors().applyRunLimits() )
+      return initLegFailed( i, "apply run limits" );
+
+    initLegMotors( i, InitMotorState::OK );
+  }
+  initNote( "standing" );
 
 #else
   // Desktop/simulation backend keeps its original initialization semantics.
@@ -522,6 +648,136 @@ bool RobotDog::init()
   init_completed = true;
   return true;
 }
+
+// ------------------------------------------------------------------------------------------------- the start-up's report
+
+static char const* const INIT_JOINT_NAMES[3] = { "abduction", "hip", "knee" };
+static const int         INIT_STAGES = 6;
+
+void RobotDog::initShowAll()
+{
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    for ( int j = 0; j < 3; ++j )
+    {
+      init_shown[i][j] = legs[i]->isActive() ? InitMotorState::WAITING : InitMotorState::NOT_USED;
+      if ( init_progress )
+        init_progress->motor( i, j, init_shown[i][j] );
+    }
+}
+
+// The drives' states carry over from stage to stage: green = fine so far, yellow = the one being worked on (or waited for) now,
+// grey = not reached yet, red = failed.
+void RobotDog::initStage( int number, char const* title )
+{
+  DOG_LOG( "---- Startup %d/%d: %s", number, INIT_STAGES, title );
+
+  if ( init_progress )
+    init_progress->stage( number, INIT_STAGES, title );
+}
+
+void RobotDog::initMotor( int leg, int joint, InitMotorState state )
+{
+  if ( leg < 0 || leg >= LEGS_COUNT || joint < 0 || joint >= 3 )
+    return;
+
+  if ( init_shown[leg][joint] == state )
+    return;
+
+  init_shown[leg][joint] = state;
+  if ( init_progress )
+    init_progress->motor( leg, joint, state );
+}
+
+void RobotDog::initLegMotors( int leg, InitMotorState state )
+{
+  for ( int j = 0; j < 3; ++j )
+    initMotor( leg, j, state );
+}
+
+void RobotDog::initNote( char const* fmt, ... )
+{
+  char text[80];
+  va_list args;
+  va_start( args, fmt );
+  vsnprintf( text, sizeof(text), fmt, args );
+  va_end( args );
+
+  DOG_LOG( "Startup: %s", text );
+  if ( init_progress )
+    init_progress->note( text );
+}
+
+bool RobotDog::initFailed( int leg, int joint, char const* what )
+{
+  const bool has_leg   = leg   >= 0 && leg   < LEGS_COUNT;
+  const bool has_drive = has_leg && joint >= 0 && joint < 3;
+
+  // Who: the drive by its name ("Front Left knee (CAN0 #5)"), or the leg, or nobody in particular.
+  char who[48] = "";
+#if defined(DOG_PLATFORM_STM32)
+  if ( has_drive )
+    snprintf( who, sizeof(who), "%s", legs[leg]->motors().drive( joint ).tag() );
+#else
+  if ( has_drive )
+    snprintf( who, sizeof(who), "%s %s", legs[leg]->name(), INIT_JOINT_NAMES[joint] );
+#endif
+  else if ( has_leg )
+    snprintf( who, sizeof(who), "%s", legs[leg]->name() );
+
+  DOG_LOG_ERR( "Startup: %s%s%s FAILED", who, who[0] ? " - " : "", what );
+
+  // The screen: the culprit red, and nothing else "working" any more. A failure of no drive in particular (the stand-up as a whole)
+  // turns red what was being worked on.
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    for ( int j = 0; j < 3; ++j )
+    {
+      const bool culprit = has_drive ? ( i == leg && j == joint )
+                         : has_leg   ? ( i == leg && legs[i]->isActive() )
+                         :             init_shown[i][j] == InitMotorState::WORKING;
+      if ( culprit )
+        initMotor( i, j, InitMotorState::FAILED );
+      else if ( init_shown[i][j] == InitMotorState::WORKING )
+        initMotor( i, j, InitMotorState::WAITING );
+    }
+
+  if ( init_progress )
+  {
+    char text[80];
+    snprintf( text, sizeof(text), "%s%s%s", who, who[0] ? ": " : "", what );
+    init_progress->error( text );
+    init_error_shown = true;
+  }
+
+  // The status line has room for little: the leg (as its initials) and what failed, the joint first - "FAULT FL knee reset".
+  char what_joint[48];
+  if ( has_drive )
+    snprintf( what_joint, sizeof(what_joint), "%s %s", INIT_JOINT_NAMES[joint], what );
+  else
+    snprintf( what_joint, sizeof(what_joint), "%s", what );
+
+  return fail( what_joint, has_leg ? legs[leg]->name() : "-" );
+}
+
+#if defined(DOG_PLATFORM_STM32)
+bool RobotDog::initResetDrive( int leg, int joint )
+{
+  Gim6010& drive = legs[leg]->motors().drive( joint );
+
+  initMotor( leg, joint, InitMotorState::WORKING );
+  initNote( "%s: reset", drive.tag() );
+
+  if ( !drive.reset() )
+    return initFailed( leg, joint, "reset" );
+
+  initMotor( leg, joint, InitMotorState::OK );
+  return true;
+}
+
+bool RobotDog::initLegFailed( int leg, char const* what )
+{
+  return initFailed( leg, legs[leg]->motors().failedJoint(), what );
+}
+#endif
 
 #if defined(DOG_PLATFORM_STM32)
 bool RobotDog::moveAllLegsToStand()

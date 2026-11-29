@@ -100,10 +100,24 @@ private:
   u32 tracking_bad_since_ms[3] = { 0, 0, 0 };
   u32 tracking_last_warn_ms[3] = { 0, 0, 0 };
 
+  // The drive the last staged call that returned false stopped at (see failedJoint()).
+  int failed_joint = -1;
+
 public:
   LegActuatorsGim( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints );
 
   bool isEnabled() const { return enabled; }
+
+  // Gives the three drives their names for the logs: "Front Left abduction (CAN0 #2)" (Gim6010::setName()).
+  void nameDrives( char const* leg_name );
+
+  // 0 abduction, 1 hip, 2 knee.
+  Gim6010&       drive( int joint )       { return joint == 0 ? motor0 : joint == 1 ? motor1 : motor2; }
+  Gim6010 const& drive( int joint ) const { return joint == 0 ? motor0 : joint == 1 ? motor1 : motor2; }
+
+  // After one of the staged calls below returned false: which drive it stopped at - 0 abduction, 1 hip, 2 knee,
+  // -1 = not one drive (a leg-wide setting, or several at once). The start-up screen and log name the drive from it.
+  int failedJoint() const { return failed_joint; }
 
   // Staged 4-leg initialization; all methods are no-ops for disabled legs.
   bool resetHipKnee();

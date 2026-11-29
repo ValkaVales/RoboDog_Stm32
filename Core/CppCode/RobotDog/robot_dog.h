@@ -7,6 +7,7 @@
 #include "slow_squat.h"
 #include "straight_legs.h"
 #include "leg_calibration.h"
+#include "init_progress.h"
 #include <array>
 
 using namespace zygo;
@@ -67,6 +68,11 @@ private:
   bool is_faulted;
   bool init_completed; // init() has succeeded: the robot is armed and standing (what a soft landing needs)
   double dt_sum_s;
+
+  // The start-up's audience (setInitProgress()) and what it has been told about every drive, so that only changes go out.
+  InitProgress*  init_progress = nullptr;
+  InitMotorState init_shown[LEGS_COUNT][3];
+  bool           init_error_shown = false; // a failure of the start-up has been put on its screen already
 
   // What latched the fault: "what (leg X)". Empty while not faulted. For the operator screen.
   char last_error[96];
@@ -192,6 +198,9 @@ public:
   ~RobotDog();
 
   bool init();
+
+  // Who is shown the start-up as it goes (init() calls it from inside, drive by drive); nullptr = nobody. Set before init().
+  void setInitProgress( InitProgress* progress ) { init_progress = progress; }
 
   // Back to the state right after init():
   // clears the fault latch, the accumulated time, the gait generator, the jump controller, the velocity command and the residual offsets.
@@ -322,6 +331,23 @@ private:
 
   // Ramps every active leg from its current pose to config.startup_stand_foot_m, all legs together, then waits for every motor.
   bool moveAllLegsToStand();
+
+  // init() itself; init() adds the end of the start-up's report (InitProgress::finished()).
+  bool initRobot();
+
+  // The start-up's report: to the log and to init_progress. Legs by index (DogLegId), joints 0 abduction, 1 hip, 2 knee.
+  void initShowAll();                                          // every drive as it is before the first stage
+  void initStage( int number, char const* title );
+  void initMotor( int leg, int joint, InitMotorState state ); // only a change goes out
+  void initLegMotors( int leg, InitMotorState state );        // all three drives of the leg
+  void initNote( char const* fmt, ... );                      // "Startup: ..." in the log, and the screen's note line
+  // A failure: the drive (or the whole leg, joint < 0; or nothing in particular, leg < 0) is shown FAILED, the rest stops "working",
+  // the cause goes to the log and the screen - and the fault is latched (fail()). Returns false, for "return initFailed( ... );".
+  bool initFailed( int leg, int joint, char const* what );
+#if defined(DOG_PLATFORM_STM32)
+  bool initResetDrive( int leg, int joint );                  // clear errors + IDLE confirmed, one drive
+  bool initLegFailed( int leg, char const* what );            // a staged LegActuatorsGim call failed: the drive it names (failedJoint())
+#endif
 
   // Logs what failed and on which leg ("-" = not leg-specific) and latches the fault. Start-up and run time alike.
   // A robot that was up and running is first lowered to the floor (startFaultLanding()); anything else is disarmed at once.

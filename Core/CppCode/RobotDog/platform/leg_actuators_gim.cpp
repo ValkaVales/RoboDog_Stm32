@@ -122,77 +122,114 @@ bool LegActuatorsGim::legacyInit() // legacy: single-leg initialization for manu
   return true;
 }
 
+void LegActuatorsGim::nameDrives( char const* leg_name )
+{
+  motor0.setName( leg_name, "abduction" );
+  motor1.setName( leg_name, "hip" );
+  motor2.setName( leg_name, "knee" );
+}
+
 bool LegActuatorsGim::resetHipKnee()
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
-  return motor1.reset() && motor2.reset();
+  if ( !motor1.reset() ) { failed_joint = 1; return false; }
+  if ( !motor2.reset() ) { failed_joint = 2; return false; }
+  return true;
 }
 
 bool LegActuatorsGim::resetAbduction()
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
-  return motor0.reset();
+  if ( !motor0.reset() ) { failed_joint = 0; return false; }
+  return true;
 }
 
 bool LegActuatorsGim::startAbductionIndexSearch()
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
-  return motor0.requestEncoderIndexSearch();
+  if ( !motor0.requestEncoderIndexSearch() ) { failed_joint = 0; return false; }
+  return true;
 }
 
 bool LegActuatorsGim::prepareForClosedLoop()
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
   // The four abduction index searches MUST have finished before this phase.
   // IMPORTANT: the motor-side index does NOT provide an absolute OUTPUT zero through the printed 9:1 reduction.
   // Keep the mechanical output reference calibrated separately; do not confuse INDEX_SEARCH with output homing.
-  if ( motor0.checkHasFault() || motor1.checkHasFault() || motor2.checkHasFault() )
-    return false;
+  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  for ( int j = 0; j < 3; ++j )
+    if ( motors[j]->checkHasFault() )
+    {
+      failed_joint = j;
+      return false;
+    }
 
   // Configured while still IDLE. Enabling is deliberately done only after a valid current-position target has been queued.
-  if ( !applyArmingLimits()
-    || !motor0.setModePosition()
-    || !motor1.setModePosition()
-    || !motor2.setModePosition()
-    )
-    return false;
+  if ( !applyArmingLimits() )
+    return false; // it has set failed_joint
+
+  for ( int j = 0; j < 3; ++j )
+    if ( !motors[j]->setModePosition() )
+    {
+      failed_joint = j;
+      return false;
+    }
 
   if ( !waitForFreshEncoders() )
-    return false;
+    return false; // it has set failed_joint
 
   if ( !motor1.alignZeroToJointRange( q1_min_deg, q1_max_deg ) )
+  {
+    failed_joint = 1;
     return false;
+  }
 
   // a2 = q1 + q2: choose the knee unwrap window around actual q1, not around the union of both hip/knee limits (which could exceed 360 deg).
   const Real a1_deg = motor1.curPosDeg( true );
   if ( !motor2.alignZeroToJointRange( a1_deg + q2_min_deg, a1_deg + q2_max_deg ) )
+  {
+    failed_joint = 2;
     return false;
+  }
 
-  return holdCurrentPosition(); // queue safe target while IDLE
+  return holdCurrentPosition(); // queue safe target while IDLE; it sets failed_joint
 }
 
 bool LegActuatorsGim::requestClosedLoop()
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
+  // All three go out whatever happens to one of them; the first that failed is the one reported.
   bool ok = true;
-  if ( !motor0.requestStateClosedLoop() ) ok = false;
-  if ( !motor1.requestStateClosedLoop() ) ok = false;
-  if ( !motor2.requestStateClosedLoop() ) ok = false;
+  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  for ( int j = 0; j < 3; ++j )
+    if ( !motors[j]->requestStateClosedLoop() )
+    {
+      if ( ok )
+        failed_joint = j;
+      ok = false;
+    }
   return ok;
 }
 
 bool LegActuatorsGim::confirmHold()
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
@@ -211,13 +248,13 @@ bool LegActuatorsGim::applyRunLimits()
 
 bool LegActuatorsGim::applyLimits( bool arming )
 {
+  failed_joint = -1;
   if ( !enabled )
     return true;
 
   Gim6010*              const motors[3] = { &motor0, &motor1, &motor2 };
   ActuatorConfig const* const cfgs  [3] = { &cfg0,   &cfg1,   &cfg2   };
   Real                  const kts   [3] = { kt0,     kt1,     kt2     };
-  char const*           const names [3] = { "abduction", "hip", "knee" };
 
   // All three Kt are checked before ANY drive gets new limits: no half-configured leg.
   Real current_A[3];
@@ -226,7 +263,8 @@ bool LegActuatorsGim::applyLimits( bool arming )
   {
     if ( !std::isfinite( kts[i] ) || kts[i] < MIN_PLAUSIBLE_KT_NM_PER_A || kts[i] > MAX_PLAUSIBLE_KT_NM_PER_A )
     {
-      DOG_LOG_ERR( "LegActuatorsGim: %s Kt %0.3f N*m/A is not set or implausible - set Setup::motorN_kt_nm_per_a", names[i], kts[i] );
+      DOG_LOG_ERR( "LegActuatorsGim: %s Kt %0.3f N*m/A is not set or implausible - set Setup::motorN_kt_nm_per_a", motors[i]->tag(), kts[i] );
+      failed_joint = i;
       return false;
     }
 
@@ -248,7 +286,10 @@ bool LegActuatorsGim::applyLimits( bool arming )
       : motors[i]->setLimitsDegSimple( cfgs[i]->max_velocity_deg_s,                        current_A[i] );
 
     if ( !ok )
+    {
+      failed_joint = i;
       return false;
+    }
   }
 
   DOG_LOG( "LegActuatorsGim: %s limits  abduction %0.1f A (%0.1f N*m)  hip %0.1f A (%0.1f N*m)  knee %0.1f A (%0.1f N*m)",
@@ -619,7 +660,18 @@ bool LegActuatorsGim::waitForFreshEncoders( u32 timeout_ms )
     HAL_Delay( 5 );
   }
 
-  DOG_LOG_ERR( "LegActuatorsGim: no fresh encoder data within %lu ms", timeout_ms );
+  // Which of them: the first stale one is the one reported (failed_joint), all of them are named in the log.
+  const u32 now = HAL_GetTick();
+  MotorState const* const ms[3] = { &m0, &m1, &m2 };
+  Gim6010 const*    const motors[3] = { &motor0, &motor1, &motor2 };
+  failed_joint = -1;
+  for ( int j = 0; j < 3; ++j )
+    if ( !encoderIsFresh( now, *ms[j] ) )
+    {
+      if ( failed_joint < 0 )
+        failed_joint = j;
+      DOG_LOG_ERR( "LegActuatorsGim: %s - no fresh encoder data within %lu ms", motors[j]->tag(), timeout_ms );
+    }
   return false;
 }
 
@@ -637,22 +689,28 @@ bool LegActuatorsGim::holdCurrentPosition()
   const Real a1_deg = motor1.curPosDeg( false );
   const Real a2_deg = motor2.curPosDeg( false );
 
-  if ( !motor0.setModePosition()
-    || !motor1.setModePosition()
-    || !motor2.setModePosition()
-    )
-  {
-    DOG_LOG_ERR( "setModePosition() FAILED" );
-    return false;
-  }
+  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  for ( int j = 0; j < 3; ++j )
+    if ( !motors[j]->setModePosition() )
+    {
+      DOG_LOG_ERR( "%s: setModePosition() FAILED", motors[j]->tag() );
+      failed_joint = j;
+      return false;
+    }
 
   // A fresh hold starts WITHOUT feed-forward: it is the start-up and re-arming path, and RobotDog fades the load in afterwards.
   torque_ff = LegActuatorTorques();
 
+  // All three go out whatever happens to one of them; the first that failed is the one reported.
+  const Real a_deg[3] = { a0_deg, a1_deg, a2_deg };
   bool ok = true;
-  if ( !motor0.setAngleDeg( a0_deg ) ) ok = false;
-  if ( !motor1.setAngleDeg( a1_deg ) ) ok = false;
-  if ( !motor2.setAngleDeg( a2_deg ) ) ok = false;
+  for ( int j = 0; j < 3; ++j )
+    if ( !motors[j]->setAngleDeg( a_deg[j] ) )
+    {
+      if ( ok )
+        failed_joint = j;
+      ok = false;
+    }
 
   if ( ok )
   {
