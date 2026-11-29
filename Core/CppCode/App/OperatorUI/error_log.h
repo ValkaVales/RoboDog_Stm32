@@ -11,6 +11,8 @@ using namespace zygo;
 // push() is called from the logErr() hook - i.e. from ANY context, interrupts included - so it only copies the text into
 // a fixed ring under a short critical section: no heap, no drawing, no waiting. The screen reads the lines later,
 // from the main loop, at its own pace.
+// What it keeps is the screen's short version of the line (UI/screen_text.h): the leg and joint as "FR Abd", no "RobotDog: " in front,
+// the explanation dropped if the line is too long - one line of 45 characters. The UART has had the full message.
 class ErrorLog
 {
 public:

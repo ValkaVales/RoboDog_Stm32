@@ -224,7 +224,7 @@ bool SimpleJumpController::updateWaitingForLegs(
   if ( now_ms - timeout_start_ms >= timeout_ms )
   {
     DOG_LOG_ERR(
-      "SimpleJump timeout: phase %d, max foot error %.1f mm, feedback errors %d",
+      "SimpleJump timeout in phase %d - max foot error %.1f mm, feedback errors %d",
       static_cast<int>( simple_jump_phase ),
       max_distance_m * 1000.0f,
       feedback_errors

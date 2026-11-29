@@ -40,13 +40,13 @@ bool StraightLegsController::start( Vector3 const& stand_pos, double time )
 
     if ( !leg->kinematics().inverse( stand_pos, seed, stand_q[i] ) )
     {
-      DOG_LOG_ERR( "StraightLegs: leg %s has no stand pose at (%0.1f, %0.1f, %0.1f) mm", leg->name(), stand_pos.x * 1000.0f, stand_pos.y * 1000.0f, stand_pos.z * 1000.0f );
+      DOG_LOG_ERR( "StraightLegs: %s has no stand pose - target (%0.1f, %0.1f, %0.1f) mm", leg->name(), stand_pos.x * 1000.0f, stand_pos.y * 1000.0f, stand_pos.z * 1000.0f );
       return false;
     }
 
     if ( !leg->kinematics().isInsideLimits( zero_q ) )
     {
-      DOG_LOG_ERR( "StraightLegs: all joints at zero is outside the joint limits of leg %s", leg->name() );
+      DOG_LOG_ERR( "StraightLegs: %s zero pose outside its limits - all joints at zero is outside the joint limits", leg->name() );
       return false;
     }
   }

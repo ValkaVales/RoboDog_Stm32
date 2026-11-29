@@ -41,6 +41,7 @@ App::App(
 
   , screen ( gr, false )
   , operator_ui     ( screen )
+  , init_screen     ( gr )
 
   , spi_ports_mt6701 ( NULL, 0, NULL, 0, MT6701_CS_PORT, MT6701_CS_PIN )
   , mt6701 ( hspi_mt6701, spi_ports_mt6701 )
@@ -73,12 +74,21 @@ void App::run()
   if ( !runBenchTestsBeforeRobot( can_motors_front, can_motors_rear, gr, robot_dog_config ) )
     haltWithMessage( "bench test - no robot start" );
 
-  operator_ui.setStatusOverride( "init..." );
-  operator_ui.update( HAL_GetTick() ); // show it: init() blocks for several seconds
+  // The start-up on its own screen: the robot from above, its twelve drives in colour - which one is being started, which are fine,
+  // which one failed (UI/init_screen.h). init() blocks for several seconds and reports to it drive by drive.
+  operator_ui.pauseDrawing( true );
+  init_screen.begin();
+  robot->setInitProgress( &init_screen );
 
   const bool init_ok = robot->init();
 
+  robot->setInitProgress( nullptr );
   operator_ui.setStatusOverride( "" );
+
+  // Started: the operator screen comes back at once. Failed: the start-up screen stays, with the drive in red,
+  // until any button brings the operator screen (the error list) back.
+  if ( init_ok )
+    operator_ui.pauseDrawing( false );
 
   // The robot is not attached to the screen yet: while a bench test moves the legs, the menu must not be able to start a mode.
   const bool bench_ok = init_ok && runBenchTestsAfterInit( *robot, operator_ui );

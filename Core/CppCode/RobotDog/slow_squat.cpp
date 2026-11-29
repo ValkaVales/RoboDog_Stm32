@@ -36,7 +36,7 @@ bool SlowSquatController::startSquat( SlowSquatParams const& p, double time )
     || !std::isfinite( p.period_s ) || p.period_s < Real(1.0)
     || p.cycles < 0 )
   {
-    DOG_LOG_ERR( "SlowSquat: bad params  depth %0.3f m  period %0.2f s  cycles %d", p.depth_m, p.period_s, p.cycles );
+    DOG_LOG_ERR( "SlowSquat: bad params - depth %0.3f m, period %0.2f s, cycles %d", p.depth_m, p.period_s, p.cycles );
     return false;
   }
 
@@ -157,7 +157,7 @@ bool SlowSquatController::update( double time )
 
   if ( !moveAllActiveLegsTo( legs, target ) )
   {
-    DOG_LOG_ERR( "SlowSquat: could not command the legs at z = %0.1f mm", target.z * 1000.0f );
+    DOG_LOG_ERR( "SlowSquat: legs not commanded (z = %0.1f mm)", target.z * 1000.0f );
     return false;
   }
 

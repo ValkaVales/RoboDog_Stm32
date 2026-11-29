@@ -160,7 +160,7 @@ bool LegCalibrationController::start( Vector3 const& stand_pos, double time, Leg
     }
     if ( search_leg_m[s] < MIN_SEARCH_M )
     {
-      DOG_LOG_ERR( "LegCalibration: %s can look for the floor only %0.0f mm below its stance height (a straight leg: a positive trim?) - not started",
+      DOG_LOG_ERR( "LegCalibration: %s: floor search only %0.0f mm deep - not started (below its stance height; a straight leg: a positive trim?)",
                    legs[s]->name(), search_leg_m[s] * MILLIMETERS_IN_METER );
       return false;
     }
@@ -507,7 +507,7 @@ bool LegCalibrationController::update( double time )
         for ( int j = 0; j < 2; ++j )
           if ( std::fabs( ff[j] ) < LEARN_MIN_FF_NM || std::fabs( drv[j] ) < LEARN_MIN_SHARE * std::fabs( ff[j] ) )
           {
-            DOG_LOG_ERR( "LegCalibration: the %s %s carries %0.2f N*m of the %0.2f planned - is the robot standing on the floor? Not started",
+            DOG_LOG_ERR( "LegCalibration: %s %s carries only %0.1f of %0.1f N*m - is the robot standing on the floor? Not started",
                          legs[i]->name(), j == 0 ? "hip" : "knee", std::fabs( drv[j] ), std::fabs( ff[j] ) );
             failed = true;
             finish( time, "not started" );
@@ -893,8 +893,8 @@ bool LegCalibrationController::planTurn()
 
     if ( turn_n >= MAX_TURN_STEPS || idle >= LEGS_COUNT )
     {
-      DOG_LOG_ERR( "LegCalibration: a turn of %0.0f deg does not fit %d steps with turn_reach_deg %0.1f - not started",
-                   params.turn_deg, MAX_TURN_STEPS, params.turn_reach_deg );
+      DOG_LOG_ERR( "LegCalibration: the turn does not fit %d steps - not started (%0.0f deg, turn_reach_deg %0.1f)",
+                   MAX_TURN_STEPS, params.turn_deg, params.turn_reach_deg );
       return false;
     }
 
@@ -1001,8 +1001,8 @@ bool LegCalibrationController::reachable( Vector3 const target[LEGS_COUNT], char
   for ( int i = 0; i < LEGS_COUNT; ++i )
     if ( !canReach( i, target[i] ) )
     {
-      DOG_LOG_ERR( "LegCalibration: %s cannot reach (%0.1f, %0.1f, %0.1f) mm while %s - not started",
-                   legs[i]->name(), target[i].x * 1000.0f, target[i].y * 1000.0f, target[i].z * 1000.0f, what );
+      DOG_LOG_ERR( "LegCalibration: %s out of reach while %s - not started (target %0.1f, %0.1f, %0.1f mm)",
+                   legs[i]->name(), what, target[i].x * 1000.0f, target[i].y * 1000.0f, target[i].z * 1000.0f );
       return false;
     }
   return true;

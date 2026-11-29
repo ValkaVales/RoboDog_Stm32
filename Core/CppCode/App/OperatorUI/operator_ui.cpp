@@ -100,10 +100,34 @@ void OperatorUI::setStatusOverride( char const* text )
   shown_status = -1;
 }
 
+void OperatorUI::pauseDrawing( bool pause )
+{
+  if ( drawing_paused && !pause )
+    full_redraw_pending = true;
+
+  drawing_paused = pause;
+}
+
+// A button pressed while another screen is shown: this one comes back. true = the press is used up by that.
+static bool resumeOnPress( bool& paused )
+{
+  if ( !paused )
+    return false;
+
+  paused = false;
+  return true;
+}
+
 // ------------------------------------------------------------------------------------------------- buttons
 
 void OperatorUI::onLeft_ButtonPressed()
 {
+  if ( resumeOnPress( drawing_paused ) )
+  {
+    full_redraw_pending = true;
+    return;
+  }
+
   if ( menu_size == 0 )
     return;
 
@@ -113,6 +137,12 @@ void OperatorUI::onLeft_ButtonPressed()
 
 void OperatorUI::onRight_ButtonPressed()
 {
+  if ( resumeOnPress( drawing_paused ) )
+  {
+    full_redraw_pending = true;
+    return;
+  }
+
   if ( menu_size == 0 )
     return;
 
@@ -122,6 +152,12 @@ void OperatorUI::onRight_ButtonPressed()
 
 void OperatorUI::onOk_ButtonPressed()
 {
+  if ( resumeOnPress( drawing_paused ) )
+  {
+    full_redraw_pending = true;
+    return;
+  }
+
   if ( !robot || menu_size == 0 )
     return;
 
@@ -151,6 +187,9 @@ void OperatorUI::onStop_ButtonsPressed()
 {
   stop_request = true;
 
+  if ( resumeOnPress( drawing_paused ) )
+    full_redraw_pending = true; // and on: the stop is never swallowed
+
   if ( !robot || robot->isStopped() )
     return;
 
@@ -166,6 +205,9 @@ void OperatorUI::onStop_ButtonsPressed()
 // The menu cursor goes to "Hold" too, so a hasty OK afterwards does not start again what was just left.
 void OperatorUI::onLong_ButtonHeld()
 {
+  if ( resumeOnPress( drawing_paused ) )
+    full_redraw_pending = true; // and on, as always
+
   if ( !robot || robot->isStopped() )
     return; // lying down or faulted: there is no stand to go to, and the status line says why
 
@@ -218,8 +260,27 @@ void OperatorUI::update( u32 now_ms )
     buttons.update();
   }
 
+  if ( drawing_paused )
+    return;
+
   if ( now_ms - last_draw_ms < MIN_DRAW_INTERVAL_MS )
     return;
+
+  if ( full_redraw_pending )
+  {
+    // Back from another screen: the background and every piece again. One slow draw (the whole screen), then the pieces as usual.
+    full_redraw_pending = false;
+    screen.redraw( true );
+
+    shown_status        = -1;
+    shown_mode_key      = -1;
+    desired_dirty       = true;
+    shown_error_total   = errors.totalCount() + 1; // anything but the real count: the counter and the lines are drawn again
+    error_lines_pending = 0;
+
+    last_draw_ms = now_ms;
+    return;
+  }
 
   if ( drawOnePiece() )
     last_draw_ms = now_ms;

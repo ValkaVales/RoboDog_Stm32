@@ -1,4 +1,5 @@
 #include "init_screen.h"
+#include "screen_text.h"
 #include "color_scheme.h"
 #include <stdio.h>
 #include <string.h>
@@ -102,31 +103,9 @@ void InitScreen::note( char const* text_line )
   drawLine( Y_NOTE, text_line, COLOR_WHITE );
 }
 
-// The cause takes both bottom lines if it needs them ("Front Right abduction (CAN0 #4): index search timeout" is 53 characters):
-// what was going on does not matter any more. Broken at the last space that fits.
 void InitScreen::error( char const* text_line )
 {
-  const char* t = text_line ? text_line : "";
-  const int len = (int)strlen( t );
-
-  if ( len <= LINE_CHARS )
-  {
-    drawLine( Y_ERROR, t, STATUS_FAULT_COLOR );
-    return;
-  }
-
-  int cut = LINE_CHARS;
-  for ( int i = LINE_CHARS; i > LINE_CHARS / 2; --i )
-    if ( t[i] == ' ' )
-    {
-      cut = i;
-      break;
-    }
-
-  char first[LINE_CHARS + 1];
-  snprintf( first, sizeof(first), "%.*s", cut, t );
-  drawLine( Y_NOTE , first, STATUS_FAULT_COLOR );
-  drawLine( Y_ERROR, t[cut] == ' ' ? t + cut + 1 : t + cut, STATUS_FAULT_COLOR );
+  drawLine( Y_ERROR, text_line, STATUS_FAULT_COLOR );
 }
 
 void InitScreen::finished( bool ok )
@@ -240,10 +219,11 @@ void InitScreen::drawStage( MyColor color )
   text( 4, Y_STAGE, stage_title, MyFont::FONT_11_18, color, BK_COLOR );
 }
 
+// In the screen's short form, as the error lines have it (screen_text.h): "FR Abd: index search".
 void InitScreen::drawLine( i16 y, char const* text_line, MyColor color )
 {
   char s[LINE_CHARS + 1];
-  snprintf( s, sizeof(s), "%s", text_line ? text_line : "" );
+  compactForScreen( text_line, s, sizeof(s), LINE_CHARS );
 
   gr.fillRect( 0, y, SCREEN_W, LINE_H, BK_COLOR, INIT_BUFFERED );
   text( 2, y, s, MyFont::FONT_7_10, color, BK_COLOR );

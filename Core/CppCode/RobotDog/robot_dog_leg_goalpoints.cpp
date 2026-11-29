@@ -10,9 +10,10 @@ bool RobotDog_Leg::calcJointAnglesForFootTarget( Vector3 const& target_local_pos
 
   if ( !leg_kinematics.inverse( target_local_pos_m, preferred_q, out_q ) )
   {
-    DOG_LOG_ERR( "inverse kinematics failed.  prev_goal_point_idx %d  target_pos (%5.1f, %5.1f, %5.1f)"
-        , prev_goal_point_idx
-        , target_local_pos_m.x * 1000.0f, target_local_pos_m.y * 1000.0f, target_local_pos_m.z * 1000.0f );
+    DOG_LOG_ERR( "%s: inverse kinematics failed - target (%5.1f, %5.1f, %5.1f) mm, prev_goal_point_idx %d"
+        , leg_name
+        , target_local_pos_m.x * 1000.0f, target_local_pos_m.y * 1000.0f, target_local_pos_m.z * 1000.0f
+        , prev_goal_point_idx );
     return false;
   }
 
@@ -33,7 +34,7 @@ bool RobotDog_Leg::calcJointAnglesForReachableFootTarget( Vector3 const& target_
 
   if ( !leg_kinematics.inverse( from, current_q, out_q ) )
   {
-    DOG_LOG_ERR( "inverse kinematics failed even for the current foot position (%5.1f, %5.1f, %5.1f)", from.x * 1000.0f, from.y * 1000.0f, from.z * 1000.0f );
+    DOG_LOG_ERR( "%s: IK fails even at the current foot (%5.1f, %5.1f, %5.1f)", leg_name, from.x * 1000.0f, from.y * 1000.0f, from.z * 1000.0f );
     return false;
   }
 
@@ -105,7 +106,7 @@ void RobotDog_Leg::moveToNextGoalPoint( int next_goal_point_idx )
     }
   }
 
-  DOG_LOG_ERR( "RobotDog_Leg::moveToNextGoalPoint( next_goal_point_idx %d )  No reachable goal points", next_goal_point_idx );
+  DOG_LOG_ERR( "%s: no reachable goal points (moveToNextGoalPoint, next_goal_point_idx %d)", leg_name, next_goal_point_idx );
 }
 
 void RobotDog_Leg::initGoalPoints()

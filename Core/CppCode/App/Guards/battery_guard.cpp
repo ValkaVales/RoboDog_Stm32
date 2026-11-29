@@ -105,7 +105,7 @@ void BatteryGuard::update( u32 now_ms )
     if ( !no_data_reported && now_ms - started_ms >= NO_DATA_WARN_MS && cur_level == Level::UNKNOWN )
     {
       no_data_reported = true;
-      logErr( "BatteryGuard: no usable bus voltage from the drives - the battery is NOT watched" );
+      logErr( "BatteryGuard: no bus voltage from any drive - the battery is NOT watched" );
     }
     return;
   }

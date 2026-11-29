@@ -105,7 +105,7 @@ bool RobotDog_Leg::setJointAnglesRad( phys::JointAngles const& q )
 
   if ( !leg_kinematics.isInsideLimits( q ) )
   {
-    DOG_LOG_ERR( "setJointAnglesRad: target outside joint limits: q=(%0.2f, %0.2f, %0.2f) deg", RAD2DEG(q.q0), RAD2DEG(q.q1), RAD2DEG(q.q2) );
+    DOG_LOG_ERR( "%s: target outside joint limits - q=(%0.2f, %0.2f, %0.2f) deg", name(), RAD2DEG(q.q0), RAD2DEG(q.q1), RAD2DEG(q.q2) );
     return false;
   }
 

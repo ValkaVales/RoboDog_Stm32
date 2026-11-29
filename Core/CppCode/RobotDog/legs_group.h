@@ -74,7 +74,7 @@ inline bool allActiveLegsCanReach( LegsArray const& legs, Vector3 const& target,
     phys::JointAngles q;
     if ( !leg->kinematics().inverse( target, seed, q ) )
     {
-      DOG_LOG_ERR( "%s: leg %s cannot reach (%0.1f, %0.1f, %0.1f) mm on its knee branch within the joint limits",
+      DOG_LOG_ERR( "%s: %s out of reach - target (%0.1f, %0.1f, %0.1f) mm, on its knee branch within the joint limits",
                    what, leg->name(), target.x * 1000.0f, target.y * 1000.0f, target.z * 1000.0f );
       return false;
     }

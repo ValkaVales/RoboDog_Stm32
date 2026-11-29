@@ -4,6 +4,7 @@
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
 #include "OperatorUi/operator_ui.h"
+#include "UI/init_screen.h"
 
 
 // The composition root: owns the hardware objects and the robot, runs the start-up and the control loop.
@@ -26,6 +27,7 @@ private:
 
   UiController screen;
   OperatorUI   operator_ui;
+  InitScreen   init_screen; // the start-up's own screen (RobotDog::init() reports to it drive by drive)
 
   SpiPorts spi_ports_mt6701;
   Mt6701   mt6701; // not used by the robot yet; constructed so its CS pin is configured

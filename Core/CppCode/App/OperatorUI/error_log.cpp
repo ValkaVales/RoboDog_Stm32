@@ -1,4 +1,5 @@
 #include <App/OperatorUI/error_log.h>
+#include "UI/screen_text.h"
 #include "main.h"
 #include "Dbg/dbg.h"
 #include <string.h>
@@ -25,20 +26,15 @@ void ErrorLog::push( char const* msg )
   if ( !msg )
     return;
 
+  // The screen's own, short version of the line (the UART has had the full one): "FR Abd: no position target sent for 120 ms".
+  // Made before the critical section - it only works on its own stack buffer.
+  char line[LINE_LEN];
+  compactForScreen( msg, line, sizeof(line), LINE_LEN - 1 );
+
   const uint32_t primask = __get_PRIMASK();
   __disable_irq();
 
-  char* dst = lines[ total % LINES ];
-  strncpy( dst, msg, LINE_LEN - 1 );
-  dst[LINE_LEN - 1] = '\0';
-
-  // One screen line: cut at the first line break.
-  for ( char* p = dst; *p; ++p )
-    if ( *p == '\r' || *p == '\n' )
-    {
-      *p = '\0';
-      break;
-    }
+  memcpy( lines[ total % LINES ], line, LINE_LEN );
 
   total = total + 1;
 

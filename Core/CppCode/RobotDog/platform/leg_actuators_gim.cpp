@@ -263,7 +263,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
   {
     if ( !std::isfinite( kts[i] ) || kts[i] < MIN_PLAUSIBLE_KT_NM_PER_A || kts[i] > MAX_PLAUSIBLE_KT_NM_PER_A )
     {
-      DOG_LOG_ERR( "LegActuatorsGim: %s Kt %0.3f N*m/A is not set or implausible - set Setup::motorN_kt_nm_per_a", motors[i]->tag(), kts[i] );
+      DOG_LOG_ERR( "LegActuatorsGim: %s: Kt %0.3f N*m/A not set / implausible - set Setup::motorN_kt_nm_per_a", motors[i]->tag(), kts[i] );
       failed_joint = i;
       return false;
     }
@@ -274,7 +274,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
   // 0 = no compensation, on purpose. Anything else below the plausible range would send the drives degrees ahead of their links.
   if ( stiffness_nm_per_rad != 0.0f && !( stiffness_nm_per_rad >= MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD ) )
   {
-    DOG_LOG_ERR( "LegActuatorsGim: hip / knee stiffness %0.1f N*m/rad is implausible (0 = off, otherwise at least %0.0f) - check Setup::hip_knee_stiffness_nm_per_rad",
+    DOG_LOG_ERR( "LegActuatorsGim: hip/knee stiffness %0.1f N*m/rad: implausible (0 = off, otherwise at least %0.0f) - check Setup::hip_knee_stiffness_nm_per_rad",
                  stiffness_nm_per_rad, MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD );
     return false;
   }
@@ -317,12 +317,12 @@ bool LegActuatorsGim::checkRuntimeHealth( u32 now, bool quiet ) const
                                static_cast<uint8_t>( Gim6010_AxisState::CLOSED_LOOP_CONTROL ) ) )
     {
       if ( !quiet )
-        DOG_LOG_ERR( "Drive slot %u: state %u err 0x%08lX enc_age %lu hb_age %lu ms pos %g vel %g",
-                     slot, static_cast<unsigned>( m.heartbeat.axis_state ),
+        DOG_LOG_ERR( "%s: state %u err 0x%lX hb %lu enc %lu ms (slot %u, pos %g, vel %g)",
+                     axis->tag(), static_cast<unsigned>( m.heartbeat.axis_state ),
                      static_cast<unsigned long>( m.heartbeat.axis_error ),
-                     static_cast<unsigned long>( now - m.encoder.last_t ),
                      static_cast<unsigned long>( now - m.heartbeat.last_t ),
-                     static_cast<double>( m.encoder.pos ), static_cast<double>( m.encoder.vel ) );
+                     static_cast<unsigned long>( now - m.encoder.last_t ),
+                     slot, static_cast<double>( m.encoder.pos ), static_cast<double>( m.encoder.vel ) );
       return false;
     }
   }
@@ -396,7 +396,7 @@ void LegActuatorsGim::monitorTracking( u32 now, char const* leg_name )
 
     tracking_last_warn_ms[i] = now ? now : 1;
 
-    DOG_LOG_ERR( "Tracking: %s %s is %+0.1f deg off target for %lu ms (target %0.1f, actual %0.1f)",
+    DOG_LOG_ERR( "Tracking: %s %s %+0.1f deg off for %lu ms (target %0.1f, actual %0.1f)",
                  leg_name, names[i], static_cast<double>( error_deg ), static_cast<unsigned long>( far_for_ms ),
                  static_cast<double>( target_deg ), static_cast<double>( actual_deg ) );
   }
@@ -518,8 +518,11 @@ bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
     || !encoderIsFresh( now, m2 )
     )
   {
+    // The first stale drive by its name; the ages of all three after it.
+    Gim6010 const& stale = !encoderIsFresh( now, m0 ) ? motor0 : !encoderIsFresh( now, m1 ) ? motor1 : motor2;
     DOG_LOG_ERR(
-      "readJointAnglesRad: stale encoder data: ages %lu %lu %lu ms",
+      "%s: stale encoder data - ages abduction %lu, hip %lu, knee %lu ms (readJointAnglesRad)",
+      stale.tag(),
       now - m0.encoder.last_t,
       now - m1.encoder.last_t,
       now - m2.encoder.last_t
@@ -740,7 +743,7 @@ bool LegActuatorsGim::moveToJointAnglesSlowly( phys::JointAngles const& target_q
 {
   if ( !std::isfinite( velocity_deg_s ) || velocity_deg_s <= EPSILON )
   {
-    DOG_LOG_ERR( "moveToJointAnglesSlowly: invalid velocity %0.3f deg/s", velocity_deg_s );
+    DOG_LOG_ERR( "Slow move: invalid velocity %0.3f deg/s (moveToJointAnglesSlowly)", velocity_deg_s );
     return false;
   }
 
@@ -784,7 +787,7 @@ bool LegActuatorsGim::moveToJointAnglesSlowly( phys::JointAngles const& target_q
 
     if ( !setJointAnglesRad( q ) )
     {
-      DOG_LOG_ERR( "moveToJointAnglesSlowly: command failed at step %d/%d", i, steps );
+      DOG_LOG_ERR( "Slow move: command failed at step %d/%d (moveToJointAnglesSlowly)", i, steps );
       return false;
     }
 

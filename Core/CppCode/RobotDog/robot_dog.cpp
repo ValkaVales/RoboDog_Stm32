@@ -437,7 +437,7 @@ bool RobotDog::initRobot()
     RobotDog_Leg* leg = legs[i];
     if ( leg->isActive() && !index_search_finished[i] )
     {
-      DOG_LOG_ERR( "Index timeout %s (no IDLE after the index search within 12 s)", leg->abduction().tag() );
+      DOG_LOG_ERR( "Index timeout %s - no IDLE after the index search within 12 s", leg->abduction().tag() );
       initMotor( i, 0, InitMotorState::FAILED );
       if ( index_failed_leg < 0 )
         index_failed_leg = i;
@@ -890,7 +890,7 @@ bool RobotDog::moveAllLegsToStand()
     RobotDog_Leg* leg = legs[i];
     if ( leg->isActive() && !leg->motors().waitForTargetAngles() )
     {
-      DOG_LOG_ERR( "moveAllLegsToStand: leg %s did not reach the stand pose", LEG_NAMES[i] );
+      DOG_LOG_ERR( "Stand: %s did not reach the stand pose", LEG_NAMES[i] );
       return false;
     }
   }
@@ -952,7 +952,7 @@ bool RobotDog::moveAllLegsToStand()
     HAL_Delay( 10 );
   }
 
-  DOG_LOG_ERR( "Stand: one or more legs did not settle within %u ms", MAX_WAIT_TIME_MS );
+  DOG_LOG_ERR( "Stand: not all legs settled within %u ms", MAX_WAIT_TIME_MS );
 #endif
   return false;
 }
@@ -1913,7 +1913,7 @@ void RobotDog::updateFaultLanding( Real dt )
 
   if ( !std::isfinite( dt ) || dt <= 0.0f )
   {
-    DOG_LOG_ERR( "RobotDog: soft landing - invalid dt %0.7f, disarming", dt );
+    DOG_LOG_ERR( "RobotDog: soft landing: invalid dt, disarming (dt %0.7f)", dt );
     finishFault();
     return;
   }
@@ -1923,7 +1923,7 @@ void RobotDog::updateFaultLanding( Real dt )
 
   if ( time - landing.first_start_time_s > LANDING_TIMEOUT_S )
   {
-    DOG_LOG_ERR( "RobotDog: soft landing - not finished in %0.0f s, disarming", LANDING_TIMEOUT_S );
+    DOG_LOG_ERR( "RobotDog: soft landing: not done in %0.0f s, disarming", LANDING_TIMEOUT_S );
     finishFault();
     return;
   }
@@ -1948,7 +1948,7 @@ void RobotDog::updateFaultLanding( Real dt )
 
     if ( !planFaultLanding( time ) )
     {
-      DOG_LOG_ERR( "RobotDog: soft landing - no leg left to do it, disarming" );
+      DOG_LOG_ERR( "RobotDog: soft landing: no leg left for it, disarming" );
       finishFault();
       return;
     }
@@ -2111,13 +2111,13 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
   if ( is_stopped )
   {
     // The reason first: the screen shows only the beginning of an error line.
-    DOG_LOG_ERR( "Refused, the robot is %s: mode %s", is_faulted ? "faulted" : "lying down", modeName( mode ) );
+    DOG_LOG_ERR( "Refused (%s): %s", is_faulted ? "faulted" : "lying down", modeName( mode ) );
     return false;
   }
 
   if ( hold_only_reason[0] && mode != RobotMovingMode::HOLD )
   {
-    DOG_LOG_ERR( "Refused, HOLD only (%s): mode %s", hold_only_reason, modeName( mode ) );
+    DOG_LOG_ERR( "Refused, HOLD only: %s (%s)", modeName( mode ), hold_only_reason );
     return false;
   }
 
@@ -2168,7 +2168,7 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
   {
     if ( transition.pending )
     {
-      DOG_LOG_ERR( "Refused, the leg calibration is stopping: start it again once it has stopped" );
+      DOG_LOG_ERR( "Refused: leg calibration still stopping - start it again once it has stopped" );
       return false;
     }
     return true; // already running

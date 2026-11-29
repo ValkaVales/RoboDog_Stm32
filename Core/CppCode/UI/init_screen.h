@@ -14,8 +14,9 @@
 //    60     FL [K][H][A]|front|[A][H][K] FR  the robot
 //           RL [K][H][A]|     |[A][H][K] RR
 //   201  # wait  # now  # ok  # failed  # off   legend           (failed: "any button: error list")
-//   214  Front Left knee (CAN0 #5): reset    what is going on     (failed: the cause, on two lines if it needs them)
-//   227  ... closed loop timeout             why it stopped (red)
+//   214  FL Knee: reset                      what is going on
+//   227  FL Knee: closed loop timeout        why it stopped (red)
+// Both lines in the screen's short form (UI/screen_text.h); the log has the full names, with the bus and the node.
 //
 // Owned by App; begin() clears the whole screen and draws it, the operator screen comes back after init() (OperatorUI::pauseDrawing()).
 class InitScreen : public InitProgress

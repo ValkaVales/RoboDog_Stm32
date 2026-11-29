@@ -56,6 +56,9 @@ private:
 
   bool stop_request = false;       // two buttons were held together (see takeStopRequest())
 
+  bool drawing_paused      = false; // another screen owns the display (the start-up's, UI/init_screen.h) - see pauseDrawing()
+  bool full_redraw_pending = false; // ... and has just given it back: everything is drawn again
+
   u32 last_buttons_ms = 0;
   u32 last_draw_ms    = 0;
 
@@ -70,6 +73,11 @@ public:
 
   // A fixed status line, e.g. "init FAILED" or "halted after init"; "" returns to the robot's own state.
   void setStatusOverride( char const* text );
+
+  // true: draws nothing (the buttons still work) - another screen is on the display. false: the whole operator screen is drawn again.
+  // While paused, Left / Right / OK only bring this screen back (the press does nothing else); two buttons and the long press
+  // bring it back AND do what they always do.
+  void pauseDrawing( bool pause );
 
   void pushError( char const* text ) { errors.push( text ); }
 
