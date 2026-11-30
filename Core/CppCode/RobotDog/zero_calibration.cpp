@@ -16,7 +16,7 @@ static const int    MIN_SAMPLES    = 50;     // new readings per drive and pass,
 static char const* const LEG_SHORT  [LEGS_COUNT] = { "FL", "FR", "RL", "RR" };
 static char const* const LEG_WIRING [LEGS_COUNT] = { "leg_fl", "leg_fr", "leg_rl", "leg_rr" };
 static char const* const JOINT_SHORT[3]          = { "Abd", "Hip", "Knee" };
-static char const* const GROUP_NAMES[3]          = { "abductions", "hips", "knees" };
+static char const* const GROUP_NAMES[2]          = { "abductions", "hips+knees" };
 
 
 // ------------------------------------------------------------------------------------------------- SineFit
@@ -117,7 +117,8 @@ bool ZeroCalibrationController::start( Vector3 const& stand_pos, double time, Ze
   }
 
   if ( !( p.sweep_deg > 0.5f ) || !( p.speed_deg_s > 0.05f ) || !( p.move_speed_deg_s > 0.5f ) || !( p.weight_kg > 0.0f )
-    || !( p.edge_deg >= 0.0f ) || !( 2.0f * p.edge_deg < p.sweep_deg ) || !( p.knee_bend_deg >= 0.0f ) )
+    || !( p.edge_deg >= 0.0f ) || !( 2.0f * p.edge_deg < p.sweep_deg ) || !( p.knee_bend_deg >= 0.0f )
+    || !( p.knee_bend_deg <= 0.5f * p.sweep_deg ) )
   {
     DOG_LOG_ERR( "ZeroCal: bad parameters - not started (sweep %0.1f, speed %0.2f, edge %0.1f deg)", p.sweep_deg, p.speed_deg_s, p.edge_deg );
     return false;
@@ -167,31 +168,28 @@ bool ZeroCalibrationController::start( Vector3 const& stand_pos, double time, Ze
   setStatus( "Zero 1/2: preparing" );
 
   const Real one_way = sweepTime();
-  DOG_LOG( "ZeroCal: started - the robot on its stand, the body level, the feet in the air. Every drive %0.0f deg either way at %0.1f deg/s, "
-           "first WITHOUT the weights, then with %0.1f kg on every foot (it will ask). About %0.0f s per pass",
-           params.sweep_deg, params.speed_deg_s, params.weight_kg, 3.0f * ( 2.0f * one_way + 2.0f * params.dwell_s + 2.0f ) );
+  DOG_LOG( "ZeroCal: started - the robot on its stand, the body level, the feet in the air. The legs straight, every drive %0.0f deg "
+           "either way at %0.1f deg/s, first WITHOUT the weights, then with %0.1f kg on every foot (it will ask). About %0.0f s per pass",
+           params.sweep_deg, params.speed_deg_s, params.weight_kg, GROUPS * ( 2.0f * one_way + 2.0f * params.dwell_s + 2.0f ) );
   return true;
 }
 
-// Actuator angles (deg) of the pose of group g with its drive at s_deg; bend = +1 / -1: which way the knee bends,
-// as in the stand pose (q2 > 0 there: bent backward).
-//   abductions: a0 = s,  a1 = -H/2, a2 = +H/2      the leg bent a little, the foot under the hip
-//   hips:       a0 = 0,  a1 = s,    a2 = +H        the shin held bent forward while the thigh swings
-//   knees:      a0 = 0,  a1 = -H,   a2 = s         the thigh held bent back while the shin swings
-// with H = sweep + knee_bend: the knee (q2 = a2 - a1) never straighter than knee_bend_deg.
+// The pose of group g with its drive(s) at s_deg; the knee bent by knee_bend_deg (relative, q2) all the time - 0: the leg straight.
+// bend = +1 / -1: which way the knee bends, as in the stand pose (q2 > 0 there: bent backward).
+//   abductions:        q = ( s, -b/2, b )      the leg straight down (or a little bent), swinging sideways
+//   hips and knees:    q = ( 0, s - b/2, b )   the whole leg swinging fore and aft about the hip: a1 = s - b/2, a2 = s + b/2
 static phys::JointAngles legPose( int g, Real s_deg, Real sweep_deg, Real knee_bend_deg, Real bend )
 {
-  const Real h = sweep_deg + knee_bend_deg;
-  Real a0 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+  (void)sweep_deg;
+  const Real b = knee_bend_deg * bend;
+  return g == 0 ? phys::JointAngles::fromDeg( s_deg, -0.5f * b, b )
+                : phys::JointAngles::fromDeg( 0.0f, s_deg - 0.5f * b, b );
+}
 
-  switch ( g )
-  {
-  case 0:  a0 = s_deg; a1 = -0.5f * h * bend; a2 = 0.5f * h * bend; break;
-  case 1:  a1 = s_deg; a2 = h * bend;                               break;
-  default: a1 = -h * bend; a2 = s_deg;                              break;
-  }
-
-  return phys::JointAngles::fromDeg( a0, a1, a2 - a1 );
+// The group that sweeps a drive.
+static int groupOf( int joint )
+{
+  return joint == 0 ? 0 : 1;
 }
 
 static Real bendOf( phys::JointAngles const& stand )
@@ -213,7 +211,7 @@ bool ZeroCalibrationController::checkPoses() const
       continue;
 
     const Real bend = bendOf( stand_q[i] );
-    for ( int g = 0; g < JOINTS; ++g )
+    for ( int g = 0; g < GROUPS; ++g )
       for ( Real s : { -params.sweep_deg, Real( 0 ), params.sweep_deg } )
       {
         const phys::JointAngles q = legPose( g, s, params.sweep_deg, params.knee_bend_deg, bend );
@@ -281,11 +279,20 @@ void ZeroCalibrationController::collect( Real s_deg, double dir, double time )
     if ( !leg->motors().readJointAnglesRad( q ) )
       continue; // stale: the robot's own health check deals with a drive that stops answering
 
-    const Real angle_deg = actuatorDeg( q, group );
+    // The drives this group sweeps: the abduction, or the hip and the knee together.
+    const int j_first = group == 0 ? 0 : 1;
+    const int j_last  = group == 0 ? 0 : 2;
+    const phys::JointAngles cmd = legPose( group, s_deg, params.sweep_deg, params.knee_bend_deg, bendOf( stand_q[i] ) );
 
     // A joint that does not follow is held by something: the leg or its weight on the floor, on the stand.
-    const Real cmd_deg = actuatorDeg( legPose( group, s_deg, params.sweep_deg, params.knee_bend_deg, bendOf( stand_q[i] ) ), group );
-    if ( std::fabs( angle_deg - cmd_deg ) > params.max_follow_err_deg )
+    int   worst_j   = j_first;
+    Real  worst_off = 0.0f;
+    for ( int j = j_first; j <= j_last; ++j )
+    {
+      const Real off = actuatorDeg( q, j ) - actuatorDeg( cmd, j );
+      if ( std::fabs( off ) > std::fabs( worst_off ) ) { worst_off = off; worst_j = j; }
+    }
+    if ( std::fabs( worst_off ) > params.max_follow_err_deg )
     {
       if ( follow_bad_since_s[i] < 0.0 )
         follow_bad_since_s[i] = time;
@@ -293,7 +300,7 @@ void ZeroCalibrationController::collect( Real s_deg, double dir, double time )
       {
         char why[96];
         snprintf( why, sizeof(why), "%s %s stuck %0.1f deg off; is the leg or its weight touching something?",
-                  LEG_SHORT[i], JOINT_SHORT[group], angle_deg - cmd_deg );
+                  LEG_SHORT[i], JOINT_SHORT[worst_j], worst_off );
         abort( why );
         return;
       }
@@ -308,8 +315,11 @@ void ZeroCalibrationController::collect( Real s_deg, double dir, double time )
     if ( !leg->motors().readDriveTorquesNm( tau, MAX_IQ_AGE_MS ) )
       continue;
 
-    const Real y = group == 0 ? tau.t0 : group == 1 ? tau.t1 : tau.t2;
-    fit[i][group][pass].add( DEG2RAD( angle_deg ), dir, y );
+    for ( int j = j_first; j <= j_last; ++j )
+    {
+      const Real y = j == 0 ? tau.t0 : j == 1 ? tau.t1 : tau.t2;
+      fit[i][j][pass].add( DEG2RAD( actuatorDeg( q, j ) ), dir, y );
+    }
   }
 }
 
@@ -387,7 +397,7 @@ void ZeroCalibrationController::updateProgress( double time )
   else if ( phase == Phase::DWELL_HIGH ) f = 0.5f;
   else if ( phase == Phase::DOWN )       f = Real( 0.5 ) + Real( 0.5 ) * std::min( Real( 1 ), (Real)phaseT( time ) / one_way );
 
-  const int percent = 5 * (int)( 20.0f * ( group + f ) / JOINTS ); // in steps of 5: a redraw of the status line every ~2 s at most
+  const int percent = 5 * (int)( 20.0f * ( group + f ) / GROUPS ); // in steps of 5: a redraw of the status line every ~2 s at most
   if ( percent == shown_percent )
     return;
 
@@ -484,8 +494,8 @@ bool ZeroCalibrationController::update( double time )
         break;
       }
 
-      // This drive of every leg is done, both ways.
-      if ( ++group < JOINTS )
+      // This group of every leg is done, both ways.
+      if ( ++group < GROUPS )
       {
         phys::JointAngles targets[LEGS_COUNT];
         for ( int i = 0; i < LEGS_COUNT; ++i )
@@ -498,7 +508,7 @@ bool ZeroCalibrationController::update( double time )
 
       if ( pass == 0 )
       {
-        // Where the weights are hung: the abduction pose, the drive at zero.
+        // Where the weights are fixed: the legs straight down, every drive at its zero.
         phys::JointAngles targets[LEGS_COUNT];
         for ( int i = 0; i < LEGS_COUNT; ++i )
           targets[i] = legPose( 0, 0.0f, params.sweep_deg, params.knee_bend_deg, bendOf( stand_q[i] ) );
@@ -529,9 +539,10 @@ bool ZeroCalibrationController::update( double time )
     if ( !ramp.isRunning() )
     {
       setPhase( Phase::WAIT_WEIGHTS, time );
-      setStatus( "hang %0.1f kg on each foot, OK", params.weight_kg );
-      DOG_LOG( "ZeroCal: pass 1 done. Hang %0.1f kg from the centre of every foot (a loop around it), free of the floor and the stand, "
-               "then OK on \"Zero Calibration\"", params.weight_kg );
+      setStatus( "fix %0.1f kg to each foot, OK", params.weight_kg );
+      DOG_LOG( "ZeroCal: pass 1 done. Fix %0.1f kg to every foot - its centre of mass on the line of the shin, %0.0f mm past the end "
+               "of the foot - free of the floor and the stand, then OK on \"Zero Calibration\"",
+               params.weight_kg, params.weight_beyond_foot_end_m * 1000.0f );
     }
     break;
 
@@ -576,14 +587,21 @@ bool ZeroCalibrationController::update( double time )
 
 // ------------------------------------------------------------------------------------------------- the numbers
 
-Real ZeroCalibrationController::arm( RobotDog_Leg const& leg, int joint, phys::JointAngles const& at_q )
+// The weight's centre of mass sits on the line of the shin, `past` beyond the foot's centre. Its force reaches the hip drive at the knee
+// (the knee drive holds the shin's moment against the body), so the hip's lever is the thigh; the knee's is the shin and the rest.
+Real ZeroCalibrationController::arm( RobotDog_Leg const& leg, int joint, phys::JointAngles const& at_q ) const
 {
-  if ( joint == 1 ) return leg.kinematics().thighLen();
-  if ( joint == 2 ) return leg.kinematics().shinLen();
+  const Real past = params.foot_radius_m + params.weight_beyond_foot_end_m;
 
-  // The abduction: the distance from its axis (the leg's origin, along x) to the foot.
-  const Vector3 f = leg.kinematics().forward( at_q );
-  return std::sqrt( f.y * f.y + f.z * f.z );
+  if ( joint == 1 ) return leg.kinematics().thighLen();
+  if ( joint == 2 ) return leg.kinematics().shinLen() + past;
+
+  // The abduction: from its axis (the leg's origin, along x) to the weight, in the plane across the axis.
+  const Vector3 f  = leg.kinematics().forward( at_q );
+  const Real    a2 = at_q.q1 + at_q.q2;
+  const Real    y  = f.y;
+  const Real    z  = f.z - past * std::cos( a2 ); // the shin's line carried on down (at q0 = 0, near enough at its +-sweep)
+  return std::sqrt( y * y + z * z );
 }
 
 void ZeroCalibrationController::compute()
@@ -619,7 +637,7 @@ void ZeroCalibrationController::compute()
         for ( int v = 0; v < 2; ++v )
           var += ( u ? gq : gp ) * ( ca[u][v] + cb[u][v] ) * ( v ? gq : gp );
 
-      const phys::JointAngles at = legPose( j, 0.0f, params.sweep_deg, params.knee_bend_deg, bendOf( stand_q[i] ) );
+      const phys::JointAngles at = legPose( groupOf( j ), 0.0f, params.sweep_deg, params.knee_bend_deg, bendOf( stand_q[i] ) );
       const Real lever = arm( *leg, j, at );
 
       r.measured  = true;

@@ -2922,7 +2922,9 @@ bool RobotDog::initStraightLegs()
 bool RobotDog::initZeroCalibration()
 {
   // From the stand pose, where every mode switch leaves the robot - here with the feet in the air, on the stand.
-  return zero_calibration_controller.start( config.startup_stand_foot_m, myGlobalTime() );
+  ZeroCalibrationParams p;
+  p.foot_radius_m = config.foot_radius_mm / 1000.0f;
+  return zero_calibration_controller.start( config.startup_stand_foot_m, myGlobalTime(), p );
 }
 
 char const* RobotDog::operatorPrompt() const

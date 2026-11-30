@@ -7,44 +7,53 @@ using namespace zygo;
 
 
 // Finds the zero of every drive - the angle it reads when its link really hangs straight down - with the robot on a stand,
-// the feet in the air and a weight hung from every foot. Prints the angle addons for robot_wiring.cpp.
+// the feet in the air and a weight fixed to every foot. Prints the angle addons for robot_wiring.cpp.
 //
 // Why not simply let the legs hang in IDLE: near the vertical a 1 kg weight turns a hip by ~0.04 N*m per degree, a knee by ~0.02,
 // and the gearbox, the belt and the printed abduction planetary hold more than that by friction alone - a released leg stays
 // a few degrees from where gravity wants it, wherever it was let go. So the drives keep the legs in position control and the
 // gravity is measured as a TORQUE instead, along a slow sweep:
 //
-//   - every joint of the legs goes from -sweep_deg to +sweep_deg around its zero and back, at speed_deg_s, all four legs together,
-//     one kind of joint at a time (the abductions, then the hips, then the knees); angle and drive torque are taken all the way;
+//   - the legs straight (all joints at their presumed zeros), every drive goes from -sweep_deg to +sweep_deg around its zero and back,
+//     at speed_deg_s, all four legs together: first the abductions, then the hips and the knees together - the whole straight leg
+//     swings about the hip like a rod; angle and drive torque are taken all the way;
 //   - the torque a weight puts on a joint is W * arm * sin(angle - zero). Fitted against sin and cos of the angle, with one more term
 //     for the direction of travel, the way up and the way down cancel the friction (it always pushes against the motion);
 //   - all of it twice: first WITHOUT the weights, then (the robot asks, OK) WITH them. The difference is the weights alone. What the leg's
 //     own mass does - its centre of mass is not on the line hip-knee-foot, and the abduction carries both motors off to the side -
 //     drops out, and so do the cogging, the ripple of the gearbox and the current sensor's offset: they are there in both passes, the same.
-//     What is left crosses zero exactly where the weight's line passes through the joint axis: where the joint truly points down.
+//     What is left crosses zero exactly where the weight's centre of mass is right below the joint axis.
 //
-// The weight must hang from the CENTRE of the foot. A loop of string around a round foot does that by itself: a string pulled
-// around a smooth ball pulls through its centre. Its mass hardly matters (the check below expects weight_kg), only that it hangs free.
+// The knee drive turns the shin's ABSOLUTE angle (a2 = q1 + q2: its motor sits on the body, the belt runs 1:1), so a weight on the shin
+// gives the hip drive W * thigh * sin(a1) - its force reaches the thigh at the knee, wherever on the shin it hangs - and the knee drive
+// W * (its distance from the knee) * sin(a2 - its direction): each independent of the other joint. With the straight leg swinging as a whole
+// the belt does not move against the thigh either (its pulleys turn together): no belt friction in the hip's and the knee's torques.
 //
-// The knee drive turns the shin's ABSOLUTE angle (a2 = q1 + q2: its motor sits on the body, the belt runs 1:1), so a weight on the foot
-// gives the hip drive W * thigh * sin(a1) and the knee drive W * shin * sin(a2), each independent of the other joint. So the hip is
-// swept with the shin held bent forward, the knee with the thigh held bent back: the knee stays bent by at least knee_bend_deg all the time.
+// WHERE the weight is: its centre of mass must be on the line of the shin (knee - centre of the foot), carried on past the foot -
+// a weight fixed to the end of the foot, or hung from a loop around the round foot (a string around a smooth ball pulls through its centre).
+// Every millimetre its centre of mass is off that line, sideways or fore and aft, tilts what the knee or the abduction sees:
+// ~0.24 deg per mm on the knee, ~0.12 on the abduction (a weight 7.5 cm past the end of the foot). The hips do not care.
+// To cancel a crooked mount: a second run with every weight turned 180 deg about the shin, and the mean of the two.
+// The mass itself hardly matters: weight_kg and the distances below only check that the currents saw what hangs there.
 //
 // The body must be LEVEL on the stand (a spirit level on the body itself): every zero is found against gravity, so a body tilted by a degree
 // gives every hip (pitch) or every abduction (roll) a degree too. Nothing here can tell the two apart.
 //
-// About 2.5 minutes: ~75 s per pass and the time to hang the weights.
+// About 2 minutes: ~50 s per pass and the time to fix the weights.
 struct ZeroCalibrationParams
 {
   Real sweep_deg         = 10.0f;  // every joint from -sweep_deg to +sweep_deg around its zero
   Real speed_deg_s       = 2.0f;   // along the sweep
-  Real knee_bend_deg     = 10.0f;  // the knee is never straighter than this (relative bend) while a hip or a knee is swept
+  Real knee_bend_deg     = 0.0f;   // the knee bent by this (relative) all the time; 0 = the leg straight. At most sweep_deg / 2:
+                                   // the hip and the knee swing together, so each is swept around b/2 off its zero
   Real edge_deg          = 1.0f;   // the first and the last degree of every sweep are not used: the drive is still catching up
   Real dwell_s           = 1.0f;   // at each end of a sweep
   Real settle_s          = 4.0f;   // after OK with the weights on: they stop swinging
   Real move_speed_deg_s  = 20.0f;  // between the sweeps
-  Real weight_kg         = 1.0f;   // the mass hung from every foot: what the currents must see, within weight_tolerance
+  Real weight_kg         = 1.0f;   // the mass fixed to every foot: what the currents must see, within weight_tolerance
   Real weight_tolerance  = 0.35f;
+  Real weight_beyond_foot_end_m = 0.075f; // its centre of mass this far past the END of the foot, on the line of the shin
+  Real foot_radius_m     = 0.028f;  // the foot ball (the kinematics' foot point is its centre): RobotDogConfig::foot_radius_mm
   Real max_air_torque_nm = 1.5f;   // more than this on a hip or a knee before the first pass: the feet are not in the air
   Real max_follow_err_deg = 6.0f;  // a joint further than this from its command for max_follow_s: it is blocked (a weight on the floor?)
   Real max_follow_s      = 0.5f;
@@ -55,6 +64,7 @@ class ZeroCalibrationController
 {
 public:
   static const int JOINTS = 3; // 0 abduction, 1 hip, 2 knee - the DRIVES (actuator angles a0, a1, a2)
+  static const int GROUPS = 2; // what is swept at a time: 0 the abductions, 1 the hips and the knees together
 
   struct Result
   {
@@ -103,7 +113,7 @@ private:
   Phase  phase = Phase::IDLE;
   double phase_start_s = 0.0;
   int    pass  = 0;                        // 0 without the weights, 1 with them
-  int    group = 0;                        // the drive being swept: 0 abduction, 1 hip, 2 knee
+  int    group = 0;                        // what is being swept: 0 the abductions, 1 the hips and the knees (GROUPS)
   bool   stop_requested = false;
   bool   aborted        = false;           // it stopped short (asked to, or something was wrong): no results
   double follow_bad_since_s[LEGS_COUNT];   // a joint far from its command since then; < 0 = it is not
@@ -169,5 +179,5 @@ private:
   void setStatus( char const* fmt, ... );
   void updateProgress( double time );
 
-  static Real arm( RobotDog_Leg const& leg, int joint, phys::JointAngles const& at_q ); // m: the weight's lever about that drive
+  Real arm( RobotDog_Leg const& leg, int joint, phys::JointAngles const& at_q ) const; // m: the weight's lever about that drive
 };
