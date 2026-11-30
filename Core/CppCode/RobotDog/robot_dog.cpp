@@ -31,6 +31,7 @@ RobotDog::RobotDog( RobotDogSetup const& setup, RobotDogConfig const& config, Ro
   , slow_squat_controller  ( leg_fl, leg_fr, leg_rl, leg_rr )
   , straight_legs_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
   , leg_calibration_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
+  , zero_calibration_controller ( leg_fl, leg_fr, leg_rl, leg_rr )
 
   , is_stopped ( false )
   , is_faulted ( false )
@@ -645,6 +646,10 @@ bool RobotDog::initRobot()
   if ( moving_mode == RobotMovingMode::STRAIGHT_LEGS && !initStraightLegs() )
     return fail( "initStraightLegs()", "-" );
 
+  // init() runs on the stand, the feet in the air - exactly where the zero calibration wants the robot.
+  if ( moving_mode == RobotMovingMode::ZERO_CALIBRATION && !initZeroCalibration() )
+    return fail( "initZeroCalibration()", "-" );
+
   init_completed = true;
   return true;
 }
@@ -1181,6 +1186,22 @@ bool RobotDog::updateController( Real dt )
       {
         moving_mode = RobotMovingMode::HOLD;
         DOG_LOG( "RobotDog: mode %s (the leg calibration is over)", modeName( moving_mode ) );
+      }
+    }
+    break;
+  case RobotMovingMode::ZERO_CALIBRATION:
+    if ( !zero_calibration_controller.update( time ) )
+      return fail( "zero calibration", "-" );
+
+    // Over (done or stopped): every leg is back at the stand pose.
+    if ( zero_calibration_controller.isFinished() )
+    {
+      if ( transition.pending )
+        startModeTransition( time );
+      else
+      {
+        moving_mode = RobotMovingMode::HOLD;
+        DOG_LOG( "RobotDog: mode %s (the zero calibration is over)", modeName( moving_mode ) );
       }
     }
     break;
@@ -2174,6 +2195,21 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
     return true; // already running
   }
 
+  const bool zeroing = moving_mode == RobotMovingMode::ZERO_CALIBRATION && !transition.active;
+
+  if ( zeroing && mode == RobotMovingMode::ZERO_CALIBRATION )
+  {
+    if ( transition.pending )
+    {
+      DOG_LOG_ERR( "Refused: zero calibration still stopping - start it again once it has stopped" );
+      return false;
+    }
+
+    // OK on its own item while it waits: the weights are on.
+    zero_calibration_controller.confirmWeights( time );
+    return true; // else already running
+  }
+
   // In the stand after a gait, the feet still to be put down once more, or being put down (FootResettle).
   if ( mode == RobotMovingMode::HOLD && isSettlingFeet() )
   {
@@ -2216,6 +2252,18 @@ bool RobotDog::requestMode( RobotMovingMode mode, bool set_gait, DogGaitType gai
       leg_calibration_controller.requestStop();
       transition.pending = true;
       DOG_LOG( "RobotDog: leaving the leg calibration for %s - the step it is in is finished first", modeName( mode ) );
+    }
+    return true;
+  }
+
+  if ( zeroing )
+  {
+    // In the air, nothing to finish: the legs go straight back to the stand pose, then the switch goes on as from any mode.
+    if ( !transition.pending )
+    {
+      zero_calibration_controller.requestStop();
+      transition.pending = true;
+      DOG_LOG( "RobotDog: leaving the zero calibration for %s - the legs go back to the stand pose first", modeName( mode ) );
     }
     return true;
   }
@@ -2619,6 +2667,10 @@ bool RobotDog::enterMode( RobotMovingMode mode, double time )
     started = initLegCalibration();
     break;
 
+  case RobotMovingMode::ZERO_CALIBRATION:
+    started = initZeroCalibration();
+    break;
+
   case RobotMovingMode::SIMPLE_JUMPING:
     started = initSimpleJump();
     break;
@@ -2865,6 +2917,19 @@ bool RobotDog::initStraightLegs()
 {
   // init() and every mode switch leave the robot standing exactly at the stand pose: the ramp starts there.
   return straight_legs_controller.start( config.startup_stand_foot_m, myGlobalTime() );
+}
+
+bool RobotDog::initZeroCalibration()
+{
+  // From the stand pose, where every mode switch leaves the robot - here with the feet in the air, on the stand.
+  return zero_calibration_controller.start( config.startup_stand_foot_m, myGlobalTime() );
+}
+
+char const* RobotDog::operatorPrompt() const
+{
+  if ( moving_mode == RobotMovingMode::ZERO_CALIBRATION && !transition.active && zero_calibration_controller.isRunning() )
+    return zero_calibration_controller.statusText();
+  return "";
 }
 
 bool RobotDog::initLegCalibration()

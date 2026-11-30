@@ -7,6 +7,7 @@
 #include "slow_squat.h"
 #include "straight_legs.h"
 #include "leg_calibration.h"
+#include "zero_calibration.h"
 #include "init_progress.h"
 #include <array>
 
@@ -50,6 +51,7 @@ private:
   SlowSquatController  slow_squat_controller;
   StraightLegsController straight_legs_controller;
   LegCalibrationController leg_calibration_controller;
+  ZeroCalibrationController zero_calibration_controller;
 
 #if defined(DOG_PLATFORM_STM32)
   // Motor currents sampled at the bottom of every squat (see sampleSquatCurrents()).
@@ -263,7 +265,8 @@ public:
   // or, already in the stand after a gait, putting the feet down once more (see FootResettle).
   bool isFinishingSteps() const
   {
-    return ( transition.pending && ( moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC || moving_mode == RobotMovingMode::LEG_CALIBRATION ) )
+    return ( transition.pending && ( moving_mode == RobotMovingMode::PHASE_BASED_PARAMETRIC || moving_mode == RobotMovingMode::LEG_CALIBRATION
+                                  || moving_mode == RobotMovingMode::ZERO_CALIBRATION ) )
         || ( transition.active && resettle.phase != FootResettle::Phase::IDLE && resettle.phase != FootResettle::Phase::DONE );
   }
   // On the way into HOLD after a gait, with the feet still to be put down once more (or being put down): see FootResettle.
@@ -277,6 +280,14 @@ public:
 
   DogGaitType gaitType() const { return gait.targetParams().gait_type; }
   DogGaitType requestedGait() const { return ( isChangingMode() && transition.set_gait ) ? transition.target_gait : gaitType(); }
+
+  // The zero calibration (RobotMovingMode::ZERO_CALIBRATION): its results (resultsVersion() grows with every new set) for the screen.
+  ZeroCalibrationController const& zeroCalibration() const { return zero_calibration_controller; }
+
+  // A line for the operator from the mode that runs: its progress, or what to do now ("hang 1.0 kg on each foot, OK"). "" = nothing.
+  // operatorPromptVersion() changes whenever the text does.
+  char const* operatorPrompt() const;
+  int operatorPromptVersion() const { return zero_calibration_controller.statusVersion(); }
 
   // "" while healthy; after a fault - what failed and on which leg.
   char const* lastError() const { return last_error; }
@@ -382,6 +393,7 @@ private:
   bool initSlowSquat();
   bool initStraightLegs();
   bool initLegCalibration();
+  bool initZeroCalibration();
 
   // Splits the weight between the standing legs and hands every leg its share; fades in and out with the mode.
   void updateGravityFeedForward( Real dt, double time );

@@ -66,6 +66,7 @@ enum class RobotMovingMode
   SLOW_SQUAT, // slow squats on all legs: a load test of the joints on the real robot
   STRAIGHT_LEGS, // every joint at zero: the legs straight and vertical. For checking the zeros and for weighing the robot.
   LEG_CALIBRATION, // on the floor: every foot lifted and put down slowly, a few times, on a few places - finds the leg length trims.
+  ZERO_CALIBRATION, // on a stand, the feet in the air, a weight on every foot: finds the zero of every drive (zero_calibration.h).
 };
 
 

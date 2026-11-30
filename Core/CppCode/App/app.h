@@ -5,6 +5,7 @@
 #include "RobotDog/robot_dog.h"
 #include "OperatorUi/operator_ui.h"
 #include "UI/init_screen.h"
+#include "UI/zero_cal_screen.h"
 
 
 // The composition root: owns the hardware objects and the robot, runs the start-up and the control loop.
@@ -28,6 +29,8 @@ private:
   UiController screen;
   OperatorUI   operator_ui;
   InitScreen   init_screen; // the start-up's own screen (RobotDog::init() reports to it drive by drive)
+  ZeroCalScreen zero_screen; // the zero calibration's results, when there are new ones
+  int          shown_zero_results = 0; // ZeroCalibrationController::resultsVersion() last shown
 
   SpiPorts spi_ports_mt6701;
   Mt6701   mt6701; // not used by the robot yet; constructed so its CS pin is configured
@@ -52,6 +55,7 @@ public:
 private:
   bool startCan();
   void runControlLoop();
+  void updateZeroCalScreen( u32 now_ms ); // the results table, once, over the operator screen until a button
 
   // Dead ends: the robot is disarmed (or was never armed), the screen keeps showing why, the buttons do nothing harmful.
   [[noreturn]] void haltWithMessage( char const* status );

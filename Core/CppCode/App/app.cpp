@@ -42,6 +42,7 @@ App::App(
   , screen ( gr, false )
   , operator_ui     ( screen )
   , init_screen     ( gr )
+  , zero_screen     ( gr )
 
   , spi_ports_mt6701 ( NULL, 0, NULL, 0, MT6701_CS_PORT, MT6701_CS_PIN )
   , mt6701 ( hspi_mt6701, spi_ports_mt6701 )
@@ -169,7 +170,28 @@ void App::runControlLoop()
 
     telemetry.onTick( raw_loop_us );
     operator_ui.update( HAL_GetTick() );
+    updateZeroCalScreen( HAL_GetTick() );
   }
+}
+
+void App::updateZeroCalScreen( u32 now_ms )
+{
+  // New results: their table over the operator screen. Any button brings that back (OperatorUI::pauseDrawing()), and the table stops.
+  const int version = robot->zeroCalibration().resultsVersion();
+  if ( version != shown_zero_results )
+  {
+    shown_zero_results = version;
+    operator_ui.pauseDrawing( true );
+    zero_screen.begin( robot->zeroCalibration() );
+  }
+
+  if ( !zero_screen.isDrawing() )
+    return;
+
+  if ( operator_ui.isDrawingPaused() )
+    zero_screen.update( now_ms );
+  else
+    zero_screen.stop();
 }
 
 // ------------------------------------------------------------------------------------------------- dead ends

@@ -13,7 +13,7 @@
 //
 // Left / Right step through the menu (APP_MENU_ITEMS), OK asks the robot to switch (RobotDog::requestMovingMode() / requestGait())
 // or to lie down (RobotDog::requestLieDown()). Any two buttons together: lie down at once, whatever the menu shows.
-// The status line shows OK / finishing steps / switching / HOLD only / lying down / FAULT with the leg and the cause;
+// The status line shows OK / finishing steps / switching / the mode's prompt / HOLD only / lying down / FAULT with the leg and the cause;
 // below it - the newest error lines from logErr().
 enum class AppMenuAction : u8
 {
@@ -78,6 +78,7 @@ public:
   // While paused, Left / Right / OK only bring this screen back (the press does nothing else); two buttons and the long press
   // bring it back AND do what they always do.
   void pauseDrawing( bool pause );
+  bool isDrawingPaused() const { return drawing_paused; } // ... and still is: no button has brought this screen back yet
 
   void pushError( char const* text ) { errors.push( text ); }
 

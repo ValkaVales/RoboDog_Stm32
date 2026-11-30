@@ -13,6 +13,7 @@ char const* modeName( RobotMovingMode mode )
   case RobotMovingMode::SLOW_SQUAT            : return "Slow Squat";
   case RobotMovingMode::STRAIGHT_LEGS         : return "Straight Legs";
   case RobotMovingMode::LEG_CALIBRATION       : return "Leg Calibration";
+  case RobotMovingMode::ZERO_CALIBRATION      : return "Zero Calibration";
   default:
     DOG_LOG_ERR( "Unknown moving mode %d", (int)mode );
     break;

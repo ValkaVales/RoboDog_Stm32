@@ -17,6 +17,7 @@ enum StatusKind
   STATUS_LYING_DOWN    = 6, // asked to lie down, on the way
   STATUS_DOWN          = 7, // ... and down, drives off
   STATUS_HOLD_ONLY     = 8, // healthy, but walking is switched off (RobotDog::restrictToHold())
+  STATUS_PROMPT        = 9, // the mode has something to say: its progress, or what to do (RobotDog::operatorPrompt())
 };
 
 // "Front Left" -> "FL"; "-" (not leg-specific) -> "".
@@ -248,6 +249,7 @@ int OperatorUI::currentStatus() const
   if ( robot->isLyingDown() )              return robot->isLanding() ? STATUS_LYING_DOWN    : STATUS_DOWN;
   if ( robot->isFinishingSteps() )         return STATUS_FINISHING;
   if ( robot->isChangingMode() )           return STATUS_SWITCHING;
+  if ( robot->operatorPrompt()[0] )        return STATUS_PROMPT;
   if ( robot->holdOnlyReason()[0] )        return STATUS_HOLD_ONLY;
   return STATUS_OK;
 }
@@ -292,7 +294,10 @@ bool OperatorUI::drawOnePiece()
   // 1. status line. While switching, the target is part of the state: a retarget mid-way must show up too.
   const int status = currentStatus();
   const bool targeted = ( status == STATUS_SWITCHING || status == STATUS_FINISHING ) && robot;
-  const int status_key = targeted ? 1000 * status + itemKey( robot->requestedMode(), robot->requestedGait() ) : status;
+  // A prompt is redrawn when its text changes (the zero calibration's progress, a few times a minute).
+  const int status_key = targeted                 ? 1000 * status + itemKey( robot->requestedMode(), robot->requestedGait() )
+                       : status == STATUS_PROMPT  ? 1000 * status + robot->operatorPromptVersion() % 1000
+                       : status;
   if ( status_key != shown_status )
   {
     // The line has room for STATUS_CHARS characters: the leg's initials instead of its name, and the short causes of RobotDog::fail().
@@ -332,6 +337,10 @@ bool OperatorUI::drawOnePiece()
       break;
     case STATUS_HOLD_ONLY:
       snprintf( s, sizeof(s), "HOLD ONLY: %s", robot->holdOnlyReason() );
+      color = STATUS_BUSY_COLOR;
+      break;
+    case STATUS_PROMPT:
+      snprintf( s, sizeof(s), "%s", robot->operatorPrompt() );
       color = STATUS_BUSY_COLOR;
       break;
     case STATUS_FINISHING:

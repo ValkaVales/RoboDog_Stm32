@@ -27,6 +27,12 @@
 // applied and the line for robot_wiring.cpp in the log (see RobotDog/leg_calibration.h). About 6 minutes with the defaults.
 // OK on another item finishes the step it is in first; the two buttons stop it at once, as anything else.
 //
+// ZERO_CALIBRATION: on a stand, the body LEVEL, the feet in the air. Every drive of every leg is swept slowly +-10 deg around its zero,
+// first as it is, then - the status line says "hang 1.0 kg on each foot, OK" - with a weight hung from the centre of every foot
+// (OK on this same item when they hang). The currents say where each joint truly points down; the log ends with the angle addons
+// for robot_wiring.cpp, the screen with a table of the corrections (see RobotDog/zero_calibration.h). About 2.5 minutes.
+// OK on another item (or the long press) brings the legs back to the stand pose at once, without results.
+//
 // The gaits are the three safe presets (gait_generator.cpp, makeGaitParams()): duty 0.94, the body moves only while all four feet are down,
 // the stand height, short steps, the body centred on the centre of mass (RobotDogConfig::com_x_mm). In the simulator: the centre of mass
 // at least ~38 mm inside the support polygon at every moment, start and stop included (~33 mm with it 10 mm behind where the firmware
@@ -54,6 +60,7 @@
     { RobotMovingMode::HOLD,                   DogGaitType::CUSTOM     }, \
     { RobotMovingMode::STRAIGHT_LEGS,          DogGaitType::CUSTOM     }, \
     { RobotMovingMode::LEG_CALIBRATION,        DogGaitType::CUSTOM     }, \
+    { RobotMovingMode::ZERO_CALIBRATION,       DogGaitType::CUSTOM     }, \
     { RobotMovingMode::SLOW_SQUAT,             DogGaitType::CUSTOM     }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::MARCH_SAFE }, \
     { RobotMovingMode::PHASE_BASED_PARAMETRIC, DogGaitType::WALK_SAFE  }, \
