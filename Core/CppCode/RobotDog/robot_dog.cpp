@@ -274,6 +274,8 @@ bool RobotDog::init()
 
   const bool ok = initRobot();
 
+  logDriveAngles( ok ? "at the end of init" : "where init stopped" );
+
   if ( init_progress )
   {
     if ( !ok && !init_error_shown )
@@ -284,6 +286,119 @@ bool RobotDog::init()
   return ok;
 }
 
+// Every drive, one line each: what it reads (UART only - too long for the screen). At the start the drives may have only just powered up
+// together with the board: up to a second is given for the first encoder frames.
+void RobotDog::logDriveAngles( char const* when )
+{
+#if defined(DOG_PLATFORM_STM32)
+  RobotDog_Leg* const all[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+
+  const u32 t0 = HAL_GetTick();
+  for ( ;; )
+  {
+    bool all_in = true;
+    for ( RobotDog_Leg* leg : all )
+      if ( leg->isActive() )
+        for ( int j = 0; j < 3; ++j )
+          all_in = all_in && leg->motors().drive( j ).hasEncoderData();
+
+    if ( all_in || HAL_GetTick() - t0 >= 1000 )
+      break;
+    HAL_Delay( 10 );
+  }
+
+  DOG_LOG( "---- Drive angles %s (own = the drive's angle with its sign, before the addon; joint = own - addon = what the robot uses):", when );
+  for ( RobotDog_Leg* leg : all )
+    if ( leg->isActive() )
+      for ( int j = 0; j < 3; ++j )
+        leg->motors().drive( j ).logAngle( "  " );
+#else
+  (void)when;
+#endif
+}
+
+#if defined(DOG_PLATFORM_STM32)
+static char const* const ANGLE_LEG  [LEGS_COUNT] = { "FL", "FR", "RL", "RR" };
+static char const* const ANGLE_JOINT[3]          = { "abd", "hip", "knee" };
+#endif
+
+void RobotDog::trackDriveAngles()
+{
+#if defined(DOG_PLATFORM_STM32)
+  RobotDog_Leg* const all[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !all[i]->isActive() )
+      continue;
+
+    for ( int j = 0; j < 3; ++j )
+    {
+      float own = 0.0f, joint = 0.0f;
+      if ( !all[i]->motors().drive( j ).readAnglesDeg( own, joint ) )
+        continue;
+
+      if ( !angles_seen_any[i][j] )
+      {
+        angles_seen_any[i][j] = true;
+        angles_seen_min[i][j] = angles_seen_max[i][j] = joint;
+      }
+      angles_seen_min[i][j] = std::min( angles_seen_min[i][j], joint );
+      angles_seen_max[i][j] = std::max( angles_seen_max[i][j], joint );
+    }
+  }
+#endif
+}
+
+void RobotDog::logDriveAnglesTable()
+{
+#if defined(DOG_PLATFORM_STM32)
+  RobotDog_Leg* const all[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+
+  DOG_LOG( "ANGLES at %lu ms (deg, own -> joint; own = the drive's angle with its sign, before the addon; joint = own - addon)",
+           (unsigned long)HAL_GetTick() );
+
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !all[i]->isActive() )
+      continue;
+
+    char line[160];
+    int  n = snprintf( line, sizeof(line), "  %s ", ANGLE_LEG[i] );
+
+    for ( int j = 0; j < 3 && n < (int)sizeof(line); ++j )
+    {
+      float own = 0.0f, joint = 0.0f;
+      n += all[i]->motors().drive( j ).readAnglesDeg( own, joint )
+         ? snprintf( line + n, sizeof(line) - n, " %s %+8.2f -> %+8.2f %s", ANGLE_JOINT[j], own, joint, j < 2 ? "|" : "" )
+         : snprintf( line + n, sizeof(line) - n, " %s %-21s %s", ANGLE_JOINT[j], "no data", j < 2 ? "|" : "" );
+    }
+    DOG_LOG( "%s", line );
+  }
+#endif
+}
+
+void RobotDog::logDriveAngleRanges()
+{
+#if defined(DOG_PLATFORM_STM32)
+  RobotDog_Leg* const all[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+
+  DOG_LOG( "ANGLE RANGES seen so far (joint, deg):" );
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !all[i]->isActive() )
+      continue;
+
+    char line[160];
+    int  n = snprintf( line, sizeof(line), "  %s", ANGLE_LEG[i] );
+    for ( int j = 0; j < 3 && n < (int)sizeof(line); ++j )
+      n += angles_seen_any[i][j]
+         ? snprintf( line + n, sizeof(line) - n, "  %s [%+0.1f .. %+0.1f]", ANGLE_JOINT[j], angles_seen_min[i][j], angles_seen_max[i][j] )
+         : snprintf( line + n, sizeof(line) - n, "  %s [--]", ANGLE_JOINT[j] );
+    DOG_LOG( "%s", line );
+  }
+#endif
+}
+
 // Four-leg startup is a staged *robot* operation, not four blocking leg.init() calls.
 // The loops below do NOT require an RTOS: IRQs keep updating the 12 motor states.
 // Drive by drive, it says which one it is working on - in the log ("Startup: Front Left knee (CAN0 #5): reset") and on the screen
@@ -291,6 +406,8 @@ bool RobotDog::init()
 bool RobotDog::initRobot()
 {
   DOG_LOG( "\nRobotDog::init() -------------" );
+
+  logDriveAngles( "at the start of init" );
 
   initShowAll();
 

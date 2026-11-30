@@ -337,6 +337,11 @@ public:
   // Does nothing while the robot is healthy, and nothing at all in the simulator.
   void serviceFault();
 
+  // For App::faultLoop(): the drives are limp (IDLE) there, the legs can be turned by hand from stop to stop. STM32 only (nothing on the PC).
+  void trackDriveAngles();      // often (every ~20 ms): the smallest and the largest joint angle every drive has shown so far
+  void logDriveAnglesTable();   // UART: one line per leg, every drive's own angle -> joint angle
+  void logDriveAngleRanges();   // UART: one line per leg, what trackDriveAngles() has seen
+
 private:
   bool moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_local_pos_m, int leg_index );
 
@@ -345,6 +350,12 @@ private:
 
   // init() itself; init() adds the end of the start-up's report (InitProgress::finished()).
   bool initRobot();
+  void logDriveAngles( char const* when ); // UART only: every drive's own angle, addon and joint angle (STM32; nothing on the PC)
+
+  // logDriveAnglesTable(): what every drive has shown since its first call (joint angles, deg).
+  float angles_seen_min[LEGS_COUNT][3];
+  float angles_seen_max[LEGS_COUNT][3];
+  bool  angles_seen_any[LEGS_COUNT][3] = {};
 
   // The start-up's report: to the log and to init_progress. Legs by index (DogLegId), joints 0 abduction, 1 hip, 2 knee.
   void initShowAll();                                          // every drive as it is before the first stage
