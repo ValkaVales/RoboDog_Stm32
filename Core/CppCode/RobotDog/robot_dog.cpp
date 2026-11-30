@@ -333,6 +333,15 @@ void RobotDog::trackDriveAngles()
 
     for ( int j = 0; j < 3; ++j )
     {
+      float pos = 0.0f, vel = 0.0f;
+      u32   age = 0;
+      if ( all[i]->motors().drive( j ).readRawEstimates( pos, vel, age ) )
+      {
+        raw_seen_frame[i][j] = true;
+        if ( pos != 0.0f || vel != 0.0f )
+          raw_seen_nonzero[i][j] = true;
+      }
+
       float own = 0.0f, joint = 0.0f;
       if ( !all[i]->motors().drive( j ).readAnglesDeg( own, joint ) )
         continue;
@@ -396,6 +405,59 @@ void RobotDog::logDriveAngleRanges()
          : snprintf( line + n, sizeof(line) - n, "  %s [--]", ANGLE_JOINT[j] );
     DOG_LOG( "%s", line );
   }
+#endif
+}
+
+#if defined(DOG_PLATFORM_STM32)
+// Both the ODESC (ODrive 0.5.6) and the GIM6010 firmware (SteadyWin, "0.6.x" by its version number, but its object tree is ODrive 0.5's:
+// axis.error, motor.error, encoder.error, as odrivetool dumps it) answer the ODrive 0.5 CAN requests - the same error registers on all 12.
+static bool isOdrive05Joint( int /*joint*/ ) { return true; }
+#endif
+
+void RobotDog::requestDriveDiagnostics()
+{
+#if defined(DOG_PLATFORM_STM32)
+  RobotDog_Leg* const all[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+    if ( all[i]->isActive() )
+      for ( int j = 0; j < 3; ++j )
+        all[i]->motors().drive( j ).requestDiagnostics( isOdrive05Joint( j ) );
+#endif
+}
+
+void RobotDog::logDriveDiagnostics()
+{
+#if defined(DOG_PLATFORM_STM32)
+  RobotDog_Leg* const all[LEGS_COUNT] = { &leg_fl, &leg_fr, &leg_rl, &leg_rr };
+
+  DOG_LOG( "DRIVE DATA at %lu ms: the last encoder frame as received [its bits], heartbeat, bus voltage, the drive's own error registers "
+           "(-- = no answer)", (unsigned long)HAL_GetTick() );
+
+  int gims = 0, gims_zero = 0, abds = 0, abds_zero = 0;
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !all[i]->isActive() )
+      continue;
+
+    for ( int j = 0; j < 3; ++j )
+    {
+      const bool zero_only = raw_seen_frame[i][j] && !raw_seen_nonzero[i][j];
+      if ( raw_seen_frame[i][j] )
+      {
+        if ( j == 0 ) { ++abds; abds_zero += zero_only ? 1 : 0; }
+        else                        { ++gims; gims_zero += zero_only ? 1 : 0; }
+      }
+
+      all[i]->motors().drive( j ).logDiagnostics( isOdrive05Joint( j ),
+          !raw_seen_frame[i][j] ? "no encoder frame seen" : zero_only ? "ONLY 0.0 / 0.0 since the fault loop began" : "real values seen" );
+    }
+  }
+
+  if ( gims_zero > 0 || abds_zero > 0 )
+    DOG_LOG( "DRIVE DATA: %d of %d GIM drives and %d of %d abduction drives have sent ONLY position 0.0 and speed 0.0 - "
+             "ODrive sends exactly that when it has no position estimate. Turn such a joint by hand: if it stays 0.0, the drive itself is "
+             "not estimating (its encoder or its configuration), whatever the legs and the belts are like.",
+             gims_zero, gims, abds_zero, abds );
 #endif
 }
 
@@ -563,6 +625,10 @@ bool RobotDog::initRobot()
   }
   if ( index_failed_leg >= 0 )
     return initFailed( index_failed_leg, 0, "index search timeout" );
+
+  // Before the zero check: does every drive actually report a position?
+  if ( !checkDrivesSendPositions() )
+    return false;
 
   // Stage 4: no axis is armed yet. Set low current/speed limits, unwrap
   // absolute GIM encoders with the appropriate FRONT/REAR limits, hold pos.
@@ -898,6 +964,88 @@ bool RobotDog::initResetDrive( int leg, int joint )
 bool RobotDog::initLegFailed( int leg, char const* what )
 {
   return initFailed( leg, legs[leg]->motors().failedJoint(), what );
+}
+
+// ODrive firmware (both 0.5.x and 0.6.x) sends Get_Encoder_Estimates with position 0.0 and speed 0.0 when it has NO estimate - the frames
+// keep coming, fresh, and look perfectly normal. The range check that follows would then judge the addon alone ("angle out of range"),
+// and a drive that passed it would be held at a position that is not where its joint is.
+// The hips and knees have absolute encoders: a real reading is never exactly 0.0 for 300 ms, so such a drive stops the start-up, named.
+// The abductions count from their index (ODESC, incremental): right after the index search an exact 0.0 can be real - a note only.
+bool RobotDog::checkDrivesSendPositions()
+{
+  const u32 WINDOW_MS = 300;
+
+  bool frame  [LEGS_COUNT][3] = {};
+  bool nonzero[LEGS_COUNT][3] = {};
+
+  const u32 t0 = HAL_GetTick();
+  while ( HAL_GetTick() - t0 < WINDOW_MS )
+  {
+    for ( int i = 0; i < LEGS_COUNT; ++i )
+    {
+      if ( !legs[i]->isActive() )
+        continue;
+
+      for ( int j = 0; j < 3; ++j )
+      {
+        float pos = 0.0f, vel = 0.0f;
+        u32   age = 0;
+        if ( !legs[i]->motors().drive( j ).readRawEstimates( pos, vel, age ) || age > 100 )
+          continue; // silence is reported by the range check itself ("no fresh encoder data")
+
+        frame[i][j] = true;
+        if ( pos != 0.0f || vel != 0.0f )
+          nonzero[i][j] = true;
+      }
+    }
+    HAL_Delay( 10 );
+  }
+
+  int gims = 0, zero_gims = 0, first_leg = -1, first_joint = -1;
+  for ( int i = 0; i < LEGS_COUNT; ++i )
+  {
+    if ( !legs[i]->isActive() )
+      continue;
+
+    for ( int j = 0; j < 3; ++j )
+    {
+      if ( !frame[i][j] || nonzero[i][j] )
+      {
+        if ( frame[i][j] && j > 0 )
+          ++gims;
+        continue;
+      }
+
+      Gim6010& drive = legs[i]->motors().drive( j );
+      if ( j == 0 )
+      {
+        DOG_LOG( "Startup: %s: position 0.0 and speed 0.0 in every frame for %lu ms - fine right after the index search, "
+                 "suspicious if it stays so", drive.tag(), (unsigned long)WINDOW_MS );
+        continue;
+      }
+
+      ++gims;
+      ++zero_gims;
+      DOG_LOG_ERR( "Startup: %s sends position 0.0 and speed 0.0 in every frame (%lu ms) - the drive has NO position estimate",
+                   drive.tag(), (unsigned long)WINDOW_MS );
+      initMotor( i, j, InitMotorState::FAILED );
+      if ( first_leg < 0 )
+      {
+        first_leg   = i;
+        first_joint = j;
+      }
+    }
+  }
+
+  if ( zero_gims == 0 )
+    return true;
+
+  if ( zero_gims == 1 )
+    return initFailed( first_leg, first_joint, "no position (sends 0.0)" );
+
+  DOG_LOG_ERR( "Startup: %d of %d hip/knee drives send position 0.0 - the cause is in the drives (their encoders or their "
+               "configuration), not in the legs or the belts", zero_gims, gims );
+  return initFailed( -1, -1, zero_gims == gims ? "ALL drives send position 0.0" : "drives send position 0.0" );
 }
 #endif
 

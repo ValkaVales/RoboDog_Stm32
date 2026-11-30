@@ -206,7 +206,8 @@ void App::haltWithMessage( char const* status )
 
 // The drives are limp here (IDLE): the legs can be turned by hand. Every second the log (UART) gets every drive's angle - own and joint -
 // and every 4 s the range each joint has shown since (followed every 20 ms): turn a shin from stop to stop, set it to where zero
-// should be, and read it off.
+// should be, and read it off. Every 4 s also the DRIVE DATA table: what the drives themselves report (raw encoder frame, heartbeat,
+// bus voltage, error registers) - read-only requests, 300 ms before the table.
 void App::faultLoop()
 {
   robot->disarmAllLegs();
@@ -214,6 +215,11 @@ void App::faultLoop()
   u32 last_health_ms = HAL_GetTick();
   u32 last_angles_ms = last_health_ms;
   u32 last_track_ms  = last_health_ms;
+
+  // The first table right away (well, in 300 ms), then every 4 s with the rest.
+  robot->requestDriveDiagnostics();
+  u32  diag_requested_ms = last_health_ms;
+  bool diag_pending      = true;
 
   while ( true )
   {
@@ -236,10 +242,19 @@ void App::faultLoop()
       robot->logDriveAnglesTable();
     }
 
+    if ( diag_pending && now - diag_requested_ms >= 300 )
+    {
+      diag_pending = false;
+      robot->logDriveDiagnostics();
+    }
+
     if ( now - last_health_ms >= 4000 )
     {
       last_health_ms = now;
       robot->logDriveAngleRanges();
+      robot->requestDriveDiagnostics();
+      diag_requested_ms = now;
+      diag_pending      = true;
       // logg, not an error: the cause is already in the error panel, a repeat every 4 s would push it out.
       logg( "FAULT: robot disarmed (%s). Fix the cause and power-cycle.", robot->lastError() );
       can_motors_front.checkCanHealth( 200 );

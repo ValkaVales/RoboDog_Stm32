@@ -18,6 +18,8 @@ typedef struct
   uint32_t last_t;
   uint32_t axis_error;
   uint8_t  axis_state;
+  uint8_t  extra[3];   // heartbeat bytes 5..7 as received (ODrive 0.5.x: motor / encoder / controller error flags; 0.6.x: procedure result,
+                       // trajectory done). They sit in what used to be padding: the struct is the same size.
 } HeartbeatState;
 
 typedef struct
@@ -41,12 +43,25 @@ typedef struct
   float measured;
 } IqState;
 
+// The last answer to a read-only diagnostic request (an RTR frame, see Gim6010::requestDiagnostics()), raw - the C++ side decodes it.
+#define DRIVE_REPLY_GET_ERROR          0   // cmd 0x03: ODrive 0.5 protocol (ODESC and these GIMs) Get_Motor_Error;  genuine 0.6: Get_Error
+#define DRIVE_REPLY_GET_ENCODER_ERROR  1   // cmd 0x04: 0.5 protocol Get_Encoder_Error (genuine 0.6: RxSdo)
+#define DRIVE_REPLY_GET_ENCODER_COUNT  2   // cmd 0x0A: 0.5.x Get_Encoder_Count = shadow count, count in cpr (the encoder's raw counts)
+#define DRIVE_REPLIES_COUNT            3
+
+typedef struct
+{
+  uint32_t last_t;   // 0 = never answered
+  uint8_t  data[8];
+} DriveReplyState;
+
 typedef struct
 {
   HeartbeatState  heartbeat;
   EncoderState    encoder;
   BusState        bus;
   IqState         iq;
+  DriveReplyState reply[DRIVE_REPLIES_COUNT];
 } MotorState;
 
 typedef struct

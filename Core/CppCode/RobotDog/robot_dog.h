@@ -341,6 +341,10 @@ public:
   void trackDriveAngles();      // often (every ~20 ms): the smallest and the largest joint angle every drive has shown so far
   void logDriveAnglesTable();   // UART: one line per leg, every drive's own angle -> joint angle
   void logDriveAngleRanges();   // UART: one line per leg, what trackDriveAngles() has seen
+  // The DRIVE DATA table: what the drives themselves say. request...() sends read-only RTR requests (bus voltage, error registers),
+  // log...() - a few hundred ms later - prints one line per drive: the raw encoder frame, the heartbeat, the answers.
+  void requestDriveDiagnostics();
+  void logDriveDiagnostics();
 
 private:
   bool moveFootWithOffsets( RobotDog_Leg& leg, Vector3 const& target_local_pos_m, int leg_index );
@@ -356,6 +360,9 @@ private:
   float angles_seen_min[LEGS_COUNT][3];
   float angles_seen_max[LEGS_COUNT][3];
   bool  angles_seen_any[LEGS_COUNT][3] = {};
+  // trackDriveAngles() too: has the drive sent any encoder frame, and has any of them been other than exactly 0.0 / 0.0.
+  bool  raw_seen_frame  [LEGS_COUNT][3] = {};
+  bool  raw_seen_nonzero[LEGS_COUNT][3] = {};
 
   // The start-up's report: to the log and to init_progress. Legs by index (DogLegId), joints 0 abduction, 1 hip, 2 knee.
   void initShowAll();                                          // every drive as it is before the first stage
@@ -369,6 +376,7 @@ private:
 #if defined(DOG_PLATFORM_STM32)
   bool initResetDrive( int leg, int joint );                  // clear errors + IDLE confirmed, one drive
   bool initLegFailed( int leg, char const* what );            // a staged LegActuatorsGim call failed: the drive it names (failedJoint())
+  bool checkDrivesSendPositions();                            // before the zero check: a hip/knee drive sending only 0.0 stops the start-up
 #endif
 
   // Logs what failed and on which leg ("-" = not leg-specific) and latches the fault. Start-up and run time alike.

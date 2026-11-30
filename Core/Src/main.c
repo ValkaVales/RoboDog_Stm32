@@ -80,6 +80,9 @@ void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
 
 
 const uint8_t CMD_HEARTBEAT             = 0x01;
+const uint8_t CMD_GET_ERROR             = 0x03;   // ODrive 0.5 protocol: Motor_Error (genuine 0.6: Active_Errors, Disarm_Reason) - diagnostics only
+const uint8_t CMD_GET_ENCODER_ERROR     = 0x04;   // ODrive 0.5 protocol: Encoder_Error                                           - diagnostics only
+const uint8_t CMD_GET_ENCODER_COUNT     = 0x0A;   // ODrive 0.5 protocol: Shadow_Count, Count_in_CPR (i32, i32)                   - diagnostics only
 const uint8_t CMD_SET_AXIS_STATE        = 0x07;
 const uint8_t CMD_GET_ENCODER_ESTIMATES = 0x09;
 const uint8_t CMD_SET_CONTROLLER_MODE   = 0x0B;
@@ -183,6 +186,7 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
         //motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
         //motor->heartbeat.axis_error = err;
         motor->heartbeat.axis_state = data[4];
+        memcpy( motor->heartbeat.extra, &data[5], 3 );
         //motor->heartbeat.is_valid = true;
 
 #ifdef LOGS_IN_RX_CALLBACK
@@ -231,6 +235,19 @@ void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs
         //motor->iq.measured = iq_meas;
       }
       break;
+    // Answers to the read-only diagnostic requests (Gim6010::requestDiagnostics()): kept raw, decoded on the C++ side.
+    case CMD_GET_ERROR:
+    case CMD_GET_ENCODER_ERROR:
+    case CMD_GET_ENCODER_COUNT:
+      {
+        const int r = ( cmd_id == CMD_GET_ERROR )         ? DRIVE_REPLY_GET_ERROR
+                    : ( cmd_id == CMD_GET_ENCODER_ERROR ) ? DRIVE_REPLY_GET_ENCODER_ERROR
+                    :                                       DRIVE_REPLY_GET_ENCODER_COUNT;
+        motor->reply[r].last_t = now;
+        memcpy( motor->reply[r].data, data, 8 );
+      }
+      break;
+
 /*
     case CMD_GET_TEMPERATURE: // only for GIM6010! with version 0.6.0 (vs 0.5.6 in ODrive 3.6)
       {
