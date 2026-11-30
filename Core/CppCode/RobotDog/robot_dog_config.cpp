@@ -159,7 +159,7 @@ RobotDogConfig::RobotDogConfig()
   , gravity_ff_ramp_s (  1.0f )
 
   , com_x_mm ( -12.0f )  // 2026-11-20: -20 balanced the lifts by the currents, the scale says about -6; -10 felt right on the robot
-  , com_y_mm ( 0.0f )
+  , com_y_mm (   0.0f )
 
   , gravity_ff_stance_ramp ( 0.15f )
   , gait_min_knee_bend_deg ( 5.0f )

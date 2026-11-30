@@ -117,7 +117,7 @@ void InitScreen::finished( bool ok )
   }
 
   // Failed: the stage it failed in stays, in red, and the legend gives way to how to get the error list.
-  char s[24];
+  char s[48];
   if ( stage_number > 0 )
     snprintf( s, sizeof(s), "INIT FAILED %d/%d", stage_number, stage_count );
   else
