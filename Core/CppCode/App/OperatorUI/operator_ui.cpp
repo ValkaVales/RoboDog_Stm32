@@ -18,6 +18,7 @@ enum StatusKind
   STATUS_DOWN          = 7, // ... and down, drives off
   STATUS_HOLD_ONLY     = 8, // healthy, but walking is switched off (RobotDog::restrictToHold())
   STATUS_PROMPT        = 9, // the mode has something to say: its progress, or what to do (RobotDog::operatorPrompt())
+  STATUS_RELEASED      = 10, // stopped, and the drives handed over to USB (RobotDog::releaseDrives())
 };
 
 // "Front Left" -> "FL"; "-" (not leg-specific) -> "".
@@ -51,12 +52,35 @@ OperatorUI::OperatorUI( UiController& screen )
 
   for ( int i = 0; i < menu_size; ++i )
     menu[i] = MENU[i];
+
+  static const AppMenuItem STOPPED_MENU[] = APP_STOPPED_MENU_ITEMS;
+
+  stopped_menu_size = (int)( sizeof(STOPPED_MENU) / sizeof(STOPPED_MENU[0]) );
+  if ( stopped_menu_size > MAX_MENU_ITEMS )
+    stopped_menu_size = MAX_MENU_ITEMS;
+
+  for ( int i = 0; i < stopped_menu_size; ++i )
+    stopped_menu[i] = STOPPED_MENU[i];
+}
+
+bool OperatorUI::usesStoppedMenu() const
+{
+  return robot && robot->isStopped() && !robot->isLanding() && stopped_menu_size > 0;
+}
+
+AppMenuItem const& OperatorUI::activeMenuItem() const
+{
+  return usesStoppedMenu() ? stopped_menu[ stopped_menu_index ] : menu[ menu_index ];
 }
 
 void OperatorUI::menuLabel( AppMenuItem const& item, char* out, int out_size )
 {
   if ( item.action == AppMenuAction::LIE_DOWN )
     snprintf( out, out_size, "Lie down" );
+  else if ( item.action == AppMenuAction::RELEASE_DRIVES )
+    snprintf( out, out_size, "Release drives (USB)" );
+  else if ( item.action == AppMenuAction::KEEP_DRIVES_IDLE )
+    snprintf( out, out_size, "Drives: keep IDLE" );
   else
     itemLabel( item.mode, item.gait, out, out_size );
 }
@@ -129,10 +153,12 @@ void OperatorUI::onLeft_ButtonPressed()
     return;
   }
 
-  if ( menu_size == 0 )
+  const int size = activeMenuSize();
+  if ( size == 0 )
     return;
 
-  menu_index = ( menu_index + menu_size - 1 ) % menu_size;
+  int& index = activeMenuIndex();
+  index = ( index + size - 1 ) % size;
   desired_dirty = true;
 }
 
@@ -144,10 +170,12 @@ void OperatorUI::onRight_ButtonPressed()
     return;
   }
 
-  if ( menu_size == 0 )
+  const int size = activeMenuSize();
+  if ( size == 0 )
     return;
 
-  menu_index = ( menu_index + 1 ) % menu_size;
+  int& index = activeMenuIndex();
+  index = ( index + 1 ) % size;
   desired_dirty = true;
 }
 
@@ -162,9 +190,25 @@ void OperatorUI::onOk_ButtonPressed()
   if ( !robot || menu_size == 0 )
     return;
 
-  // Stopped (a fault, lying down): nothing can be started, and the status line already says why.
+  // Stopped (a fault, lying down): nothing can be started. Once down, the stopped menu only hands the drives over to USB and back.
   if ( robot->isStopped() )
+  {
+    if ( !usesStoppedMenu() )
+      return; // still lowering the body
+
+    AppMenuItem const& item = activeMenuItem();
+    char label[32];
+    menuLabel( item, label, sizeof(label) );
+    logg( "OperatorUi: OK -> %s", label );
+
+    if ( item.action == AppMenuAction::RELEASE_DRIVES )
+      robot->releaseDrives();
+    else if ( item.action == AppMenuAction::KEEP_DRIVES_IDLE )
+      robot->keepDrivesIdle();
+
+    shown_status = -1;
     return;
+  }
 
   AppMenuItem const& item = menu[ menu_index ];
 
@@ -190,6 +234,15 @@ void OperatorUI::onStop_ButtonsPressed()
 
   if ( resumeOnPress( drawing_paused ) )
     full_redraw_pending = true; // and on: the stop is never swallowed
+
+  // Drives handed over to USB: the two buttons take them back - IDLE to every one of them, whatever odrivetool is doing with them.
+  if ( robot && robot->drivesReleased() )
+  {
+    logg( "OperatorUi: two buttons together -> drives back to IDLE" );
+    robot->keepDrivesIdle();
+    shown_status = -1;
+    return;
+  }
 
   if ( !robot || robot->isStopped() )
     return;
@@ -245,6 +298,7 @@ int OperatorUI::currentStatus() const
 {
   if ( status_override[0] )                return STATUS_OVERRIDE;
   if ( !robot )                            return STATUS_SWITCHING;
+  if ( robot->drivesReleased() )           return STATUS_RELEASED;
   if ( robot->isFaulted() )                return robot->isLanding() ? STATUS_FAULT_LANDING : STATUS_FAULT;
   if ( robot->isLyingDown() )              return robot->isLanding() ? STATUS_LYING_DOWN    : STATUS_DOWN;
   if ( robot->isFinishingSteps() )         return STATUS_FINISHING;
@@ -260,6 +314,15 @@ void OperatorUI::update( u32 now_ms )
   {
     last_buttons_ms = now_ms;
     buttons.update();
+  }
+
+  // Stopped and down: the menu becomes the stopped one (and back, in the simulator's reset()). The cursor starts at its first item.
+  const bool stopped_menu = usesStoppedMenu();
+  if ( stopped_menu != stopped_menu_shown )
+  {
+    stopped_menu_shown = stopped_menu;
+    stopped_menu_index = 0;
+    desired_dirty      = true;
   }
 
   if ( drawing_paused )
@@ -295,7 +358,7 @@ bool OperatorUI::drawOnePiece()
   const int status = currentStatus();
   const bool targeted = ( status == STATUS_SWITCHING || status == STATUS_FINISHING ) && robot;
   // A prompt is redrawn when its text changes (the zero calibration's progress, a few times a minute).
-  const int status_key = targeted                 ? 1000 * status + itemKey( robot->requestedMode(), robot->requestedGait() )
+  const int status_key = targeted                  ? 1000 * status + itemKey( robot->requestedMode(), robot->requestedGait() )
                        : status == STATUS_PROMPT  ? 1000 * status + robot->operatorPromptVersion() % 1000
                        : status;
   if ( status_key != shown_status )
@@ -334,6 +397,11 @@ bool OperatorUI::drawOnePiece()
     case STATUS_DOWN:
       snprintf( s, sizeof(s), "DOWN: drives off (%s)", robot->lieDownReason() );
       color = STATUS_OK_COLOR;
+      break;
+    case STATUS_RELEASED:
+      // The cause of the stop is in the error lines; this says what the STM32 does now: nothing to the drives.
+      snprintf( s, sizeof(s), "RELEASED: drives free (USB)" );
+      color = STATUS_BUSY_COLOR;
       break;
     case STATUS_HOLD_ONLY:
       snprintf( s, sizeof(s), "HOLD ONLY: %s", robot->holdOnlyReason() );
@@ -382,12 +450,12 @@ bool OperatorUI::drawOnePiece()
   }
 
   // 3. the item OK would switch to
-  if ( desired_dirty && menu_size > 0 )
+  if ( desired_dirty && activeMenuSize() > 0 )
   {
     desired_dirty = false;
 
     char s[32];
-    menuLabel( menu[ menu_index ], s, sizeof(s) );
+    menuLabel( activeMenuItem(), s, sizeof(s) );
     screen.redrawDesiredMode( s );
     return true;
   }

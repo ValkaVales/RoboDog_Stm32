@@ -164,9 +164,14 @@ void App::runControlLoop()
     robot->updateController( dt );
 
     // The guards: what they ask the robot for (HOLD only, lie down) takes effect in the next tick.
+    // Drives released for USB work (RobotDog::releaseDrives()): the guards' requests stop too - and there is nothing left to guard,
+    // the robot is down. The battery is not watched meanwhile.
     const u32 now_ms = HAL_GetTick();
-    motor_load.update( now_ms ); // also the one Iq request of this tick
-    battery   .update( now_ms );
+    if ( !robot->drivesReleased() )
+    {
+      motor_load.update( now_ms ); // also the one Iq request of this tick
+      battery   .update( now_ms );
+    }
 
     telemetry.onTick( raw_loop_us );
     operator_ui.update( HAL_GetTick() );

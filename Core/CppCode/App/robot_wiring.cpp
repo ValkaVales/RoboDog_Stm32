@@ -95,7 +95,7 @@ RobotDogSetup makeRobotWiring( MyCan& can_front, MyCan& can_rear )
   s.leg_rr.motor2_node_id = 5;
   s.leg_rr.motor0_angle_addon_deg =  14.5f;//14.5f;
   s.leg_rr.motor1_angle_addon_deg =  13.5f; // ok
-  s.leg_rr.motor2_angle_addon_deg = -168.0f; // ok
+  s.leg_rr.motor2_angle_addon_deg = -123.0f;//-168.0f; // ok
   s.leg_rr.motor0_inverted = true;
   s.leg_rr.motor1_inverted = false;
   s.leg_rr.motor2_inverted = true;

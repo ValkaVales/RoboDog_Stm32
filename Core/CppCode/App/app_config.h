@@ -70,6 +70,18 @@
     APP_MENU_LIE_DOWN,                                                    \
   }
 
+// The menu once the robot has stopped (lain down or a fault) and the body is down: none of the items above can start any more,
+// so Left / Right / OK step through these instead.
+//   "Release drives (USB)" - the STM32 stops talking to the drives altogether: no IDLE repeated every 250 ms, no current or voltage polls.
+//                            For odrivetool over USB (closed loop, slow_sweep). The status line says RELEASED; the battery is not watched.
+//   "Drives: keep IDLE"    - back to watching: IDLE to every drive at once, repeated until each confirms it.
+// Two buttons together while released do the same as "keep IDLE" - whatever odrivetool is doing with the drives at that moment.
+#define APP_STOPPED_MENU_ITEMS                                                         \
+  {                                                                                    \
+    { RobotMovingMode::HOLD, DogGaitType::CUSTOM, AppMenuAction::RELEASE_DRIVES   },   \
+    { RobotMovingMode::HOLD, DogGaitType::CUSTOM, AppMenuAction::KEEP_DRIVES_IDLE },   \
+  }
+
 
 // The legs that take part. A leg set to 0 is left alone completely - its three drives are never addressed, it may not even be connected:
 // for bench work with one leg on the rig or a pair on a stand. The start-up, the menu and the guards work as usual for the legs that are on

@@ -112,6 +112,7 @@ bool LegActuatorsGim::legacyInit() // legacy: single-leg initialization for manu
   if ( !motor0.setStateClosedLoop()
     || !motor1.setStateClosedLoop()
     || !motor2.setStateClosedLoop()
+    || !alignZerosArmed()
     || !confirmHold()
     )
   {
@@ -191,6 +192,50 @@ bool LegActuatorsGim::prepareForClosedLoop()
   if ( !waitForFreshEncoders() )
     return false; // it has set failed_joint
 
+  // NO zero check here: in IDLE, before the first closed loop since power-up, the drives report position 0.0 (alignZerosArmed()).
+  // The target queued below is built from those zeros too - harmless: on entering closed loop in position mode the drive replaces
+  // its setpoint with its own current position (Controller::control_mode_updated()), and confirmHold() sends the real one.
+  return holdCurrentPosition(); // queue a target while IDLE; it sets failed_joint
+}
+
+// ODrive 0.5.6 - the ODESC abductions and these GIM6010s alike - fills Get_Encoder_Estimates from the CONTROLLER's position source
+// (controller_.pos_estimate_linear_src_), and that source is hooked up to the encoder only when the axis ENTERS closed loop
+// (Axis::start_closed_loop_control()). Until the first closed loop since power-up the drive sends position 0.0 and speed 0.0 at 100 Hz,
+// however the joint is turned, while odrivetool over USB and Get_Encoder_Count show the truth. A known 0.5.6 regression (0.5.5 sent the
+// encoder's own estimate). After the first closed loop the source stays connected, IDLE or not.
+// So the zero check - the unwrap by whole output turns and the range check - runs here, once CLOSED_LOOP is confirmed, on real positions.
+// Entering closed loop the drive took its own current position as the setpoint: nothing has moved, and if this fails, the caller disarms.
+// (Before, it ran in IDLE on the zeros: it only ever checked "0 - addon" against the window, and passed while every addon was small enough.)
+bool LegActuatorsGim::alignZerosArmed()
+{
+  failed_joint = -1;
+  if ( !enabled )
+    return true;
+
+  // The hip and knee encoders are absolute: a real reading is never exactly 0.0. Wait for the first frame sent after the source was hooked up.
+  Gim6010* const hk[2] = { &motor1, &motor2 };
+  bool real[2] = { false, false };
+  const u32 t0 = HAL_GetTick();
+  while ( HAL_GetTick() - t0 < 500 && !( real[0] && real[1] ) )
+  {
+    for ( int k = 0; k < 2; ++k )
+    {
+      float pos = 0.0f, vel = 0.0f;
+      u32   age = 0;
+      if ( hk[k]->readRawEstimates( pos, vel, age ) && age < 50 && pos != 0.0f )
+        real[k] = true;
+    }
+    HAL_Delay( 5 );
+  }
+
+  for ( int k = 0; k < 2; ++k )
+    if ( !real[k] )
+    {
+      DOG_LOG_ERR( "%s: still sends position 0.0 in closed loop - no real position to check the zero against", hk[k]->tag() );
+      failed_joint = k + 1;
+      return false;
+    }
+
   if ( !motor1.alignZeroToJointRange( q1_min_deg, q1_max_deg ) )
   {
     failed_joint = 1;
@@ -205,7 +250,7 @@ bool LegActuatorsGim::prepareForClosedLoop()
     return false;
   }
 
-  return holdCurrentPosition(); // queue safe target while IDLE; it sets failed_joint
+  return true;
 }
 
 bool LegActuatorsGim::requestClosedLoop()

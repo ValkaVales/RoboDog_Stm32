@@ -68,6 +68,7 @@ private:
   // Either something failed (is_faulted too) or the robot was asked to lie down (requestLieDown()).
   bool is_stopped;
   bool is_faulted;
+  bool drives_released = false; // releaseDrives(): the STM32 leaves the drives alone (USB work)
   bool init_completed; // init() has succeeded: the robot is armed and standing (what a soft landing needs)
   double dt_sum_s;
 
@@ -226,6 +227,15 @@ public:
 
   // Asked to lie down and nothing has failed: on the way down (isLanding()) or already down, drives off.
   bool isLyingDown() const { return is_stopped && !is_faulted; }
+
+  // After a stop the drives are watched: IDLE is repeated to any of them that is not IDLE (serviceFault()), the guards keep polling them,
+  // the fault loop asks them for its DRIVE DATA. releaseDrives() ends ALL of that - nothing more goes out on the motor buses, and the drives
+  // can be worked with over USB (odrivetool: closed loop, a sweep) without being knocked back to IDLE every 250 ms.
+  // keepDrivesIdle() returns to the watching: IDLE to every drive at once, then repeated until each confirms it.
+  // releaseDrives() only when stopped and lowered (isStopped() && !isLanding()) - false otherwise. The two buttons take the drives back too.
+  bool releaseDrives();
+  void keepDrivesIdle();
+  bool drivesReleased() const { return drives_released; }
   char const* lieDownReason() const { return lie_down_reason; }
 
   // The stop for the operator and for the guards (battery, motor load): the body is lowered exactly as after a fault,
@@ -376,7 +386,6 @@ private:
 #if defined(DOG_PLATFORM_STM32)
   bool initResetDrive( int leg, int joint );                  // clear errors + IDLE confirmed, one drive
   bool initLegFailed( int leg, char const* what );            // a staged LegActuatorsGim call failed: the drive it names (failedJoint())
-  bool checkDrivesSendPositions();                            // before the zero check: a hip/knee drive sending only 0.0 stops the start-up
 #endif
 
   // Logs what failed and on which leg ("-" = not leg-specific) and latches the fault. Start-up and run time alike.

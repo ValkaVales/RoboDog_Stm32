@@ -123,8 +123,11 @@ public:
   bool resetHipKnee();
   bool resetAbduction();
   bool startAbductionIndexSearch();
-  bool prepareForClosedLoop(); // position mode, limits, unwrap hip/knee, queue initial hold while IDLE
+  bool prepareForClosedLoop(); // position mode, limits, queue initial hold while IDLE
   bool requestClosedLoop();    // send commands for all 3 motors without waiting
+  // After CLOSED_LOOP has been confirmed, before confirmHold(): the zero check of the hip and the knee (unwrap by whole output turns,
+  // range check) on REAL positions - ODrive 0.5.6 sends 0.0 until the axis has been in closed loop once since power-up (see the .cpp).
+  bool alignZerosArmed();
   bool confirmHold();          // resend hold after CLOSED_LOOP has been confirmed globally
   // Caller takes a coherent motors_snapshot first. Disabled legs are ignored.
   // quiet: no error line for the drive that fails (for a second look at something that has just been reported).

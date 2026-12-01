@@ -19,6 +19,9 @@ enum class AppMenuAction : u8
 {
   SWITCH_MODE = 0, // what an item written as { mode, gait } gets
   LIE_DOWN,
+  // The menu once the robot is stopped and down (APP_STOPPED_MENU_ITEMS): nothing can be started then, only the drives handed over.
+  RELEASE_DRIVES,    // RobotDog::releaseDrives(): the STM32 stops talking to the drives - free for odrivetool over USB
+  KEEP_DRIVES_IDLE,  // RobotDog::keepDrivesIdle(): back to watching them, IDLE at once
 };
 
 struct AppMenuItem
@@ -44,6 +47,12 @@ private:
   AppMenuItem menu[MAX_MENU_ITEMS];
   int  menu_size  = 0;
   int  menu_index = 0;
+
+  // Once the robot is stopped and down (robot->isStopped() && !isLanding()) Left / Right / OK work on this one instead.
+  AppMenuItem stopped_menu[MAX_MENU_ITEMS];
+  int  stopped_menu_size  = 0;
+  int  stopped_menu_index = 0;
+  bool stopped_menu_shown = false;
 
   // What is on the screen now - redraw only what differs.
   int             shown_mode_key      = -1; // itemKey() of the current mode, -1 = nothing yet
@@ -99,6 +108,12 @@ public:
 private:
   bool drawOnePiece();
   int  currentStatus() const; // a StatusKind (operator_ui.cpp)
+
+  // The menu Left / Right / OK work on now: the normal one, or the stopped one (see stopped_menu).
+  bool         usesStoppedMenu() const;
+  int          activeMenuSize() const { return usesStoppedMenu() ? stopped_menu_size : menu_size; }
+  int&         activeMenuIndex()      { return usesStoppedMenu() ? stopped_menu_index : menu_index; }
+  AppMenuItem const& activeMenuItem() const;
 
   static void menuLabel( AppMenuItem const& item, char* out, int out_size );
 
