@@ -51,7 +51,15 @@ struct ZeroCalibrationParams
   Real settle_s          = 4.0f;   // after OK with the weights on: they stop swinging
   Real move_speed_deg_s  = 20.0f;  // between the sweeps
   Real weight_kg         = 1.0f;   // the mass fixed to every foot: what the currents must see, within weight_tolerance
-  Real weight_tolerance  = 0.35f;
+  Real weight_tolerance  = 0.30f;
+  // What each kind of drive sees of the weight, as a fraction of what the levers below and its Kt say - measured, not modelled:
+  // the mean of 7 runs (1-2 Dec 2026, the same 1 kg weights, every leg; spread +-0.06...0.11). The weight it saw is divided by this.
+  //   abduction 1.30 - all four see 1.23...1.42 kg: the LA8308's torque per ampere is lower than 0.83 (KT_ABDUCTION, from KV90);
+  //   hip       1.09 - the standard GIMs (FL, FR) see 1.00, the high-torque ones (RL, RR) 1.17: KT_GIM_HIGHTORQUE is a little high;
+  //   knee      0.78 - the same standard GIM as the front hips, yet 0.78: the weights' centre of mass is closer to the knee than
+  //                    weight_beyond_foot_end_m says (~25 mm past the end of the foot would fit), or the knee's Kt differs.
+  // Friction it is not: a term for friction that grows with the load, fitted to the same runs, comes out near zero on every drive.
+  Real seen_scale[3]     = { 1.30f, 1.09f, 0.78f }; // abduction, hip, knee
   Real weight_beyond_foot_end_m = 0.075f; // its centre of mass this far past the END of the foot, on the line of the shin
   Real foot_radius_m     = 0.028f;  // the foot ball (the kinematics' foot point is its centre): RobotDogConfig::foot_radius_mm
   Real max_air_torque_nm = 1.5f;   // more than this on a hip or a knee before the first pass: the feet are not in the air

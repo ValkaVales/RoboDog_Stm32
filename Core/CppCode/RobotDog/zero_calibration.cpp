@@ -118,7 +118,8 @@ bool ZeroCalibrationController::start( Vector3 const& stand_pos, double time, Ze
 
   if ( !( p.sweep_deg > 0.5f ) || !( p.speed_deg_s > 0.05f ) || !( p.move_speed_deg_s > 0.5f ) || !( p.weight_kg > 0.0f )
     || !( p.edge_deg >= 0.0f ) || !( 2.0f * p.edge_deg < p.sweep_deg ) || !( p.knee_bend_deg >= 0.0f )
-    || !( p.knee_bend_deg <= 0.5f * p.sweep_deg ) )
+    || !( p.knee_bend_deg <= 0.5f * p.sweep_deg )
+    || !( p.seen_scale[0] > 0.1f ) || !( p.seen_scale[1] > 0.1f ) || !( p.seen_scale[2] > 0.1f ) )
   {
     DOG_LOG_ERR( "ZeroCal: bad parameters - not started (sweep %0.1f, speed %0.2f, edge %0.1f deg)", p.sweep_deg, p.speed_deg_s, p.edge_deg );
     return false;
@@ -643,7 +644,7 @@ void ZeroCalibrationController::compute()
       r.measured  = true;
       r.zero_deg  = (Real)RAD2DEG( zero );
       r.sigma_deg = (Real)RAD2DEG( std::sqrt( std::max( 0.0, var ) ) );
-      r.weight_kg = lever > 1e-3f ? (Real)( std::sqrt( a2 ) / ( GRAVITY_M_S2 * lever ) ) : 0.0f;
+      r.weight_kg = lever > 1e-3f ? (Real)( std::sqrt( a2 ) / ( GRAVITY_M_S2 * lever * params.seen_scale[j] ) ) : 0.0f;
       r.valid     = std::fabs( r.weight_kg - params.weight_kg ) <= params.weight_tolerance * params.weight_kg;
     }
   }
@@ -661,6 +662,8 @@ static Real wrap180( Real deg )
 void ZeroCalibrationController::report() const
 {
   DOG_LOG( "ZeroCal: ---- results: what every drive reads (deg) when its link points straight down; the weight it saw in brackets" );
+  DOG_LOG( "ZeroCal: (the weight is divided by seen_scale %0.2f / %0.2f / %0.2f: what each kind of drive sees of %0.1f kg, measured)",
+           params.seen_scale[0], params.seen_scale[1], params.seen_scale[2], params.weight_kg );
   DOG_LOG( "ZeroCal:       abduction              hip                    knee" );
 
   for ( int i = 0; i < LEGS_COUNT; ++i )
