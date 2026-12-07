@@ -2,6 +2,14 @@
 
 Firmware for my home-built quadruped robot dog: the STM32H743 that runs its control loop and talks to all twelve leg drives.
 
+## Videos
+
+| Walking | Walking |
+|---|---|
+| [![The robot walking](https://img.youtube.com/vi/NN0olZ12tKU/hqdefault.jpg)](https://www.youtube.com/watch?v=NN0olZ12tKU) | [![The robot walking](https://img.youtube.com/vi/jNnypOkw2S4/hqdefault.jpg)](https://www.youtube.com/watch?v=jNnypOkw2S4) |
+
+One leg jumping on the test rig: [first video](https://www.youtube.com/shorts/hHRWWYpjk2Y), [second video](https://www.youtube.com/shorts/6y9tGNvesp4).
+
 ## The robot
 
 - About 22 kg, three actuated joints per leg: abduction, hip and knee.
