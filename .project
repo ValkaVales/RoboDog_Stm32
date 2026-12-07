@@ -34,12 +34,12 @@
 		<link>
 			<name>CppCode</name>
 			<type>2</type>
-			<location>D:/Stm32/Stm32Workspace/H743_RoboDog/Core/CppCode</location>
+			<locationURI>PROJECT_LOC/Core/CppCode</locationURI>
 		</link>
 		<link>
 			<name>MyLib</name>
 			<type>2</type>
-			<location>D:/Stm32/Stm32Workspace/MyLib</location>
+			<locationURI>PARENT-1-PROJECT_LOC/MyLib</locationURI>
 		</link>
 	</linkedResources>
 </projectDescription>

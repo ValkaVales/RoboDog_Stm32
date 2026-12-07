@@ -3,7 +3,7 @@
 #include "Display/MyGraphics/my_graphics.h"
 #include "Sensor/MagneticEncoder/Mt6701/mt6701.h"
 #include "RobotDog/robot_dog.h"
-#include "OperatorUi/operator_ui.h"
+#include "OperatorUI/operator_ui.h"
 #include "UI/init_screen.h"
 #include "UI/zero_cal_screen.h"
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "config/dog_platform_config.h"
+#include "Config/dog_platform_config.h"
 
 // The ONLY place where the robot-dog code branches by platform.
 //
