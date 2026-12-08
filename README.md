@@ -10,6 +10,8 @@ Firmware for my home-built quadruped robot dog: the STM32H743 that runs its cont
 
 One leg jumping on the test rig: [first video](https://www.youtube.com/shorts/hHRWWYpjk2Y), [second video](https://www.youtube.com/shorts/6y9tGNvesp4).
 
+In simulation: [walking](https://www.youtube.com/watch?v=04PafrVuNVA) in [RoboDog_Sim](https://github.com/ValkaVales/RoboDog_Sim), [PPO training](https://www.youtube.com/watch?v=YWU7nsmcQC0) in [TestRobotPPO](https://github.com/ValkaVales/TestRobotPPO).
+
 ## The robot
 
 - About 22 kg, three actuated joints per leg: abduction, hip and knee.
