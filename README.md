@@ -40,7 +40,7 @@ One leg jumping on the test rig: [first video](https://www.youtube.com/shorts/hH
 | Path | Contents |
 |---|---|
 | `Core/CppCode/App/` | the composition root and the control loop; `app_config.h` holds every switch, `robot_wiring.cpp` the CAN ids, zero offsets, directions and torque constants of this particular robot |
-| `Core/CppCode/RobotDog/` | the robot controller: kinematics, gaits, calibrations, squat, jump, terrain estimate. It is platform-independent: the same code also runs in my PC simulator, and `dog_platform.h` switches between `DOG_PLATFORM_STM32` and `DOG_PLATFORM_PC` |
+| `Core/CppCode/RobotDog/` | the robot controller: kinematics, gaits, calibrations, squat, jump, terrain estimate. It is platform-independent: the same code also runs in my PC simulator [RoboDog_Sim](https://github.com/ValkaVales/RoboDog_Sim), and `dog_platform.h` switches between `DOG_PLATFORM_STM32` and `DOG_PLATFORM_PC` |
 | `Core/CppCode/RobotDog/platform/` | the STM32 side of a leg: one ODESC abduction axis and two GIM6010 drives on CAN |
 | `Core/CppCode/MotorState/` | the latest state reported by every drive |
 | `Core/CppCode/UI/`, `Core/CppCode/App/OperatorUI/` | the screens and the buttons |
@@ -73,4 +73,4 @@ Work in progress and changing often. The robot stands, squats and walks with slo
 
 ## License
 
-My code is under the MIT license — see [LICENSE](LICENSE). `Drivers/` keeps ST's license terms: BSD-3-Clause for the HAL and Apache-2.0 for CMSIS, as stated in the `LICENSE.txt` files there.
+My code is licensed under the Apache License, Version 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2025-2026 Oleksii Kharkov. `Drivers/` keeps ST's license terms: BSD-3-Clause for the HAL and Apache-2.0 for CMSIS, as stated in the `LICENSE.txt` files there.
