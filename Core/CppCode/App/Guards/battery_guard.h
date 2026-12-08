@@ -29,7 +29,7 @@ private:
   static const u32 NO_DATA_WARN_MS = 5000;
 
   RobotDog& robot;
-  Gim6010*  probes[CAN_BUS_COUNT]; // FL hip (front bus), RL hip (rear bus)
+  ODriveAxis*  probes[CAN_BUS_COUNT]; // FL hip (front bus), RL hip (rear bus)
 
   float bus_v[CAN_BUS_COUNT];      // NAN = no fresh reading
   float lowest_v;

@@ -699,7 +699,7 @@ void ZeroCalibrationController::report() const
 
 #if defined(DOG_PLATFORM_STM32)
   // The drive's joint angle is (its own angle, signed) - addon: a link that reads z where it truly is at 0 needs addon + z.
-  // The addons in use may have been unwrapped by whole output turns at the start-up (Gim6010::alignZeroToJointRange()): back into +-180.
+  // The addons in use may have been unwrapped by whole output turns at the start-up (ODriveAxis::alignZeroToJointRange()): back into +-180.
   DOG_LOG( "ZeroCal: ---- for makeRobotWiring() in robot_wiring.cpp (new addon = the one in use + the zero above):" );
   for ( int i = 0; i < LEGS_COUNT; ++i )
   {

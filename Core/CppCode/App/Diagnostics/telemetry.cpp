@@ -145,7 +145,7 @@ void Telemetry::sampleAllMotors()
     if ( !motors[i].slot( slot ) )
       continue; // a leg without hardware: there is no such entry in motors_snapshot (the index used to run past the array)
 
-    Gim6010& motor = *motors[i].drive;
+    ODriveAxis& motor = *motors[i].drive;
     const MotorState& state = motors_snapshot[slot];
 
     const u32 enc_t = state.encoder.last_t;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Motor/Gim6010/gim6010.h"
+#include "Motor/ODrive/odrive_axis.h"
 #include "RobotDog/robot_dog_config.h"
 
 
@@ -9,7 +9,7 @@ class OneMotorTest
 {
 private:
   int     node_id;
-  Gim6010 motor;
+  ODriveAxis motor;
 
 public:
   OneMotorTest( MyCan& can, int node_id, RobotDogConfig const& config );

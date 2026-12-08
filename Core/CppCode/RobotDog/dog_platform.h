@@ -50,7 +50,7 @@ void dogDelayMs( unsigned ms );
 // duck-typed interface (see leg_actuators_sim.h / leg_actuators_gim.h):
 //
 //   struct Setup;                                    // platform-specific wiring
-//   using Motor = ...;                               // MotorJointController / Gim6010
+//   using Motor = ...;                               // MotorJointController / ODriveAxis
 //
 //   LegActuators*( Setup const& setup, RobotDogConfig const& config, LegJointConfigs const& joints );
 //     - Setup carries only the WIRING (sim motor pointers / CAN ids, addons, inversion);

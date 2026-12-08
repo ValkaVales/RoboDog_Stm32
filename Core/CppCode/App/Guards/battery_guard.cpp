@@ -31,7 +31,7 @@ void BatteryGuard::begin()
         (double)APP_BATTERY_LOW_V, (double)APP_BATTERY_CRITICAL_V, (unsigned long)APP_BATTERY_CONFIRM_MS );
 
   // The first answers are there by the first poll.
-  for ( Gim6010* probe : probes )
+  for ( ODriveAxis* probe : probes )
     if ( probe->motorId() < MOTORS_COUNT )
       probe->requestBusVoltageCurrent();
 }

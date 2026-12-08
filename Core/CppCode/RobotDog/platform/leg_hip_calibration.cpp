@@ -9,10 +9,10 @@ static const Real KNEE_FOLLOW_VELOCITY_DEG_S = 120.0f;
 static const Real KNEE_FOLLOW_CURRENT_A      =   3.0f;
 
 
-bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason );
+bool abortCalib( char const* what, ODriveAxis& hip, ODriveAxis& knee, bool release_motors, char const* reason );
 
 // -------------------------------------------------------------------------------------------
-static bool kneeFollowHip( Gim6010& hip, Gim6010& knee, Real q2_hold_deg )
+static bool kneeFollowHip( ODriveAxis& hip, ODriveAxis& knee, Real q2_hold_deg )
 {
   return knee.setAngleDeg( hip.curPosDeg( false ) + q2_hold_deg );
 }
@@ -21,8 +21,8 @@ static bool kneeFollowHip( Gim6010& hip, Gim6010& knee, Real q2_hold_deg )
 // Returns the hip joint angle at the stop, in the CURRENT reference frame; the zero is not touched.
 // On exit both motors are in position mode, holding where they stopped.
 static bool driveHipToStop(
-    Gim6010& hip,
-    Gim6010& knee,
+    ODriveAxis& hip,
+    ODriveAxis& knee,
     HomingConfig const& cfg,
     Real dir,
     Real q2_hold_deg,
@@ -94,7 +94,7 @@ static bool driveHipToStop(
       break;
     }
 
-    if ( mh.heartbeat.axis_state != (u8)Gim6010_AxisState::CLOSED_LOOP_CONTROL
+    if ( mh.heartbeat.axis_state != (u8)ODriveAxisState::CLOSED_LOOP_CONTROL
       || mh.heartbeat.axis_error != 0
       || mk.heartbeat.axis_error != 0 )
     {
@@ -184,8 +184,8 @@ static bool driveHipToStop(
 
 // Ramped positional move of the hip with the knee following. Used for the pre-release between probes and for the final park.
 static bool moveHipWithKneeFollow(
-    Gim6010& hip,
-    Gim6010& knee,
+    ODriveAxis& hip,
+    ODriveAxis& knee,
     Real target_hip_deg,
     Real q2_hold_deg,
     Real velocity_deg_s,
@@ -230,8 +230,8 @@ static bool moveHipWithKneeFollow(
 
 // Probes one hip stop TWICE. Real metal repeats; debris does not.
 static bool probeHipStopTwice(
-    Gim6010& hip,
-    Gim6010& knee,
+    ODriveAxis& hip,
+    ODriveAxis& knee,
     HomingConfig const& cfg,
     Real dir,
     Real q2_hold_deg,
@@ -288,8 +288,8 @@ bool RobotDog_Leg::calibrateHipZero( HipZeroCalibParams const& params )
     return false;
   }
 
-  Gim6010& hip  = actuators.hip();
-  Gim6010& knee = actuators.knee();
+  ODriveAxis& hip  = actuators.hip();
+  ODriveAxis& knee = actuators.knee();
 
   if ( !std::isfinite( params.expected_span_deg  )
     || !std::isfinite( params.span_tolerance_deg ) || params.span_tolerance_deg  < 0.0f

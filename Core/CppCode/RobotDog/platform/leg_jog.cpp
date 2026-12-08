@@ -28,9 +28,9 @@ bool RobotDog_Leg::jogFree( FreeJogParams const& params )
     return false;
   }
 
-  Gim6010& abduction = actuators.abduction();
-  Gim6010& hip       = actuators.hip();
-  Gim6010& knee      = actuators.knee();
+  ODriveAxis& abduction = actuators.abduction();
+  ODriveAxis& hip       = actuators.hip();
+  ODriveAxis& knee      = actuators.knee();
 
   // ------------------------------- 1. Everything goes limp.
   DOG_LOG( "=============================================================" );

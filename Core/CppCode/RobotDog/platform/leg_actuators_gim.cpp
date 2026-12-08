@@ -7,7 +7,7 @@
 
 /*
 // Arms one motor. Deliberately does NOT command any angle: at this point we do not know yet where the zero really is.
-static void armMotor( Gim6010& motor, Real velocity_deg_s, Real current_A )
+static void armMotor( ODriveAxis& motor, Real velocity_deg_s, Real current_A )
 {
   motor.reset();
   motor.setLimitsDeg( velocity_deg_s, current_A );
@@ -79,9 +79,9 @@ LegActuatorsGim::LegActuatorsGim( Setup const& setup, RobotDogConfig const& conf
   , q1_min_deg ( joints.hip      .min_angle_deg ),   q1_max_deg ( joints.hip      .max_angle_deg )
   , q2_min_deg ( joints.knee     .min_angle_deg ),   q2_max_deg ( joints.knee     .max_angle_deg )
 
-  , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, Gim6010::NO_NODE_ID), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, setup.motor0_inverted ) // abduction
-  , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, Gim6010::NO_NODE_ID), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, setup.motor1_inverted ) // hip
-  , motor2 ( checkedCan(setup), safeNodeId(setup, setup.motor2_node_id, Gim6010::NO_NODE_ID), cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, setup.motor2_inverted ) // knee
+  , motor0 ( checkedCan(setup), safeNodeId(setup, setup.motor0_node_id, ODriveAxis::NO_NODE_ID), cfg0.max_velocity_deg_s, cfg0.max_torque_nm, cfg0.gear_ratio, setup.motor0_angle_addon_deg, setup.motor0_inverted ) // abduction
+  , motor1 ( checkedCan(setup), safeNodeId(setup, setup.motor1_node_id, ODriveAxis::NO_NODE_ID), cfg1.max_velocity_deg_s, cfg1.max_torque_nm, cfg1.gear_ratio, setup.motor1_angle_addon_deg, setup.motor1_inverted ) // hip
+  , motor2 ( checkedCan(setup), safeNodeId(setup, setup.motor2_node_id, ODriveAxis::NO_NODE_ID), cfg2.max_velocity_deg_s, cfg2.max_torque_nm, cfg2.gear_ratio, setup.motor2_angle_addon_deg, setup.motor2_inverted ) // knee
 
   , stiffness_nm_per_rad ( setup.hip_knee_stiffness_nm_per_rad )
   , windup_rad_per_nm    ( setup.hip_knee_stiffness_nm_per_rad >= MIN_PLAUSIBLE_STIFFNESS_NM_PER_RAD ? 1.0f / setup.hip_knee_stiffness_nm_per_rad : 0.0f )
@@ -170,7 +170,7 @@ bool LegActuatorsGim::prepareForClosedLoop()
   // The four abduction index searches MUST have finished before this phase.
   // IMPORTANT: the motor-side index does NOT provide an absolute OUTPUT zero through the printed 9:1 reduction.
   // Keep the mechanical output reference calibrated separately; do not confuse INDEX_SEARCH with output homing.
-  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis* const motors[3] = { &motor0, &motor1, &motor2 };
   for ( int j = 0; j < 3; ++j )
     if ( motors[j]->checkHasFault() )
     {
@@ -213,7 +213,7 @@ bool LegActuatorsGim::alignZerosArmed()
     return true;
 
   // The hip and knee encoders are absolute: a real reading is never exactly 0.0. Wait for the first frame sent after the source was hooked up.
-  Gim6010* const hk[2] = { &motor1, &motor2 };
+  ODriveAxis* const hk[2] = { &motor1, &motor2 };
   bool real[2] = { false, false };
   const u32 t0 = HAL_GetTick();
   while ( HAL_GetTick() - t0 < 500 && !( real[0] && real[1] ) )
@@ -261,7 +261,7 @@ bool LegActuatorsGim::requestClosedLoop()
 
   // All three go out whatever happens to one of them; the first that failed is the one reported.
   bool ok = true;
-  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis* const motors[3] = { &motor0, &motor1, &motor2 };
   for ( int j = 0; j < 3; ++j )
     if ( !motors[j]->requestStateClosedLoop() )
     {
@@ -297,7 +297,7 @@ bool LegActuatorsGim::applyLimits( bool arming )
   if ( !enabled )
     return true;
 
-  Gim6010*              const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis*              const motors[3] = { &motor0, &motor1, &motor2 };
   ActuatorConfig const* const cfgs  [3] = { &cfg0,   &cfg1,   &cfg2   };
   Real                  const kts   [3] = { kt0,     kt1,     kt2     };
 
@@ -353,13 +353,13 @@ bool LegActuatorsGim::checkRuntimeHealth( u32 now, bool quiet ) const
   if ( !enabled )
     return true;
 
-  const Gim6010* axes[] = { &motor0, &motor1, &motor2 };
-  for ( const Gim6010* axis : axes )
+  const ODriveAxis* axes[] = { &motor0, &motor1, &motor2 };
+  for ( const ODriveAxis* axis : axes )
   {
     const unsigned slot = axis->motorId();
     MotorState const& m = motors_snapshot[slot];
     if ( !motorRuntimeHealthy( m, now, MAX_ENCODER_AGE_MS, MAX_HEARTBEAT_AGE_MS,
-                               static_cast<uint8_t>( Gim6010_AxisState::CLOSED_LOOP_CONTROL ) ) )
+                               static_cast<uint8_t>( ODriveAxisState::CLOSED_LOOP_CONTROL ) ) )
     {
       if ( !quiet )
         DOG_LOG_ERR( "%s: state %u err 0x%lX hb %lu enc %lu ms (slot %u, pos %g, vel %g)",
@@ -395,7 +395,7 @@ bool LegActuatorsGim::keepTargetsAlive()
   // Targets are always set before CLOSED_LOOP, so cache should be non-empty.
   // The SAME targets go out with the CURRENT feed-forward: in a HOLD the pose never changes, but the load fades in -
   // the drive gets a frame at once when the torque changed, and a rate-limited one when nothing did.
-  // This is also what delivers a target that found the TX FIFO full a tick ago (Gim6010::streamAngleDeg()).
+  // This is also what delivers a target that found the TX FIFO full a tick ago (ODriveAxis::streamAngleDeg()).
   bool ok = true;
   if ( !motor0.hasTargetAngle() || !motor0.streamAngleDeg( motor0.targetAngleDeg(), 0.0f, torque_ff.t0, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
   if ( !motor1.hasTargetAngle() || !motor1.streamAngleDeg( motor1.targetAngleDeg(), 0.0f, torque_ff.t1, MAX_COMMAND_TX_GAP_MS ) ) ok = false;
@@ -408,12 +408,12 @@ void LegActuatorsGim::monitorTracking( u32 now, char const* leg_name )
   if ( !enabled )
     return;
 
-  Gim6010 const* const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis const* const motors[3] = { &motor0, &motor1, &motor2 };
   char const*    const names [3] = { "abduction", "hip", "knee" };
 
   for ( int i = 0; i < 3; ++i )
   {
-    Gim6010 const& motor = *motors[i];
+    ODriveAxis const& motor = *motors[i];
 
     // Actuator OUTPUT angles on both sides (for the knee that is a2 = q1 + q2), from the snapshot the caller took.
     const float target_deg = motor.targetAngleDeg();
@@ -452,9 +452,9 @@ void LegActuatorsGim::retryDisarm( u32 now, int& out_armed, int& out_silent )
   if ( !enabled )
     return;
 
-  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis* const motors[3] = { &motor0, &motor1, &motor2 };
 
-  for ( Gim6010* motor : motors )
+  for ( ODriveAxis* motor : motors )
   {
     if ( motor->isIdleInSnapshot( now ) )
       continue;
@@ -564,7 +564,7 @@ bool LegActuatorsGim::readJointAnglesRad( phys::JointAngles& q )
     )
   {
     // The first stale drive by its name; the ages of all three after it.
-    Gim6010 const& stale = !encoderIsFresh( now, m0 ) ? motor0 : !encoderIsFresh( now, m1 ) ? motor1 : motor2;
+    ODriveAxis const& stale = !encoderIsFresh( now, m0 ) ? motor0 : !encoderIsFresh( now, m1 ) ? motor1 : motor2;
     DOG_LOG_ERR(
       "%s: stale encoder data - ages abduction %lu, hip %lu, knee %lu ms (readJointAnglesRad)",
       stale.tag(),
@@ -663,7 +663,7 @@ static Real clampFeedForward( Real tau_nm, ActuatorConfig const& cfg )
 
 void LegActuatorsGim::setTorqueFeedForwardNm( LegActuatorTorques const& tau )
 {
-  // Gim6010 applies the per-drive inversion and the gear ratio; here everything is still in the actuator frame.
+  // ODriveAxis applies the per-drive inversion and the gear ratio; here everything is still in the actuator frame.
   torque_ff.t0 = clampFeedForward( tau.t0, cfg0 );
   torque_ff.t1 = clampFeedForward( tau.t1, cfg1 );
   torque_ff.t2 = clampFeedForward( tau.t2, cfg2 );
@@ -711,7 +711,7 @@ bool LegActuatorsGim::waitForFreshEncoders( u32 timeout_ms )
   // Which of them: the first stale one is the one reported (failed_joint), all of them are named in the log.
   const u32 now = HAL_GetTick();
   MotorState const* const ms[3] = { &m0, &m1, &m2 };
-  Gim6010 const*    const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis const*    const motors[3] = { &motor0, &motor1, &motor2 };
   failed_joint = -1;
   for ( int j = 0; j < 3; ++j )
     if ( !encoderIsFresh( now, *ms[j] ) )
@@ -737,7 +737,7 @@ bool LegActuatorsGim::holdCurrentPosition()
   const Real a1_deg = motor1.curPosDeg( false );
   const Real a2_deg = motor2.curPosDeg( false );
 
-  Gim6010* const motors[3] = { &motor0, &motor1, &motor2 };
+  ODriveAxis* const motors[3] = { &motor0, &motor1, &motor2 };
   for ( int j = 0; j < 3; ++j )
     if ( !motors[j]->setModePosition() )
     {

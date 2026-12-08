@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Motor/Gim6010/gim6010.h>
+#include <Motor/ODrive/odrive_axis.h>
 #include <zygo/physics/phys_consts.h>
 #include "../robot_dog_config.h"
 #include "../leg_transmission.h"
@@ -21,7 +21,7 @@ class LegActuatorsGim
 public:
   struct Setup
   {
-    // Must point to a valid bus even for a disabled leg: the Gim6010
+    // Must point to a valid bus even for a disabled leg: the ODriveAxis
     // objects are constructed anyway (but never spoken to).
     MyCan* can = nullptr;
 
@@ -64,7 +64,7 @@ public:
     bool enabled = true;
   };
 
-  using Motor = Gim6010;
+  using Motor = ODriveAxis;
 
 private:
   bool enabled;
@@ -82,9 +82,9 @@ private:
   Real q1_min_deg, q1_max_deg;
   Real q2_min_deg, q2_max_deg;
 
-  Gim6010 motor0; // abduction
-  Gim6010 motor1; // hip
-  Gim6010 motor2; // knee
+  ODriveAxis motor0; // abduction
+  ODriveAxis motor1; // hip
+  ODriveAxis motor2; // knee
 
   phys::JointAngles last_commanded_q; // also serves as the "encoder" of a disabled leg
   bool has_commanded_q = false;
@@ -108,12 +108,12 @@ public:
 
   bool isEnabled() const { return enabled; }
 
-  // Gives the three drives their names for the logs: "Front Left abduction (CAN0 #2)" (Gim6010::setName()).
+  // Gives the three drives their names for the logs: "Front Left abduction (CAN0 #2)" (ODriveAxis::setName()).
   void nameDrives( char const* leg_name );
 
   // 0 abduction, 1 hip, 2 knee.
-  Gim6010&       drive( int joint )       { return joint == 0 ? motor0 : joint == 1 ? motor1 : motor2; }
-  Gim6010 const& drive( int joint ) const { return joint == 0 ? motor0 : joint == 1 ? motor1 : motor2; }
+  ODriveAxis&       drive( int joint )       { return joint == 0 ? motor0 : joint == 1 ? motor1 : motor2; }
+  ODriveAxis const& drive( int joint ) const { return joint == 0 ? motor0 : joint == 1 ? motor1 : motor2; }
 
   // After one of the staged calls below returned false: which drive it stopped at - 0 abduction, 1 hip, 2 knee,
   // -1 = not one drive (a leg-wide setting, or several at once). The start-up screen and log name the drive from it.
@@ -134,7 +134,7 @@ public:
   bool checkRuntimeHealth( u32 now, bool quiet = false ) const;
   bool keepTargetsAlive();     // safe periodic keepalive, including stationary HOLD mode
 
-  // A target of this leg is still waiting for a free TX slot (see Gim6010::streamAngleDeg()): its bus is not taking frames right now.
+  // A target of this leg is still waiting for a free TX slot (see ODriveAxis::streamAngleDeg()): its bus is not taking frames right now.
   bool hasUndeliveredTargets() const { return enabled && ( motor0.hasUndeliveredTarget() || motor1.hasUndeliveredTarget() || motor2.hasUndeliveredTarget() ); }
 
   // Warning only, never a fault: logs a drive that stays far from its commanded angle (a blocked joint, a drive sitting at its current limit).

@@ -173,7 +173,7 @@ void compactForScreen( char const* in, char* out, size_t out_size, size_t max_ch
     { "RobotDog_Leg::"   , ""        },
     { "Startup: "        , ""        },
     { "LegActuatorsGim: ", ""        },
-    { "Gim6010::"        , ""        },
+    { "ODriveAxis::"        , ""        },
     { "LegCalibration: " , "Calib: " },
     { "BatteryGuard: "   , "Battery: " },
     { "MyCan::"          , "CAN "    },

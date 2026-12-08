@@ -8,7 +8,7 @@
 // for everything that walks over all of them (the telemetry rows, the motor load guard).
 struct RobotMotor
 {
-  Gim6010*    drive          = nullptr;
+  ODriveAxis*    drive          = nullptr;
   char const* name           = "";    // "FL_A", "RR_K", ...
   float       kt_nm_per_a    = 0.0f;  // output torque per ampere of THIS drive (robot_wiring.cpp)
   float       cont_torque_nm = 0.0f;  // what the actuator sustains thermally (RobotDogConfig, ActuatorConfig::cont_torque_nm)

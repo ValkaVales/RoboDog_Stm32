@@ -6,7 +6,7 @@
 // Gently moves one joint to both stops and returns the limits with some reserve.
 // Moves ONLY the assigned motor, one joint at a time.
 static bool calibrateOneJoint(
-    Gim6010& motor,
+    ODriveAxis& motor,
     HomingConfig const& cfg,
     Real margin_deg,
     phys::JointLimits& out_lim )
@@ -45,9 +45,9 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 {
   DOG_LOG( "RobotDog_Leg::calibrateJointLimits()  margin %0.2f deg", margin_deg );
 
-  Gim6010& motor0 = actuators.abduction();
-  Gim6010& motor1 = actuators.hip();
-  Gim6010& motor2 = actuators.knee();
+  ODriveAxis& motor0 = actuators.abduction();
+  ODriveAxis& motor1 = actuators.hip();
+  ODriveAxis& motor2 = actuators.knee();
 
   // Basic soft profile: low current + slow speed to ensure delicate contact with the stop.
   // push_current_A / max_travel_deg are tuned to the joint.
@@ -115,7 +115,7 @@ bool RobotDog_Leg::calibrateJointLimits( Real margin_deg )
 // Moves the joint by pre_release_deg OPPOSITE the search direction so that the procedure
 // will work even if the launch is exactly at point-blank range (otherwise min_travel_deg will not be reached).
 static bool releaseFromStop(
-    Gim6010& motor,
+    ODriveAxis& motor,
     Real dir,
     Real pre_release_deg,
     Real velocity_deg_s,
@@ -147,7 +147,7 @@ static bool releaseFromStop(
 // Probes one stop TWICE. Real metal repeats; debris does not.
 // release_before_first = false when the caller knows we are parked at the OPPOSITE stop.
 static bool probeStopTwice(
-    Gim6010& knee,
+    ODriveAxis& knee,
     HomingConfig const& cfg,
     Real dir,
     Real pre_release_deg,
@@ -194,7 +194,7 @@ static bool probeStopTwice(
 
 
 // Single exit on abort: the zero is NOT touched, the leg is left in a state a human can fix.
-bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+bool abortCalib( char const* what, ODriveAxis& hip, ODriveAxis& knee, bool release_motors, char const* reason )
 {
   DOG_LOG_ERR( "=============================================================" );
   DOG_LOG_ERR( "%s: ABORTED -- %s", what, reason );
@@ -218,7 +218,7 @@ bool abortCalib( char const* what, Gim6010& hip, Gim6010& knee, bool release_mot
   return false;
 }
 
-static bool abortShinZero( Gim6010& hip, Gim6010& knee, bool release_motors, char const* reason )
+static bool abortShinZero( ODriveAxis& hip, ODriveAxis& knee, bool release_motors, char const* reason )
 {
   return abortCalib( "calibrateShinZero", hip, knee, release_motors, reason );
 }
@@ -234,8 +234,8 @@ bool RobotDog_Leg::calibrateShinZero( ShinZeroCalibParams const& params )
     return false;
   }
 
-  Gim6010& hip  = actuators.hip();
-  Gim6010& knee = actuators.knee();
+  ODriveAxis& hip  = actuators.hip();
+  ODriveAxis& knee = actuators.knee();
 
   if ( !std::isfinite( params.expected_span_deg   )
     || !std::isfinite( params.span_tolerance_deg  ) || params.span_tolerance_deg  < 0.0f

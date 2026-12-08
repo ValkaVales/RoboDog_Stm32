@@ -33,7 +33,7 @@ public:
   // age 0 = the newest line. Returns false if there is no such line yet.
   bool copyLine( int age, char* out, size_t out_size ) const;
 
-  // Routes every logErr() (and so DOG_LOG_ERR, MyAssert, the Gim6010 and CAN errors) into this log.
+  // Routes every logErr() (and so DOG_LOG_ERR, MyAssert, the ODriveAxis and CAN errors) into this log.
   // Needs the error hook in Dbg/dbg.h (DBG_HAS_ERROR_HOOK); without it only what the App pushes itself gets here.
   void attachToLogErr();
 };
