@@ -8,7 +8,7 @@
 #include <algorithm>
 
 #if defined(DOG_PLATFORM_STM32)
-#include <MotorState/motor_state.h>
+#include <Motor/ODrive/motor_state.h>
 #include "main.h"
 #endif
 

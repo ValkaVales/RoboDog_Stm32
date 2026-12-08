@@ -1,6 +1,6 @@
 #include "../robot_dog_leg.h"
 //#include "main.h"                        // HAL_GetTick / HAL_Delay
-#include <MotorState/motor_state.h>
+#include <Motor/ODrive/motor_state.h>
 
 
 // The knee actuator drives the shin through a 1:1 belt, so a2 is the ABSOLUTE shin angle and q2 = a2 - q1.

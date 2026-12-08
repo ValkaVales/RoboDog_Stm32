@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RobotDog/robot_dog.h"
-#include "MotorState/motor_state.h"
+#include "Motor/ODrive/motor_state.h"
 #include "../app_config.h"
 #include "../robot_motors.h"
 #include "../Guards/battery_guard.h"

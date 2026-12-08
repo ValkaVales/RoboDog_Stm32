@@ -1,5 +1,5 @@
 #include "joint_sweep_test.h"
-#include "MotorState/motor_state.h"
+#include "Motor/ODrive/motor_state.h"
 #include <Dbg/dbg.h>
 #include <zygo/math/common/consts.h>
 #include <algorithm>

@@ -31,6 +31,7 @@
 #include "App/app_c_wrapper.h"
 #include "Timer/cur_time_c.h"
 #include "Dbg/dbg_c.h"
+#include "Motor/ODrive/odrive_can_rx.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -67,9 +68,6 @@ static void MPU_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-volatile uint32_t rx_frames_by_bus[2] = { 0, 0 };
-
-
 void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
 {
   if ( htim->Instance == TIM3 )
@@ -79,235 +77,25 @@ void HAL_TIM_PeriodElapsedCallback( TIM_HandleTypeDef * htim )
 }
 
 
-const uint8_t CMD_HEARTBEAT             = 0x01;
-const uint8_t CMD_GET_ERROR             = 0x03;   // ODrive 0.5 protocol: Motor_Error (genuine 0.6: Active_Errors, Disarm_Reason) - diagnostics only
-const uint8_t CMD_GET_ENCODER_ERROR     = 0x04;   // ODrive 0.5 protocol: Encoder_Error                                           - diagnostics only
-const uint8_t CMD_GET_ENCODER_COUNT     = 0x0A;   // ODrive 0.5 protocol: Shadow_Count, Count_in_CPR (i32, i32)                   - diagnostics only
-const uint8_t CMD_SET_AXIS_STATE        = 0x07;
-const uint8_t CMD_GET_ENCODER_ESTIMATES = 0x09;
-const uint8_t CMD_SET_CONTROLLER_MODE   = 0x0B;
-const uint8_t CMD_SET_INPUT_POS         = 0x0C;
-const uint8_t CMD_SET_INPUT_VEL         = 0x0D;
-const uint8_t CMD_SET_INPUT_TORQUE      = 0x0E;
-const uint8_t CMD_SET_LIMITS            = 0x0F;
-const uint8_t CMD_GET_IQ                = 0x14;   // Iq_Setpoint, Iq_Measured (f32, f32)
-const uint8_t CMD_TEMPERATURE           = 0x15;   // FET_Temp (f32), Motor_Temp (f32)  - ONLY for GIM6010 (version 0.6.0)
-const uint8_t CMD_BUS_VOLTAGE_CURRENT   = 0x17;
-const uint8_t CMD_CLEAR_ERRORS          = 0x18;
-
-//#define LOGS_IN_RX_CALLBACK
-
-void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs )
+// The FDCAN interrupts: decoded in MyLib (Motor/ODrive/odrive_can_rx.h). FDCAN1 = bus 0 (front legs), FDCAN2 = bus 1 (rear legs).
+static uint8_t canBusOf( FDCAN_HandleTypeDef * hfdcan )
 {
-  uint8_t bus = (hfdcan->Instance == FDCAN1) ? 0 : 1;
-  CanStatistics * stat = &can_statistics[bus];
-
-  ++stat->rx_irq_count;
-
-#ifdef LOGS_IN_RX_CALLBACK
-  //logC_simple( "1\r\n", 3 );
-#endif
-
-  // HAL hands the FIFO-level flags to THIS callback (they are part of FDCAN_RX_FIFO0_MASK), never to HAL_FDCAN_ErrorStatusCallback():
-  // counted there, "FIFO full" and "message lost" stayed at zero whatever happened.
-  if ( RxFifo0ITs & FDCAN_IT_RX_FIFO0_FULL         ) ++stat->it_fifo_full;
-  if ( RxFifo0ITs & FDCAN_IT_RX_FIFO0_MESSAGE_LOST ) ++stat->it_msg_lost;
-
-  // No early return when NEW_MESSAGE is not among the flags: after "full" / "message lost" the FIFO has to be emptied all the same.
-  //if ( !(RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) )
-  //  return;
-
-#ifdef LOGS_IN_RX_CALLBACK
-  //logC_simple( "22\r\n", 4 );
-#endif
-
-  // Чтение сообщения
-  FDCAN_RxHeaderTypeDef header;
-  uint8_t data[8];
-
-#ifdef LOGS_IN_RX_CALLBACK
-  char buf[100];
-#endif
-
-  // The fill level is checked first: HAL_FDCAN_GetRxMessage() on an EMPTY FIFO returns an error AND sets
-  // ErrorCode |= HAL_FDCAN_ERROR_FIFO_EMPTY - and with a non-zero ErrorCode HAL calls HAL_FDCAN_ErrorCallback() at the end of every interrupt.
-  while ( HAL_FDCAN_GetRxFifoFillLevel( hfdcan, FDCAN_RX_FIFO0 ) > 0
-       && HAL_FDCAN_GetRxMessage( hfdcan, FDCAN_RX_FIFO0, &header, data ) == HAL_OK )
-  {
-    ++rx_frames_by_bus[bus];
-    ++stat->rx_frame_count;
-
-    //logC_simple( "333\r\n", 5 );
-#ifdef LOGS_IN_RX_CALLBACK
-    //logC( "it %lx rx %lu dl %lx\r\n", header.IdType, header.RxFrameType, header.DataLength );
-#endif
-
-    if ( header.IdType      != FDCAN_STANDARD_ID
-      || header.RxFrameType != FDCAN_DATA_FRAME )
-    {
-      ++stat->rx_ignored_count;
-      continue;
-    }
-
-    if ( header.DataLength != FDCAN_DLC_BYTES_8 )
-    {
-      ++stat->rx_bad_len_count;
-      continue;
-    }
-
-    uint8_t cmd_id  = (uint8_t)(header.Identifier & 0x1F);
-    uint8_t node_id = (uint8_t)(header.Identifier >> 5);
-    uint8_t motor_id = motorSlot( bus, node_id );
-
-#ifdef LOGS_IN_RX_CALLBACK
-    //logC( "cmd_id %d  node_id %d\r\n", cmd_id, node_id );
-#endif
-
-    if ( motor_id >= MOTORS_COUNT )
-    {
-      ++stat->rx_motor_bad_id;
-      continue;
-    }
-
-    uint32_t now = HAL_GetTick();
-    stat->last_rx_tick = now;
-
-    MotorState * motor = motors + motor_id;
-
-    switch( cmd_id )
-    {
-    case CMD_HEARTBEAT:
-      {
-        ++stat->rx_heartbeats_count;
-        //uint32_t err;
-        motor->heartbeat.last_t = now;
-        memcpy( &motor->heartbeat.axis_error, &data[0], 4 );
-
-        //motor->heartbeat.axis_error = *(uint32_t*)(&data[0]);
-        //motor->heartbeat.axis_error = err;
-        motor->heartbeat.axis_state = data[4];
-        memcpy( motor->heartbeat.extra, &data[5], 3 );
-        //motor->heartbeat.is_valid = true;
-
-#ifdef LOGS_IN_RX_CALLBACK
-        if ( bus == 1 )
-          logC( "bus %d  cmd_id %d  node_id %d  motor_id %d  err %ld  state %d\r\n", bus, cmd_id, node_id, motor_id, motor->heartbeat.axis_error, motor->heartbeat.axis_state );
-#endif
-      }
-      break;
-
-    case CMD_GET_ENCODER_ESTIMATES:
-      {
-        ++stat->rx_encoder_estimates_count;
-        //float pos, vel;
-        motor->encoder.last_t = now;
-        memcpy( &motor->encoder.pos, &data[0], 4 );
-        memcpy( &motor->encoder.vel, &data[4], 4 );
-
-        //motor->encoder.pos = pos;
-        //motor->encoder.vel = vel;
-        //motor->encoder.pos = *(float*)(&data[0]);
-        //motor->encoder.vel = *(float*)(&data[4]);
-        //motor->encoder.is_valid = true;
-      }
-      break;
-
-    case CMD_BUS_VOLTAGE_CURRENT:
-      {
-        ++stat->rx_volage_current_count;
-        //float vbus, ibus;
-        motor->bus.last_t = now;
-        memcpy( &motor->bus.voltage, &data[0], 4 );
-        memcpy( &motor->bus.current, &data[4], 4 );
-        //motor->bus.voltage = vbus;
-        //motor->bus.current = ibus;
-      }
-      break;
-
-    case CMD_GET_IQ:
-      {
-        ++stat->rx_iq_count;
-        //float iq_set, iq_meas;
-        motor->iq.last_t = now;
-        memcpy( &motor->iq.setpoint, &data[0], 4 );
-        memcpy( &motor->iq.measured, &data[4], 4 );
-        //motor->iq.setpoint = iq_set;
-        //motor->iq.measured = iq_meas;
-      }
-      break;
-    // Answers to the read-only diagnostic requests (Gim6010::requestDiagnostics()): kept raw, decoded on the C++ side.
-    case CMD_GET_ERROR:
-    case CMD_GET_ENCODER_ERROR:
-    case CMD_GET_ENCODER_COUNT:
-      {
-        const int r = ( cmd_id == CMD_GET_ERROR )         ? DRIVE_REPLY_GET_ERROR
-                    : ( cmd_id == CMD_GET_ENCODER_ERROR ) ? DRIVE_REPLY_GET_ENCODER_ERROR
-                    :                                       DRIVE_REPLY_GET_ENCODER_COUNT;
-        motor->reply[r].last_t = now;
-        memcpy( motor->reply[r].data, data, 8 );
-      }
-      break;
-
-/*
-    case CMD_GET_TEMPERATURE: // only for GIM6010! with version 0.6.0 (vs 0.5.6 in ODrive 3.6)
-      {
-        float fet, mot;
-        memcpy( &fet, &data[0], 4 );
-        memcpy( &mot, &data[4], 4 );
-        motor->temp.last_t    = now;
-        motor->temp.fet_deg   = fet;
-        motor->temp.motor_deg = mot;
-      }
-      break;
-*/
-    default:
-      break;
-    }
-  }
+  return (hfdcan->Instance == FDCAN1) ? 0 : 1;
 }
 
-
-// HAL passes only three flags here (FDCAN_ERROR_STATUS_MASK): error warning, error passive, bus-off.
-// FIFO full / message lost arrive in HAL_FDCAN_RxFifo0Callback(), the protocol errors - in HAL_FDCAN_ErrorCallback().
-void HAL_FDCAN_ErrorStatusCallback( FDCAN_HandleTypeDef *hfdcan, uint32_t ErrorStatusITs )
+void HAL_FDCAN_RxFifo0Callback( FDCAN_HandleTypeDef * hfdcan, uint32_t RxFifo0ITs )
 {
-  CanStatistics * stat = &can_statistics[ (hfdcan->Instance == FDCAN1) ? 0 : 1 ];
-
-  if ( ErrorStatusITs & FDCAN_IT_ERROR_WARNING ) ++stat->it_error_warning;
-  if ( ErrorStatusITs & FDCAN_IT_ERROR_PASSIVE ) ++stat->it_error_passive;
-  if ( ErrorStatusITs & FDCAN_IT_BUS_OFF       ) ++stat->it_bus_off;
+  odriveCanRxFifo0( hfdcan, canBusOf( hfdcan ), RxFifo0ITs );
 }
 
-void HAL_FDCAN_ErrorCallback( FDCAN_HandleTypeDef *hfdcan )
+void HAL_FDCAN_ErrorStatusCallback( FDCAN_HandleTypeDef * hfdcan, uint32_t ErrorStatusITs )
 {
-  CanStatistics * stat = &can_statistics[ (hfdcan->Instance == FDCAN1) ? 0 : 1 ];
+  odriveCanErrorStatus( canBusOf( hfdcan ), ErrorStatusITs );
+}
 
-  // HAL only ever ORs bits into ErrorCode, and calls this callback for as long as it is non-zero - i.e. on EVERY later interrupt.
-  // Take the bits and clear them: one error is then reported once.
-  uint32_t err_code = hfdcan->ErrorCode;
-  hfdcan->ErrorCode = HAL_FDCAN_ERROR_NONE;
-
-  if ( err_code == HAL_FDCAN_ERROR_NONE )
-    return;
-
-  // The protocol errors (PEA / PED) come this way, as bits of ErrorCode.
-  if ( err_code & HAL_FDCAN_ERROR_PROTOCOL_ARBT ) ++stat->it_arb_protocol;
-  if ( err_code & HAL_FDCAN_ERROR_PROTOCOL_DATA ) ++stat->it_data_protocol;
-
-  for ( uint8_t i = 0; i < HAL_ERROR_CODES_TO_SAVE_COUNT; ++i )
-  {
-    if ( stat->hal_error_code[i] == 0ULL )
-    {
-      stat->hal_error_code[i] = err_code;
-      stat->hal_error_code_count[i] = 1;
-      return;
-    }
-    if ( stat->hal_error_code[i] == err_code )
-    {
-      stat->hal_error_code_count[i]++;
-      return;
-    }
-  }
+void HAL_FDCAN_ErrorCallback( FDCAN_HandleTypeDef * hfdcan )
+{
+  odriveCanError( hfdcan, canBusOf( hfdcan ) );
 }
 
 /* USER CODE END 0 */

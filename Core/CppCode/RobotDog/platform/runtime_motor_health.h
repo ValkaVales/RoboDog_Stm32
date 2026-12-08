@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MotorState/motor_state.h"
+#include "Motor/ODrive/motor_state.h"
 #include <cmath>
 
 // Kept independent of HAL so the fault policy can be exercised with recorded/synthetic snapshots.

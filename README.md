@@ -42,13 +42,12 @@ One leg jumping on the test rig: [first video](https://www.youtube.com/shorts/hH
 | `Core/CppCode/App/` | the composition root and the control loop; `app_config.h` holds every switch, `robot_wiring.cpp` the CAN ids, zero offsets, directions and torque constants of this particular robot |
 | `Core/CppCode/RobotDog/` | the robot controller: kinematics, gaits, calibrations, squat, jump, terrain estimate. It is platform-independent: the same code also runs in my PC simulator [RoboDog_Sim](https://github.com/ValkaVales/RoboDog_Sim), and `dog_platform.h` switches between `DOG_PLATFORM_STM32` and `DOG_PLATFORM_PC` |
 | `Core/CppCode/RobotDog/platform/` | the STM32 side of a leg: one ODESC abduction axis and two GIM6010 drives on CAN |
-| `Core/CppCode/MotorState/` | the latest state reported by every drive |
 | `Core/CppCode/UI/`, `Core/CppCode/App/OperatorUI/` | the screens and the buttons |
 | `Core/CppCode/TestMotors/` | bench tests |
 | `Core/Src/`, `Core/Inc/`, `H743_RoboDog.ioc` | STM32CubeMX setup: clocks, FDCAN, SPI, UART, DMA |
 | `Drivers/` | ST HAL and CMSIS |
 
-The drivers for the motors, the display and the CAN bus, the logging and the math come from my library [Stm32_MyLib](https://github.com/ValkaVales/Stm32_MyLib).
+The drivers for the motors (including the decoding of what the drives send back), the display and the CAN bus, the logging and the math come from my library [Stm32_MyLib](https://github.com/ValkaVales/Stm32_MyLib).
 
 ## Building
 

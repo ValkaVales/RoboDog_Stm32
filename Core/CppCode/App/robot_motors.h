@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RobotDog/robot_dog.h"
-#include "MotorState/motor_state.h"
+#include "Motor/ODrive/motor_state.h"
 
 
 // The twelve drives in one fixed order - FL a/h/k, FR a/h/k, RL a/h/k, RR a/h/k - with what is needed to read them:

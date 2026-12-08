@@ -6,7 +6,7 @@
 #include "TestMotors/joint_sweep_test.h"
 
 
-extern "C" volatile uint32_t rx_frames_by_bus[2];
+#include "Motor/ODrive/motor_state.h" // rx_frames_by_bus
 
 
 #if APP_CAN_DIAGNOSTICS_ONLY

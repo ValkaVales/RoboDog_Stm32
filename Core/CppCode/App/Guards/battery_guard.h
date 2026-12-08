@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RobotDog/robot_dog.h"
-#include "MotorState/motor_state.h"
+#include "Motor/ODrive/motor_state.h"
 
 
 // Watches the battery and acts before the BMS does: a BMS cut-off takes the power from all twelve drives at once,

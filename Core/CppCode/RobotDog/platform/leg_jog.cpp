@@ -1,6 +1,6 @@
 #include "../robot_dog_leg.h"
 #include "../dog_consts.h"
-#include <MotorState/motor_state.h>
+#include <Motor/ODrive/motor_state.h>
 #include <cmath>
 
 // ----------------------------------------------------------------- Free jog / pose readout
