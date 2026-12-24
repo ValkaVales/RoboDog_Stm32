@@ -412,12 +412,6 @@ void RobotDog::logDriveAngleRanges()
 #endif
 }
 
-#if defined(DOG_PLATFORM_STM32)
-// Both the ODESC (ODrive 0.5.6) and the GIM6010 firmware (SteadyWin, "0.6.x" by its version number, but its object tree is ODrive 0.5's:
-// axis.error, motor.error, encoder.error, as odrivetool dumps it) answer the ODrive 0.5 CAN requests - the same error registers on all 12.
-static bool isOdrive05Joint( int /*joint*/ ) { return true; }
-#endif
-
 void RobotDog::requestDriveDiagnostics()
 {
 #if defined(DOG_PLATFORM_STM32)
@@ -428,7 +422,7 @@ void RobotDog::requestDriveDiagnostics()
   for ( int i = 0; i < LEGS_COUNT; ++i )
     if ( all[i]->isActive() )
       for ( int j = 0; j < 3; ++j )
-        all[i]->motors().drive( j ).requestDiagnostics( isOdrive05Joint( j ) );
+        all[i]->motors().drive( j ).requestDiagnostics(); // all 12 run ODrive 0.5 (the default, see ODriveFirmware)
 #endif
 }
 
@@ -455,7 +449,7 @@ void RobotDog::logDriveDiagnostics()
         else                        { ++gims; gims_zero += zero_only ? 1 : 0; }
       }
 
-      all[i]->motors().drive( j ).logDiagnostics( isOdrive05Joint( j ),
+      all[i]->motors().drive( j ).logDiagnostics(
           !raw_seen_frame[i][j] ? "no encoder frame seen" : zero_only ? "ONLY 0.0 / 0.0 since the fault loop began" : "real values seen" );
     }
   }

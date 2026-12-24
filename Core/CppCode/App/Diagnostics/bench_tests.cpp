@@ -7,6 +7,7 @@
 
 
 #include "Motor/ODrive/motor_state.h" // rx_frames_by_bus
+#include "Motor/ODrive/odrive_enums.h" // odriveCanId()
 
 
 #if APP_CAN_DIAGNOSTICS_ONLY
@@ -42,8 +43,8 @@ static void runCanDiagnosticsForever( MyCan& can_front, MyCan& can_rear )
 
   while ( true )
   {
-    can_rear .sendStd( 2, 0x17, nullptr, 0, true );
-    can_front.sendStd( 2, 0x17, nullptr, 0, true );
+    can_rear .send( odriveCanId( 2, (u8)ODriveCommand::GET_BUS_VOLTAGE_CURRENT ), nullptr, 0, true );
+    can_front.send( odriveCanId( 2, (u8)ODriveCommand::GET_BUS_VOLTAGE_CURRENT ), nullptr, 0, true );
     HAL_Delay( 500 );
 
     logg( "rx frames: FDCAN1 %lu   FDCAN2 %lu", rx_frames_by_bus[0], rx_frames_by_bus[1] );
